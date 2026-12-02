@@ -1,5 +1,6 @@
 import { ModuleMetadata, Type } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import type { TurnkeySubmissionTransportOptions } from './turnkey-submission-transport';
 
 export interface TurnkeyBaseModuleOptions {
   /** Turnkey 的 /data（與 Turnkey 共用的 volume），必填 */
@@ -46,6 +47,8 @@ export interface TurnkeyBaseModuleOptions {
     /** 熱感紙寬度（mm），預設 57 */
     readonly paperWidthMm?: number;
   };
+  /** 送件傳輸層的抽換點；未設定時所有送件走內建的 `turnkey`（寫進 UpCast），行為與未提供此選項相同 */
+  readonly transports?: TurnkeySubmissionTransportOptions;
   /** 加密 turnkey_companies 的 QR Code 金鑰等欄位 */
   readonly secretEncryptionKey: string;
 }

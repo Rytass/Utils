@@ -21,7 +21,13 @@ import {
 import { TurnkeyMaintenanceService } from './services/turnkey-maintenance.service';
 import { TurnkeyReconciliationService } from './services/turnkey-reconciliation.service';
 import { TurnkeyInvoicePrintService } from './print/turnkey-invoice-print.service';
-import { TURNKEY_BASE_MODULE_OPTIONS, TURNKEY_LOG_READER } from './typings/turnkey-base-providers';
+import {
+  TURNKEY_BASE_MODULE_OPTIONS,
+  TURNKEY_LOG_READER,
+  TURNKEY_SUBMISSION_TRANSPORTS,
+} from './typings/turnkey-base-providers';
+import { buildSubmissionTransports } from './workers/submission-transports';
+import type { TurnkeySubmissionTransport } from './typings/turnkey-submission-transport';
 import { TurnkeyDbLogReader, TurnkeyLogReader } from './workers/turnkey-log-reader';
 import { TurnkeySubmissionWorker } from './workers/turnkey-submission.worker';
 import { TurnkeyWorkerRunner } from './workers/turnkey-worker.runner';
@@ -58,11 +64,19 @@ const COMMON_PROVIDERS: Provider[] = [
     },
     inject: [TURNKEY_BASE_MODULE_OPTIONS, ModuleRef],
   },
+  {
+    provide: TURNKEY_SUBMISSION_TRANSPORTS,
+    useFactory: (
+      options: TurnkeyBaseModuleOptions,
+      logReader: TurnkeyLogReader,
+    ): readonly TurnkeySubmissionTransport[] => buildSubmissionTransports(options, logReader),
+    inject: [TURNKEY_BASE_MODULE_OPTIONS, TURNKEY_LOG_READER],
+  },
   ...SERVICES,
   TurnkeyWorkerRunner,
 ];
 
-const EXPORTS = [TURNKEY_BASE_MODULE_OPTIONS, TURNKEY_LOG_READER, ...SERVICES];
+const EXPORTS = [TURNKEY_BASE_MODULE_OPTIONS, TURNKEY_LOG_READER, TURNKEY_SUBMISSION_TRANSPORTS, ...SERVICES];
 
 @Global()
 @Module({})

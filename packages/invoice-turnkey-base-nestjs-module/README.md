@@ -122,6 +122,8 @@ export class OrderInvoiceService {
 | `workers.inboundArchivePath`                    | `<dataPath>/sidecar/inbound` | Where processed `RecvTarget` files are moved, as `<date>/<message>/` (unrecognized files go to `<date>/unrecognized/`)      |
 | `workers.assignmentFiles`                       | `true`                       | Import E0501 assignment files from `Unpack/BAK/E0501` on each tick. See [Assignment files (E0501)](#assignment-files-e0501) |
 | `workers.stalledAfterMinutes`                   | `120`                        | Emit `submission.stalled` once for a `WRITTEN` submission with no result after this long. The status does not change        |
+| `transports.additional`                         | none                         | Extra [submission transports](#submission-transports). A name must not be `turnkey` or repeat; startup throws otherwise     |
+| `transports.select`                             | none                         | Chooses the transport name for each `PENDING` submission. Without it every submission uses `turnkey`                        |
 | `allowManualTrackRegistration`                  | `true`                       | `false` rejects `register()` with `MANUAL_TRACK_REGISTRATION_DISABLED`, so tracks come only from E0501 assignment files     |
 | `validation.issueDeadlineHours`                 | `48`                         | B2C upload deadline, counted from `issuedAt`                                                                                |
 | `validation.b2bIssueDeadlineHours`              | `168`                        | B2B upload deadline, counted from `issuedAt`                                                                                |
@@ -244,6 +246,58 @@ The module cannot detect a missing schedule. Check them in Turnkey after every u
 Workers (the writer, the poller, the inbound scan and the maintenance) run on one tick every `workers.pollIntervalMs`. Each tick runs in this order: write pending submissions, poll `WRITTEN` results, scan `RecvTarget` (unless `workers.inbound` is `false`), import E0501 assignment files (unless `workers.assignmentFiles` is `false`), then maintenance. Maintenance runs at most once an hour: it purges expired idempotency keys, emits certificate notices, and reconciles yesterday's `SummaryResult` files after 01:30 Asia/Taipei time.
 
 Workers run only on the instance that holds the PostgreSQL session advisory lock, so one instance per database does the work. Set `workers.enabled: false` on API-only instances.
+
+## Submission transports
+
+By default every submission is written into Turnkey's `UpCast` folder, and its result is read from Turnkey's log. A transport is the pair of steps behind that: how the XML leaves the module (`deliver`) and how its result comes back (`resolve`). The built-in transport is named `turnkey` (`TurnkeyFileTransport`) and does exactly what the module did before transports existed. Without `transports` in the options, nothing changes.
+
+You can add your own transports and choose one per submission:
+
+```ts
+import type { TurnkeySubmissionTransport } from '@rytass/invoice-turnkey-base-nestjs-module';
+
+const relay: TurnkeySubmissionTransport = {
+  name: 'relay',
+  // Called again for the same submission id if the process stops between delivering and saving the status. Be idempotent.
+  async deliver(submission) {
+    await upload(submission.fileName, submission.xml);
+  },
+  // Return null while there is no result yet.
+  async resolve(submission) {
+    const answer = await query(submission.fileName);
+
+    return answer
+      ? { result: { status: answer.status, code: answer.code, message: answer.message }, reference: answer.id }
+      : null;
+  },
+};
+
+TurnkeyBaseModule.forRoot({
+  // ...
+  transports: {
+    additional: [relay],
+    select: ({ submission, relatedTransport, previousTransport }) =>
+      previousTransport ?? relatedTransport ?? (submission.companyTaxId === '12345678' ? 'relay' : 'turnkey'),
+  },
+});
+```
+
+| Part                                                         | Behavior                                                                                                                                                               |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `select(selection)`                                          | Runs once for each `PENDING` submission and returns a transport name. Not set: always `turnkey`                                                                        |
+| `selection.submission`                                       | The submission to send: id, company, message type, category, document number, file name and XML                                                                        |
+| `selection.relatedTransport`                                 | Transport of the latest `ACCEPTED` submission with the same company and document number, or `null`. Use it to void or annul on the same path                           |
+| `selection.previousTransport`                                | Transport of the submission this one retries (`previousSubmissionId`), or `null`                                                                                       |
+| Unknown name, or `select` throws                             | An error is logged and the submission stays `PENDING`. There is no fallback to `turnkey`. It is tried again on the next tick                                           |
+| `deliver()` throws                                           | Same as a failed write today: an error is logged and the submission stays `PENDING`                                                                                    |
+| `resolve()` returns `null`                                   | No result yet. The stalled notice (`workers.stalledAfterMinutes`) applies to every transport                                                                           |
+| `resolve()` throws, or its transport is no longer configured | An error is logged, the submission stays `WRITTEN`, and the other submissions in the tick are still processed. Keep a transport configured while it has `WRITTEN` rows |
+
+The chosen name is stored in `turnkey_submissions.transport` when the submission becomes `WRITTEN`. `null` means a row created before transports existed and is read as `turnkey`. `turnkeyUuid` keeps its name for compatibility and holds the `reference` the transport returned (for `turnkey`, `turnkey_message_log.uuid`). The `submission.accepted`, `submission.rejected`, `submission.failed` and `submission.stalled` events carry the transport name in `data.transport`. REST returns the field on submissions, and GraphQL exposes it as `transport` on `TurnkeySubmission` (nullable).
+
+Inject `TURNKEY_SUBMISSION_TRANSPORTS` to read (or, in tests, replace) the resolved list. `TURNKEY_LOG_READER` is unchanged.
+
+**Upgrade note.** The column `transport` (`varchar`, nullable, no default) is new on `turnkey_submissions`. Generate and run a migration in the host app before starting the new version. No data backfill is needed.
 
 ## Submissions stuck in WRITTEN
 
