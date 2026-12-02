@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.1.6](https://github.com/Rytass/Utils/compare/@rytass/invoice-turnkey-base-nestjs-module@0.1.5...@rytass/invoice-turnkey-base-nestjs-module@0.1.6) (2026-12-02)
+
+### Bug Fixes
+
+- **invoice-turnkey-base-nestjs-module:** keep the submission worker constructor backward compatible ([c5fb8c8](https://github.com/Rytass/Utils/commit/c5fb8c8448525f764e341b43cbfa75c677f2a746))
+
+### Features
+
+- **invoice-turnkey-base-nestjs-module:** add pluggable submission transports ([49422f7](https://github.com/Rytass/Utils/commit/49422f744d35f905ef163214790c81ade9308468))
+
 ## [0.1.5](https://github.com/Rytass/Utils/compare/@rytass/invoice-turnkey-base-nestjs-module@0.1.4...@rytass/invoice-turnkey-base-nestjs-module@0.1.5) (2026-11-09)
 
 ### Bug Fixes
