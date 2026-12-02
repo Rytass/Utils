@@ -219,6 +219,7 @@ export const toSubmissionDto = (submission: TurnkeySubmissionEntity): TurnkeySub
   documentNumber: submission.documentNumber,
   status: submission.status,
   turnkeyUuid: submission.turnkeyUuid,
+  transport: submission.transport,
   resultCode: submission.resultCode,
   resultMessage: submission.resultMessage,
   previousSubmissionId: submission.previousSubmissionId,
