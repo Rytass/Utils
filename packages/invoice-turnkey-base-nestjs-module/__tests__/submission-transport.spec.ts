@@ -70,6 +70,8 @@ const createHarness = async (
     readonly rows?: Row[];
     readonly logRecord?: TurnkeyUpCastRecord | null;
     readonly stalledAfterMinutes?: number;
+    /** 照舊版參數 new worker（不傳 transports） */
+    readonly legacyConstructor?: boolean;
   } = {},
 ): Promise<Harness> => {
   const dataPath = await fs.mkdtemp(path.join(os.tmpdir(), 'turnkey-transport-'));
@@ -139,10 +141,11 @@ const createHarness = async (
   const worker = new TurnkeySubmissionWorker(
     moduleOptions,
     repo,
-    buildSubmissionTransports(moduleOptions, logReader),
+    logReader,
     dataSource,
     trackService,
     eventService,
+    options.legacyConstructor ? undefined : buildSubmissionTransports(moduleOptions, logReader),
   );
 
   return { worker, rows, updates, events, dataPath };
@@ -198,6 +201,15 @@ describe('submission transports', () => {
         type: 'submission.accepted',
         data: { transport: 'turnkey', code: '00000' },
       });
+    });
+
+    it('works when constructed with the previous signature (no transports argument)', async () => {
+      const row = makeRow();
+      const harness = await createHarness({ rows: [row], legacyConstructor: true });
+
+      await expect(harness.worker.writePending()).resolves.toBe(1);
+      expect(await fs.readFile(upCastFile(harness.dataPath, row), 'utf8')).toBe('<Invoice/>');
+      expect(row.transport).toBe('turnkey');
     });
 
     it('keeps a WRITTEN row untouched while Turnkey has no result', async () => {

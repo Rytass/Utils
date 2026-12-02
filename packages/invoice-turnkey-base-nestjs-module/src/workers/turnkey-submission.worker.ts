@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { TurnkeyAllowanceEntity } from '../models/turnkey-allowance.entity';
 import { BaseTurnkeyInvoiceEntity } from '../models/turnkey-invoice.entity';
@@ -11,7 +11,11 @@ import { TurnkeyEventService } from '../services/turnkey-event.service';
 import { TurnkeyInvoiceTrackService } from '../services/turnkey-invoice-track.service';
 import { findReceivedReplyTarget } from '../services/received-reply-specs';
 import type { TurnkeyBaseModuleOptions } from '../typings/turnkey-base-module-options';
-import { TURNKEY_BASE_MODULE_OPTIONS, TURNKEY_SUBMISSION_TRANSPORTS } from '../typings/turnkey-base-providers';
+import {
+  TURNKEY_BASE_MODULE_OPTIONS,
+  TURNKEY_LOG_READER,
+  TURNKEY_SUBMISSION_TRANSPORTS,
+} from '../typings/turnkey-base-providers';
 import {
   TurnkeyAllowanceStatus,
   TurnkeyInvoiceStatus,
@@ -29,6 +33,8 @@ import {
 } from '../typings/turnkey-submission-transport';
 import { TurnkeyValidationCode, TurnkeyValidationError } from '../validation/turnkey-validation-error';
 import type { SubmissionResult } from './resolve-submission-result';
+import { TurnkeyFileTransport } from './turnkey-file-transport';
+import type { TurnkeyLogReader } from './turnkey-log-reader';
 
 const INVOICE_ISSUE_TYPES: ReadonlySet<TurnkeyMigMessageType> = new Set([
   TurnkeyMigMessageType.F0401,
@@ -62,17 +68,26 @@ export type TurnkeyManualResolution = TurnkeySubmissionStatus.ACCEPTED | Turnkey
 export class TurnkeySubmissionWorker {
   private readonly logger = new Logger(TurnkeySubmissionWorker.name);
 
+  /** 可用的傳輸方式；沒有注入時只有內建的 Turnkey 寫檔 */
+  private readonly transports: readonly TurnkeySubmissionTransport[];
+
+  // 參數順序維持舊版（第三個仍是 TurnkeyLogReader），transports 加在最後且可省略，自行 new 的使用者不受影響
   constructor(
     @Inject(TURNKEY_BASE_MODULE_OPTIONS)
     private readonly options: TurnkeyBaseModuleOptions,
     @Inject(TurnkeySubmissionRepo)
     private readonly submissionRepo: Repository<TurnkeySubmissionEntity>,
-    @Inject(TURNKEY_SUBMISSION_TRANSPORTS)
-    private readonly transports: readonly TurnkeySubmissionTransport[],
+    @Inject(TURNKEY_LOG_READER)
+    logReader: TurnkeyLogReader,
     private readonly dataSource: DataSource,
     private readonly trackService: TurnkeyInvoiceTrackService,
     private readonly eventService: TurnkeyEventService,
-  ) {}
+    @Optional()
+    @Inject(TURNKEY_SUBMISSION_TRANSPORTS)
+    transports?: readonly TurnkeySubmissionTransport[],
+  ) {
+    this.transports = transports ?? [new TurnkeyFileTransport(options.dataPath, logReader)];
+  }
 
   /** 把 PENDING 的 submission 寫進 UpCast；回傳寫出的筆數 */
   async writePending(limit = 50): Promise<number> {
