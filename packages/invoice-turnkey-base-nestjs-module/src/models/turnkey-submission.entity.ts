@@ -33,8 +33,13 @@ export class TurnkeySubmissionEntity {
   @Column('enum', { enum: TurnkeySubmissionStatus, default: TurnkeySubmissionStatus.PENDING })
   status: TurnkeySubmissionStatus;
 
-  @Column('varchar', { nullable: true, comment: 'turnkey_message_log.uuid' })
+  /** 傳輸層回傳的參考值（Turnkey 為 turnkey_message_log.uuid） */
+  @Column('varchar', { nullable: true, comment: 'transport reference (turnkey_message_log.uuid for turnkey)' })
   turnkeyUuid: string | null;
+
+  /** 送件所用的傳輸方式名稱；null 為舊資料，等同 `turnkey` */
+  @Column('varchar', { nullable: true })
+  transport: string | null;
 
   /** 00000、E1002、7001 這類代碼 */
   @Column('varchar', { nullable: true })

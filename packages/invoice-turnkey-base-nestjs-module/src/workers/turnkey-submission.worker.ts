@@ -11,7 +11,7 @@ import { TurnkeyEventService } from '../services/turnkey-event.service';
 import { TurnkeyInvoiceTrackService } from '../services/turnkey-invoice-track.service';
 import { findReceivedReplyTarget } from '../services/received-reply-specs';
 import type { TurnkeyBaseModuleOptions } from '../typings/turnkey-base-module-options';
-import { TURNKEY_BASE_MODULE_OPTIONS, TURNKEY_LOG_READER } from '../typings/turnkey-base-providers';
+import { TURNKEY_BASE_MODULE_OPTIONS, TURNKEY_SUBMISSION_TRANSPORTS } from '../typings/turnkey-base-providers';
 import {
   TurnkeyAllowanceStatus,
   TurnkeyInvoiceStatus,
@@ -20,10 +20,15 @@ import {
   TurnkeySubmissionStatus,
 } from '../typings/turnkey-enums';
 import { TurnkeyEvent, TurnkeyEvents } from '../typings/turnkey-events';
+import {
+  DEFAULT_SUBMISSION_TRANSPORT,
+  type TurnkeySubmissionDelivery,
+  type TurnkeySubmissionTransport,
+  type TurnkeySubmissionTransportResult,
+  type TurnkeySubmissionTransportSelection,
+} from '../typings/turnkey-submission-transport';
 import { TurnkeyValidationCode, TurnkeyValidationError } from '../validation/turnkey-validation-error';
-import { resolveSubmissionResult, SubmissionResult } from './resolve-submission-result';
-import { writeSubmissionFile } from './submission-writer';
-import type { TurnkeyLogReader } from './turnkey-log-reader';
+import type { SubmissionResult } from './resolve-submission-result';
 
 const INVOICE_ISSUE_TYPES: ReadonlySet<TurnkeyMigMessageType> = new Set([
   TurnkeyMigMessageType.F0401,
@@ -35,6 +40,17 @@ const SUBMISSION_EVENT: Readonly<Record<SubmissionResult['status'], TurnkeyEvent
   [TurnkeySubmissionStatus.REJECTED]: TurnkeyEvents.SUBMISSION_REJECTED,
   [TurnkeySubmissionStatus.FAILED]: TurnkeyEvents.SUBMISSION_FAILED,
 };
+
+const toDelivery = (submission: TurnkeySubmissionEntity): TurnkeySubmissionDelivery => ({
+  id: submission.id,
+  companyTaxId: submission.companyTaxId,
+  messageType: submission.messageType,
+  category: submission.category,
+  documentNumber: submission.documentNumber,
+  fileName: submission.fileName,
+  xml: submission.xml,
+  previousSubmissionId: submission.previousSubmissionId,
+});
 
 /** 人工判定送件時記錄的結果代碼 */
 export const MANUAL_RESULT_CODE = 'MANUAL';
@@ -51,8 +67,8 @@ export class TurnkeySubmissionWorker {
     private readonly options: TurnkeyBaseModuleOptions,
     @Inject(TurnkeySubmissionRepo)
     private readonly submissionRepo: Repository<TurnkeySubmissionEntity>,
-    @Inject(TURNKEY_LOG_READER)
-    private readonly logReader: TurnkeyLogReader,
+    @Inject(TURNKEY_SUBMISSION_TRANSPORTS)
+    private readonly transports: readonly TurnkeySubmissionTransport[],
     private readonly dataSource: DataSource,
     private readonly trackService: TurnkeyInvoiceTrackService,
     private readonly eventService: TurnkeyEventService,
@@ -69,19 +85,24 @@ export class TurnkeySubmissionWorker {
     const written = await pending.reduce<Promise<number>>(async (countPromise, submission) => {
       const count = await countPromise;
 
+      const transport = await this.selectTransport(submission);
+
+      if (!transport) return count;
+
       try {
-        await writeSubmissionFile(this.options.dataPath, submission);
+        await transport.deliver(toDelivery(submission));
       } catch (error) {
         this.logger.error(`Cannot write ${submission.fileName}: ${(error as Error).message}`);
 
         return count;
       }
 
-      // rename 之後才改狀態；若在這之間當掉，下一輪會用同檔名重寫，平台以 E0201（重複）回覆，視為已收
+      // 交出（內建為 rename）之後才改狀態；若在這之間當掉，下一輪會用同檔名重送，平台以 E0201（重複）回覆，視為已收
       await this.dataSource.transaction(async manager => {
         await manager.update(TurnkeySubmissionEntity, submission.id, {
           status: TurnkeySubmissionStatus.WRITTEN,
           writtenAt: new Date(),
+          transport: transport.name,
         });
 
         if (INVOICE_ISSUE_TYPES.has(submission.messageType)) {
@@ -156,17 +177,16 @@ export class TurnkeySubmissionWorker {
 
     const resolved = await written.reduce<Promise<number>>(async (countPromise, submission) => {
       const count = await countPromise;
-      const record = await this.logReader.findByUpCastFileName(submission.fileName);
-      const result = resolveSubmissionResult(record);
+      const outcome = await this.resolveOutcome(submission);
 
-      if (!result) {
+      if (!outcome) {
         await this.notifyIfStalled(submission);
 
         return count;
       }
 
       const events = await this.dataSource.transaction(manager =>
-        this.applyResult(manager, submission, result, record?.uuid ?? null),
+        this.applyResult(manager, submission, outcome.result, outcome.reference),
       );
 
       this.eventService.publish(events);
@@ -175,6 +195,70 @@ export class TurnkeySubmissionWorker {
     }, Promise.resolve(0));
 
     return resolved;
+  }
+
+  /** 找出這筆送件要用的傳輸方式；選不到（例外或名稱不存在）時記錄錯誤並回傳 null，該筆留在 PENDING */
+  private async selectTransport(submission: TurnkeySubmissionEntity): Promise<TurnkeySubmissionTransport | null> {
+    const select = this.options.transports?.select;
+
+    try {
+      const name = select ? await select(await this.buildSelection(submission)) : DEFAULT_SUBMISSION_TRANSPORT;
+      const transport = this.transports.find(candidate => candidate.name === name);
+
+      if (!transport) {
+        this.logger.error(`Unknown submission transport "${name}" for ${submission.fileName}; leaving it PENDING`);
+
+        return null;
+      }
+
+      return transport;
+    } catch (error) {
+      this.logger.error(`Cannot select a transport for ${submission.fileName}: ${(error as Error).message}`);
+
+      return null;
+    }
+  }
+
+  private async buildSelection(submission: TurnkeySubmissionEntity): Promise<TurnkeySubmissionTransportSelection> {
+    const [related, previous] = await Promise.all([
+      this.submissionRepo.findOne({
+        where: {
+          companyTaxId: submission.companyTaxId,
+          documentNumber: submission.documentNumber,
+          status: TurnkeySubmissionStatus.ACCEPTED,
+        },
+        order: { createdAt: 'DESC' },
+      }),
+      submission.previousSubmissionId
+        ? this.submissionRepo.findOne({ where: { id: submission.previousSubmissionId } })
+        : Promise.resolve(null),
+    ]);
+
+    return {
+      submission: toDelivery(submission),
+      relatedTransport: related ? (related.transport ?? DEFAULT_SUBMISSION_TRANSPORT) : null,
+      previousTransport: previous ? (previous.transport ?? DEFAULT_SUBMISSION_TRANSPORT) : null,
+    };
+  }
+
+  /** 依送件記錄的傳輸方式查結果；null 表示還沒有結果（含找不到傳輸方式、查詢丟錯，這兩種只記錄錯誤、不改狀態） */
+  private async resolveOutcome(submission: TurnkeySubmissionEntity): Promise<TurnkeySubmissionTransportResult | null> {
+    const name = submission.transport ?? DEFAULT_SUBMISSION_TRANSPORT;
+    const transport = this.transports.find(candidate => candidate.name === name);
+
+    if (!transport) {
+      this.logger.error(`Submission transport "${name}" is not configured; cannot resolve ${submission.fileName}`);
+
+      return null;
+    }
+
+    try {
+      return await transport.resolve({ ...toDelivery(submission), writtenAt: submission.writtenAt });
+    } catch (error) {
+      this.logger.error(`Cannot resolve ${submission.fileName} via "${name}": ${(error as Error).message}`);
+
+      return null;
+    }
   }
 
   /**
@@ -207,6 +291,7 @@ export class TurnkeySubmissionWorker {
           messageType: submission.messageType,
           documentNumber: submission.documentNumber,
           fileName: submission.fileName,
+          transport: submission.transport ?? DEFAULT_SUBMISSION_TRANSPORT,
           writtenAt: submission.writtenAt?.toISOString() ?? null,
         }),
       ];
@@ -246,6 +331,7 @@ export class TurnkeySubmissionWorker {
         documentNumber: submission.documentNumber,
         code: result.code,
         message: result.message,
+        transport: submission.transport ?? DEFAULT_SUBMISSION_TRANSPORT,
       },
     );
 
