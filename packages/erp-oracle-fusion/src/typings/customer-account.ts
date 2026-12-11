@@ -72,7 +72,10 @@ export interface CustomerAccountSiteFields {
   /** 對應的 TCA Party Site；建立站點時必填。 */
   PartySiteId: string;
   Status: string;
-  /** `Y`／`N`，是否為帳單地址。 */
+  /**
+   * 是否為帳單地址（bill-to）：`P` 主要、`Y` 一般、`N` 不是。
+   * 主要的 bill-to 地點回 `P` 而不是 `Y`，只比對 `Y` 會漏掉它。
+   */
   BillToIndicator: string;
   /** `Y`／`N`，是否為送貨地址。 */
   ShipToIndicator: string;
