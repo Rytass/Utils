@@ -3057,12 +3057,12 @@ The pair belongs to the same session (`sid`), with `amr` updated and `authTime` 
 
 ### Who is asked for a second factor
 
-| Option                    | Default                   |                                                                                                        |
-| ------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `policy.channels`         | `{ password:'enrolled' }` | Per channel: `never`, `enrolled` (if the member has a factor) or `always` (enrol during the login)     |
-| `policy.otherChannels`    | `never`                   | Channels not named above: LDAP, Entra, OIDC, OAuth2                                                    |
-| `policy.resolve`          | —                         | Decides per login, by role, network or preference; `undefined` falls back to the two above             |
-| `policy.existingSessions` | `allow`                   | `enforce` refuses to refresh a password session that never passed a second factor the policy now wants |
+| Option                    | Default                   |                                                                                                    |
+| ------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------- |
+| `policy.channels`         | `{ password:'enrolled' }` | Per channel: `never`, `enrolled` (if the member has a factor) or `always` (enrol during the login) |
+| `policy.otherChannels`    | `never`                   | Channels not named above: LDAP, Entra, OIDC, OAuth2                                                |
+| `policy.resolve`          | —                         | Decides per login, by role, network or preference; `undefined` falls back to the two above         |
+| `policy.existingSessions` | `allow`                   | `enforce` refuses to refresh a session that never passed a second factor the policy now wants      |
 
 ```ts
 policy: {

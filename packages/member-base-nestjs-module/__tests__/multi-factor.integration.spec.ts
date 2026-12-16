@@ -1071,6 +1071,31 @@ describe('sessions from before', () => {
     expect(payloadOf(refreshed)).not.toHaveProperty('amr');
   });
 
+  it.each([
+    ['a local provider other than the password', {}, true],
+    ['an external channel the policy covers', { otherChannels: 'enrolled' as const }, false],
+  ])('should be refused when enforced, for %s', async (_name, policy, local) => {
+    const harness = await boot({ policy: { ...policy, existingSessions: 'enforce' } });
+    const member = await harness.service.register('alice', PASSWORD);
+
+    const before = await harness.service.completeLogin(member, {
+      channel: 'sms',
+      identity: { channel: 'sms', identifier: 'alice', ...(local ? { memberId: member.id } : {}) },
+    });
+
+    const { refreshToken } = await harness.service.refreshToken(before.refreshToken);
+
+    await harness.dataSource.getRepository(MemberTotpCredentialEntity).insert({
+      memberId: member.id,
+      name: null,
+      secret: 'irrelevant',
+      lastUsedStep: 0,
+      lastUsedAt: null,
+    });
+
+    await expect(harness.service.refreshToken(refreshToken)).rejects.toBeInstanceOf(MultiFactorSessionRejectedError);
+  });
+
   it('should be refused when the policy is enforced', async () => {
     const harness = await boot({ policy: { existingSessions: 'enforce' } });
 

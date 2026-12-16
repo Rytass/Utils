@@ -54,6 +54,13 @@ import { MULTI_FACTOR_SECRET_CIPHER } from './tokens';
 import { matchTotpStep } from './totp';
 import type { MultiFactorSecretCipher } from './multi-factor.options';
 
+/**
+ * `amr` of a login by anything but a password that was let through only because
+ * the member had no second factor to ask for. Not a registered value: without
+ * it, such a session looks like one the policy asks nothing of.
+ */
+const SINGLE_FACTOR = 'sfa';
+
 export const passwordChangedAtOf = (member: BaseMemberEntity): number | null =>
   member.passwordChangedAt ? new Date(member.passwordChangedAt).getTime() : null;
 
@@ -129,7 +136,9 @@ export class MultiFactorService implements LoginGate {
 
     const inventory = await this.inventories.of(member.id);
 
-    if (requirement === 'enrolled' && !this.inventories.hasSecondFactor(inventory)) return { amr, stillHolds };
+    if (requirement === 'enrolled' && !this.inventories.hasSecondFactor(inventory)) {
+      return { amr: amr.length ? amr : [SINGLE_FACTOR], stillHolds };
+    }
 
     const challenge = await this.challenge(member, inventory, factorVersion, {
       purpose: context.purpose ?? 'login',
@@ -146,11 +155,14 @@ export class MultiFactorService implements LoginGate {
   async authorizeRefresh(member: BaseMemberEntity, claims: { amr?: readonly string[] }): Promise<void> {
     if (this.options.policy?.existingSessions !== 'enforce') return;
 
-    // Multi-factor already, or a channel whose policy was applied at login. No
-    // claim at all is a session from before this module.
-    if (claims.amr && (claims.amr.includes('mfa') || !claims.amr.includes('pwd'))) return;
+    const { amr } = claims;
+    const singleFactor = amr?.includes(SINGLE_FACTOR) ?? false;
 
-    const requirement = await this.requirementOf(member, { channel: PASSWORD_CHANNEL });
+    // Multi-factor already, or a channel the policy asked nothing of. No claim
+    // at all is a session from before this module.
+    if (amr && (amr.includes('mfa') || !(singleFactor || amr.includes('pwd')))) return;
+
+    const requirement = singleFactor ? 'enrolled' : await this.requirementOf(member, { channel: PASSWORD_CHANNEL });
 
     if (requirement === 'never') return;
 

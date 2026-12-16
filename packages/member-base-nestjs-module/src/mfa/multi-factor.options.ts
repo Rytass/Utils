@@ -44,9 +44,10 @@ export interface MultiFactorPolicyOptions {
     context: MultiFactorPolicyContext,
   ) => MultiFactorRequirement | undefined | Promise<MultiFactorRequirement | undefined>;
   /**
-   * What a refresh does with a password session that never passed a second
-   * factor although the policy would now ask for one: sessions from before this
-   * module was added, or before the member enrolled.
+   * What a refresh does with a session that never passed a second factor
+   * although the policy would now ask for one: sessions from before this module
+   * was added, or before the member enrolled. Sessions from a channel that was
+   * 'never' asked are left alone.
    * default: 'allow'. Such a session otherwise lives for as long as it keeps
    * refreshing. 'enforce' refuses it and the user signs in again.
    */
