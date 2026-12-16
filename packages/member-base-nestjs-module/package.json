@@ -30,6 +30,7 @@
     "@nestjs/core": "*",
     "@nestjs/graphql": "*",
     "@nestjs/typeorm": "*",
+    "@simplewebauthn/server": "^13 || ^14",
     "argon2": "*",
     "graphql": "*",
     "jsonwebtoken": "*",
@@ -40,6 +41,9 @@
   },
   "peerDependenciesMeta": {
     "@nestjs/graphql": {
+      "optional": true
+    },
+    "@simplewebauthn/server": {
       "optional": true
     },
     "graphql": {
@@ -65,6 +69,7 @@
     "./entra.ts",
     "./graphql.ts",
     "./ldap.ts",
+    "./mfa.ts",
     "./oidc-provider.ts"
   ]
 }
