@@ -105,7 +105,7 @@ interface HarnessOptions {
   grantId?: string;
   interaction?: MemberBaseOidcProviderOptions['interaction'];
   client?: OidcClientEntity | null;
-  skippableLogin?: { member: BaseMemberEntity } | null;
+  skippableLogin?: { member: BaseMemberEntity; authTime?: number } | null;
   localSession?: { id: string; authTime?: number } | null;
   acceptLocalSession?: boolean;
   authenticate?: jest.Mock;
@@ -217,6 +217,19 @@ const buildHarness = (options: HarnessOptions = {}): Harness => {
 };
 
 describe('OidcInteractionsController login prompt', () => {
+  it('should date a skipped login by the session it was taken over from', async () => {
+    const harness = buildHarness({ skippableLogin: { member: MEMBER, authTime: INTERACTION_IAT - 60 } });
+
+    await harness.controller.show(htmlRequest(), harness.res);
+
+    expect(harness.interactionFinished).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      { login: { accountId: 'member-1', ts: INTERACTION_IAT - 60 } },
+      { mergeWithLastSubmission: false },
+    );
+  });
+
   it('should redirect to the application login page with the interaction identifiers', async () => {
     const harness = buildHarness({ interaction: { loginPageUrl: '/sign-in?theme=dark' } });
 
@@ -697,7 +710,7 @@ describe('OidcInteractionsController local session endpoint', () => {
     expect(harness.interactionResult).toHaveBeenCalledWith(
       expect.anything(),
       expect.anything(),
-      { login: { accountId: 'member-1' } },
+      { login: { accountId: 'member-1', ts: INTERACTION_IAT + 5 } },
       { mergeWithLastSubmission: false },
     );
 

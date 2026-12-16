@@ -28,6 +28,7 @@ import type {
 import type { OidcInteractionDetails, OidcProviderLike } from './oidc.factory';
 import { renderDefaultLoginPage } from './default-login-page';
 import { renderDefaultConsentPage } from './default-consent-page';
+import type { BaseMemberEntity } from '../models/base-member.entity';
 
 interface ResponseLike {
   set(field: string, value: string): unknown;
@@ -196,12 +197,9 @@ export class OidcInteractionsController {
       const existing = await this.ssoBridge.resolveSkippableLogin(req, details.params);
 
       if (existing) {
-        await this.provider.interactionFinished(
-          req,
-          res,
-          { login: { accountId: existing.member.id } },
-          { mergeWithLastSubmission: false },
-        );
+        await this.provider.interactionFinished(req, res, this.inheritedLogin(existing.member, existing.authTime), {
+          mergeWithLastSubmission: false,
+        });
 
         return;
       }
@@ -336,7 +334,9 @@ export class OidcInteractionsController {
 
     if (!member || member.deletedAt) throw new UnauthorizedException('No member-base session on this request');
 
-    await this.completeInteraction(req, res, { login: { accountId: member.id } }, { mergeWithLastSubmission: false });
+    await this.completeInteraction(req, res, this.inheritedLogin(member, claims.authTime), {
+      mergeWithLastSubmission: false,
+    });
   }
 
   @IsPublic()
@@ -380,6 +380,14 @@ export class OidcInteractionsController {
       },
       { mergeWithLastSubmission: false },
     );
+  }
+
+  /**
+   * A login taken over from a member-base session. Without `ts` the provider
+   * dates it now, and reports an `auth_time` at which nobody authenticated.
+   */
+  private inheritedLogin(member: BaseMemberEntity, authTime?: number): Record<string, unknown> {
+    return { login: { accountId: member.id, ...(authTime === undefined ? {} : { ts: authTime }) } };
   }
 
   /**
