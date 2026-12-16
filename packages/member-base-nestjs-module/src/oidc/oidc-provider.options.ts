@@ -1,5 +1,6 @@
 import type { ModuleMetadata, Type } from '@nestjs/common';
 import type { BaseMemberEntity } from '../models/base-member.entity';
+import type { MultiFactorMethodName } from '../typings/login-gate';
 import type { CreateOidcClientInput, OidcClientView, UpdateOidcClientInput } from './oidc-client.service';
 
 /** What the redirect target is told about the interaction it has to resolve. */
@@ -45,6 +46,18 @@ export interface OidcLoginRenderParams {
   submitUrl: string;
 }
 
+/** What the page asking for a second factor needs. Only reached with the `/mfa` entry in use. */
+export interface OidcMultiFactorRenderParams {
+  uid: string;
+  /** Posted back with the answer. */
+  mfaToken: string;
+  /** Methods the member can answer with. Empty when they have to enrol first. */
+  methods: readonly MultiFactorMethodName[];
+  error?: string;
+  /** Absolute path the answer must be posted to. */
+  submitUrl: string;
+}
+
 /**
  * How the end user is asked to log in and to consent.
  *
@@ -65,6 +78,25 @@ export interface OidcInteractionOptions {
   consentPageUrl?: OidcInteractionPageUrl;
 
   /**
+   * The application's own page asking for a second factor, for a login form
+   * that posts as a browser navigation. A page driving the flow with fetch gets
+   * the challenge as a 401 instead and needs no redirect.
+   *
+   * `mfaToken`, `mfaExpiresIn`, `mfaMethods` and `mfaEnroll` arrive in the URL's
+   * fragment, which keeps the token out of access logs and `Referer`.
+   */
+  multiFactorPageUrl?: OidcInteractionPageUrl;
+
+  /**
+   * Render the second factor page in-process.
+   *
+   * Secondary to `multiFactorPageUrl`. The built-in page takes an authenticator
+   * or recovery code only: a passkey, or enrolling during a login, needs a page
+   * of the application's own.
+   */
+  renderMultiFactor?: (params: OidcMultiFactorRenderParams) => string;
+
+  /**
    * Render the login page in-process. Receives the interaction uid, the
    * channels the gateway has registered, an error message on a retry, and the
    * path the credentials have to be posted to.
@@ -81,7 +113,8 @@ export interface OidcInteractionOptions {
   renderConsent?: (params: OidcConsentRenderParams) => string;
 
   /**
-   * Which gateway channels the login form may authenticate against.
+   * Which gateway channels may authenticate an interaction. Name 'passkey' here
+   * to keep allowing it next to the channels you list.
    * default: every registered channel.
    */
   allowedChannels?: string[];
