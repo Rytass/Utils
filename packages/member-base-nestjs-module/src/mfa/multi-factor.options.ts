@@ -47,7 +47,10 @@ export interface MultiFactorPolicyOptions {
    * What a refresh does with a session that never passed a second factor
    * although the policy would now ask for one: sessions from before this module
    * was added, or before the member enrolled. Sessions from a channel that was
-   * 'never' asked are left alone.
+   * 'never' asked are left alone, and one from a channel since moved from
+   * 'enrolled' to 'always' lasts until the member enrols: the session does not
+   * name its channel. Revoke such sessions when tightening the policy. The
+   * password channel is always held to its current setting.
    * default: 'allow'. Such a session otherwise lives for as long as it keeps
    * refreshing. 'enforce' refuses it and the user signs in again.
    */

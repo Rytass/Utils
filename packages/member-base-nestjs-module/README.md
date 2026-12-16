@@ -3159,6 +3159,7 @@ The interaction API asks for the second factor by itself, and ID tokens carry `a
 
 - The login log records a login as successful once the password is right, also when the second factor is never completed. Use `onEvent` for what happens after that.
 - Sessions from before the module was added keep refreshing unless `existingSessions` is `'enforce'`. With `'enforce'`, the session a member enrolled their first factor from is signed out at its next refresh too; a step-up right after enrolling keeps it.
+- Moving a channel other than `password` from `enrolled` to `always` does not reach sessions already open, even with `'enforce'`, until the member enrols. End them with `revokeAllSessions` when tightening a policy.
 - A login that overlaps with a change to the member's factors is refused with code 136. Signing in again works.
 - If a member's only methods are turned off in the configuration, their login fails with code 138 rather than falling back to the password alone.
 - Tests that mock `issueTokenPair` alone need to mock `completeLogin` too: the package's own login paths end there now.
