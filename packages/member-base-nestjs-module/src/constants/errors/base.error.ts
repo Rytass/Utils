@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import type { CasbinAuthorizationDecision } from '../../typings/casbin-permission';
 import type { MemberSessionRevokedReason } from '../../models/member-session.entity';
+import type { MultiFactorChallenge } from '../../typings/login-gate';
 
 export class MemberNotFoundError extends BadRequestException {
   constructor() {
@@ -412,4 +413,143 @@ export class SessionRotationConflictError extends ConflictException {
   }
 
   code = 132;
+}
+
+/**
+ * The first factor was right and a second one is needed.
+ *
+ * Not a failure of the login so much as its first half. The response body — and
+ * `extensions.originalError` under GraphQL — carries the challenge, because the
+ * client cannot continue without `mfaToken`.
+ */
+export class MultiFactorRequiredError extends BadRequestException {
+  constructor(readonly challenge: MultiFactorChallenge) {
+    super({
+      statusCode: 400,
+      error: 'multi_factor_required',
+      message: 'Multi-factor authentication required',
+      code: 133,
+      ...challenge,
+    });
+  }
+
+  code = 133;
+}
+
+/**
+ * A response body that names the code, which Nest's own body leaves out. The
+ * multi-factor errors call for different reactions from a client — ask again,
+ * start over, step up — and over REST the body is all it has to go by.
+ */
+const bodyWithCode = (
+  statusCode: number,
+  error: string,
+  message: string,
+  code: number,
+): Record<string, string | number | null> => ({ statusCode, error, message, code });
+
+/** The code, recovery code or passkey did not check out. */
+export class MultiFactorFailedError extends BadRequestException {
+  constructor() {
+    super(bodyWithCode(400, 'Bad Request', 'Multi-factor verification failed', 134));
+  }
+
+  code = 134;
+}
+
+/** Too many wrong codes. A passkey or a recovery code is still accepted. */
+export class MultiFactorLockedError extends BadRequestException {
+  /** `retryAt` is null when only an administrator, a passkey or a recovery code can unlock it. */
+  constructor(readonly retryAt: Date | null) {
+    super({
+      ...bodyWithCode(400, 'Bad Request', 'Too many failed verification codes', 135),
+      retryAt: retryAt?.toISOString() ?? null,
+    });
+  }
+
+  code = 135;
+}
+
+/**
+ * The challenge, passkey or enrolment token is not one of ours, has expired,
+ * was already used, or belongs to another flow. Start the login again.
+ */
+export class MultiFactorTokenError extends BadRequestException {
+  constructor() {
+    super(bodyWithCode(400, 'Bad Request', 'Multi-factor token is invalid or expired', 136));
+  }
+
+  code = 136;
+}
+
+/** Signed in, but not strongly or recently enough for this operation. */
+export class MultiFactorStepUpRequiredError extends ForbiddenException {
+  constructor(message = 'This operation requires a recent multi-factor authentication') {
+    super(bodyWithCode(403, 'Forbidden', message, 137));
+  }
+
+  code = 137;
+}
+
+/** The method is turned off, or the member has none of it. */
+export class MultiFactorMethodUnavailableError extends BadRequestException {
+  constructor(message = 'Multi-factor method is not available') {
+    super(bodyWithCode(400, 'Bad Request', message, 138));
+  }
+
+  code = 138;
+}
+
+/** The member already has as many of this factor as the configuration allows. */
+export class MultiFactorCredentialLimitError extends BadRequestException {
+  constructor() {
+    super(bodyWithCode(400, 'Bad Request', 'No more credentials of this kind can be enrolled', 139));
+  }
+
+  code = 139;
+}
+
+export class MultiFactorCredentialNotFoundError extends BadRequestException {
+  constructor() {
+    super(bodyWithCode(400, 'Bad Request', 'Multi-factor credential not found', 140));
+  }
+
+  code = 140;
+}
+
+/**
+ * A session that the current policy would not have let in without a second
+ * factor was presented for refresh. A `SessionRejectedError`: sign the user out.
+ */
+export class MultiFactorSessionRejectedError extends SessionRejectedError {
+  constructor() {
+    super('Multi-factor authentication is now required, please sign in again');
+  }
+
+  getResponse(): Record<string, string | number | null> {
+    return bodyWithCode(400, 'Bad Request', this.message, 141);
+  }
+
+  code = 141;
+}
+
+/**
+ * Tokens were requested while multi-factor authentication is on, without saying
+ * how the member authenticated.
+ *
+ * A programming error in the application: it verified a first factor itself and
+ * went straight to issuing tokens, which would skip the second one for every
+ * member who has it. Use `completeLogin`.
+ */
+export class MultiFactorNotConsideredError extends InternalServerErrorException {
+  constructor() {
+    super(
+      'Multi-factor authentication is enabled but tokens were requested without it being considered. ' +
+        'Use completeLogin(member, { channel, identity }) instead, pass on what authorizeLogin resolved to, ' +
+        "or pass multiFactor: 'bypass' " +
+        'if this is deliberately not a login.',
+    );
+  }
+
+  code = 142;
 }

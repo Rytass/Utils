@@ -76,6 +76,21 @@ export type {
 export type { AuthTokenPayloadBase } from './typings/auth-token-payload';
 export type { PasswordHashOptions } from './typings/password-hash-options';
 export type { SignTokenOptions } from './typings/sign-token-options';
+// What every login is held to once `/mfa` is in use. Declared here because the
+// errors and `completeLogin` speak in these terms with or without that entry.
+export type {
+  LoginAuthorization,
+  LoginContext,
+  LoginGate,
+  MultiFactorChallenge,
+  MultiFactorEnrollableMethod,
+  MultiFactorExpectation,
+  MultiFactorMethodName,
+  MultiFactorProof,
+  MultiFactorPurpose,
+  PasskeyAssertionChallenge,
+  VerifiedMultiFactor,
+} from './typings/login-gate';
 export type { SessionTrackingOptions, SessionContext, SessionTokenBinding } from './typings/session-tracking-options';
 export type {
   AuthContext,
@@ -149,6 +164,8 @@ export {
   type CookieSameSite,
 } from './utils/resolve-cookie-options';
 
+export { writeTokenCookies, type TokenCookieSettings } from './utils/write-token-cookies';
+
 // Errors
 export * from './constants/errors/index';
 // The five ways CasbinGuard denies, exported by name so an application can tell
@@ -169,6 +186,20 @@ export {
   RefreshTokenReuseDetectedError,
   SessionNotFoundError,
   SessionRotationConflictError,
+} from './constants/errors/base.error';
+// Multi-factor authentication. From the root rather than from `/mfa`, so that an
+// exception filter can name them without pulling that entry in.
+export {
+  MultiFactorRequiredError,
+  MultiFactorFailedError,
+  MultiFactorLockedError,
+  MultiFactorTokenError,
+  MultiFactorStepUpRequiredError,
+  MultiFactorMethodUnavailableError,
+  MultiFactorCredentialLimitError,
+  MultiFactorCredentialNotFoundError,
+  MultiFactorSessionRejectedError,
+  MultiFactorNotConsideredError,
 } from './constants/errors/base.error';
 // Raised by the directory readers and by the mounted redirect login routes.
 export {

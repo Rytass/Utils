@@ -48,6 +48,13 @@ export interface AuthenticatedIdentity {
    */
   identifierVerified?: boolean;
 
+  /**
+   * RFC 8176 methods, set by the built-in passkey provider. For any other
+   * channel it is available to a multi-factor policy but never written to a
+   * token: what an upstream issuer claims is not this application's statement.
+   */
+  amr?: readonly string[];
+
   /** Free-form attributes from the channel (display name, groups, department...). */
   attributes?: Readonly<Record<string, unknown>>;
 }
@@ -84,6 +91,12 @@ export type AuthProviderKind = 'credential' | 'redirect';
 export interface AuthenticationProvider<Credentials = unknown> {
   readonly channel: string;
   readonly kind: AuthProviderKind;
+
+  /**
+   * How a `credential` provider is answered. default: 'form', an account and a
+   * password. 'webauthn' keeps it off login forms, which cannot produce one.
+   */
+  readonly credentialType?: 'form' | 'webauthn';
 
   /** Required for `credential` providers. */
   authenticate?(credentials: Credentials, context?: AuthContext): Promise<AuthenticatedIdentity>;

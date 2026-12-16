@@ -8,6 +8,7 @@ import {
   OAuth2Provider,
 } from '../typings/oauth2-provider.interface';
 import { TokenPairDto } from '../dto/token-pair.dto';
+import { ExternalIdentityNotLinkedError } from '../constants/errors/base.error';
 import { MemberOAuthRecordEntity, MemberOAuthRecordRepo } from '../models/member-oauth-record.entity';
 import { Repository } from 'typeorm';
 import { MemberBaseService } from './member-base.service';
@@ -174,6 +175,8 @@ export class OAuthService {
   }
 
   private async loginWithOAuthIdentifier(channel: string, identifier: string): Promise<TokenPairDto> {
+    const context = { channel, identity: { channel, identifier } };
+
     const qb = this.memberOAuthRecordRepo.createQueryBuilder('oauthRecords');
 
     qb.innerJoinAndSelect('oauthRecords.member', 'member');
@@ -185,7 +188,7 @@ export class OAuthService {
     const oauthRecord = await qb.getOne();
 
     if (oauthRecord) {
-      return this.memberBaseService.issueTokenPair(oauthRecord.member);
+      return this.memberBaseService.completeLogin(oauthRecord.member, context);
     } else {
       const existedUnbindMember = await this.baseMemberRepo.findOne({
         where: {
@@ -194,13 +197,21 @@ export class OAuthService {
       });
 
       if (existedUnbindMember) {
+        // See AuthenticationGateway.linkToExistingAccount.
+        if (
+          this.memberBaseService.loginGate &&
+          !(await this.memberBaseService.loginGate.allowsAutomaticLink(existedUnbindMember.id))
+        ) {
+          throw new ExternalIdentityNotLinkedError();
+        }
+
         await this.memberOAuthRecordRepo.save({
           memberId: existedUnbindMember.id,
           channel,
           channelIdentifier: identifier,
         });
 
-        return this.memberBaseService.issueTokenPair(existedUnbindMember);
+        return this.memberBaseService.completeLogin(existedUnbindMember, context);
       }
 
       const [member] = await this.memberBaseService.registerWithoutPassword(identifier, {
@@ -213,7 +224,7 @@ export class OAuthService {
         channelIdentifier: identifier,
       });
 
-      return this.memberBaseService.issueTokenPair(member);
+      return this.memberBaseService.completeLogin(member, context);
     }
   }
 }
