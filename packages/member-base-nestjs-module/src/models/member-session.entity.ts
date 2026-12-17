@@ -9,12 +9,19 @@ export const MemberSessionRepo = Symbol('MemberSessionRepo');
  * already run out; a session nobody ever comes back to keeps a null reason and
  * is only ever seen by `purgeExpiredSessions`.
  */
-export type MemberSessionRevokedReason = 'logout' | 'reuse_detected' | 'password_changed' | 'admin' | 'expired';
+export type MemberSessionRevokedReason =
+  | 'logout'
+  | 'reuse_detected'
+  | 'password_changed'
+  | 'multi_factor_changed'
+  | 'admin'
+  | 'expired';
 
 export const MEMBER_SESSION_REVOKED_REASONS: readonly MemberSessionRevokedReason[] = [
   'logout',
   'reuse_detected',
   'password_changed',
+  'multi_factor_changed',
   'admin',
   'expired',
 ];

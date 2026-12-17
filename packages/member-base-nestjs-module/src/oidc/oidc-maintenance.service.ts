@@ -50,6 +50,25 @@ export class OidcMaintenanceService implements OnApplicationBootstrap, OnModuleD
     this.timer = null;
   }
 
+  /**
+   * End everything this issuer holds for a member: its sessions, grants, codes
+   * and opaque tokens. Resolves to how many artefacts were removed.
+   *
+   * Revoking a member-base session does not do this, because the two sessions
+   * are separate. Call it where that has to reach relying parties as well — on
+   * a `reset` or `removed` event of the multi-factor module, for instance. An
+   * id token, or an access token issued as a JWT, stays valid until it expires.
+   */
+  async revokeAccount(accountId: string): Promise<number> {
+    const { affected } = await this.payloadRepo
+      .createQueryBuilder()
+      .delete()
+      .where(`payload ->> 'accountId' = :accountId`, { accountId })
+      .execute();
+
+    return affected ?? 0;
+  }
+
   async purgeExpired(before: Date = new Date()): Promise<number> {
     try {
       const removed = await purgeExpiredOidcPayloads(this.payloadRepo, before);

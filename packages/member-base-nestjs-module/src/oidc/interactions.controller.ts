@@ -28,6 +28,24 @@ import type {
 import type { OidcInteractionDetails, OidcProviderLike } from './oidc.factory';
 import { renderDefaultLoginPage } from './default-login-page';
 import { renderDefaultConsentPage } from './default-consent-page';
+import { renderDefaultMultiFactorPage } from './default-multi-factor-page';
+import {
+  MultiFactorFailedError,
+  MultiFactorLockedError,
+  MultiFactorMethodUnavailableError,
+  MultiFactorRequiredError,
+  MultiFactorTokenError,
+} from '../constants/errors/base.error';
+import { multiFactorFragment, withFragmentParams } from '../utils/fragment-params';
+import type { BaseMemberEntity } from '../models/base-member.entity';
+import type {
+  LoginAuthorization,
+  LoginGate,
+  MultiFactorChallenge,
+  MultiFactorExpectation,
+  MultiFactorMethodName,
+  MultiFactorProof,
+} from '../typings/login-gate';
 
 interface ResponseLike {
   set(field: string, value: string): unknown;
@@ -47,6 +65,21 @@ interface LoginBody {
   account?: string;
   password?: string;
   channel?: string;
+  /** With `channel: 'passkey'`, in place of the two above. See `passkey/begin`. */
+  challengeToken?: string;
+  response?: unknown;
+}
+
+/** An answer to a multi-factor challenge: the token, and a `MultiFactorProof` next to it. */
+export interface OidcMultiFactorBody {
+  mfaToken?: string;
+  method?: string;
+  code?: string;
+  challengeToken?: string;
+  response?: unknown;
+  proofToken?: string;
+  /** Sent by the built-in page only, so it can offer the same choices again. */
+  methods?: string;
 }
 
 /** Narrows what a consent submission is willing to grant. Omitted means "all". */
@@ -76,6 +109,8 @@ export interface OidcInteractionDetailsView {
   };
   /** Credential sources the login form may use. Empty unless a login is pending. */
   channels: string[];
+  /** Whether a passkey may be used in place of a login form. See `passkey/begin`. */
+  passkey: boolean;
   /** What the client is still waiting to be granted. Null unless consent is pending. */
   consent: {
     missingScopes: string[];
@@ -97,6 +132,29 @@ const asNumber = (value: unknown): number | null => {
 
   return Number.isFinite(parsed) ? parsed : null;
 };
+
+const CODE_METHODS: readonly MultiFactorMethodName[] = ['totp', 'recovery_code'];
+
+/** The body is whatever was posted; the gate expects a proof of a known shape. */
+const asProof = (body: OidcMultiFactorBody): MultiFactorProof => {
+  switch (body.method) {
+    case 'totp':
+    case 'recovery_code':
+      return { method: body.method, code: String(body.code ?? '') };
+    case 'passkey':
+      return { method: 'passkey', challengeToken: String(body.challengeToken ?? ''), response: body.response };
+    case 'enrollment':
+      return { method: 'enrollment', proofToken: String(body.proofToken ?? '') };
+    default:
+      throw new BadRequestException('Unknown multi-factor method');
+  }
+};
+
+/** What a form can be shown again for, as opposed to a fault of the server's. */
+const isRefusedAnswer = (error: unknown): error is Error =>
+  error instanceof MultiFactorFailedError ||
+  error instanceof MultiFactorLockedError ||
+  error instanceof MultiFactorMethodUnavailableError;
 
 const asStringArray = (value: unknown): string[] | undefined =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : undefined;
@@ -144,6 +202,9 @@ const resolvePageUrl = (configured: OidcInteractionPageUrl, params: OidcInteract
  *   GET  interaction/:uid           redirects to the application's page
  *   GET  interaction/:uid/details   what that page needs in order to render
  *   POST interaction/:uid/login     verify credentials and resolve the prompt
+ *   POST interaction/:uid/mfa       answer the second factor a login asked for
+ *   POST interaction/:uid/mfa/begin      challenge for answering with a passkey
+ *   POST interaction/:uid/passkey/begin  challenge for signing in with one
  *   POST interaction/:uid/session   resolve it from an existing member session
  *   POST interaction/:uid/consent   record the grant
  *   POST interaction/:uid/abort     refuse
@@ -196,12 +257,9 @@ export class OidcInteractionsController {
       const existing = await this.ssoBridge.resolveSkippableLogin(req, details.params);
 
       if (existing) {
-        await this.provider.interactionFinished(
-          req,
-          res,
-          { login: { accountId: existing.member.id } },
-          { mergeWithLastSubmission: false },
-        );
+        await this.provider.interactionFinished(req, res, this.loginResult(existing.member, existing), {
+          mergeWithLastSubmission: false,
+        });
 
         return;
       }
@@ -245,7 +303,8 @@ export class OidcInteractionsController {
         prompt: asString(details.params.prompt),
         maxAge: asNumber(details.params.max_age),
       },
-      channels: details.prompt.name === 'login' ? this.allowedChannels() : [],
+      channels: details.prompt.name === 'login' ? this.formChannels() : [],
+      passkey: details.prompt.name === 'login' && this.webauthnChannels().length > 0,
       consent:
         details.prompt.name === 'consent'
           ? {
@@ -264,7 +323,7 @@ export class OidcInteractionsController {
   @Post('interaction/:uid/login')
   async login(@Body() body: LoginBody, @Req() req: unknown, @Res() res: unknown): Promise<void> {
     const channels = this.allowedChannels();
-    const channel = body.channel ?? channels[0] ?? PASSWORD_CHANNEL;
+    const channel = body.channel ?? this.formChannels()[0] ?? PASSWORD_CHANNEL;
 
     if (!channels.includes(channel)) {
       throw new BadRequestException(`Channel "${channel}" is not permitted for interactive login`);
@@ -272,30 +331,122 @@ export class OidcInteractionsController {
 
     const details = await this.provider.interactionDetails(req, res);
 
+    const credentials = this.webauthnChannels().includes(channel)
+      ? { challengeToken: body.challengeToken, response: body.response }
+      : { account: body.account ?? '', password: body.password ?? '' };
+
     try {
-      const { member } = await this.gateway.authenticate(
+      const { member, identity } = await this.gateway.authenticate(channel, credentials, { ip: this.clientIp(req) });
+
+      const authorization = await this.memberBaseService.authorizeLogin(member, {
         channel,
-        { account: body.account ?? '', password: body.password ?? '' },
-        { ip: this.clientIp(req) },
-      );
+        identity,
+        ip: this.clientIp(req),
+        purpose: 'oidc',
+        // From the provider's cookie, not from the path: the path is the caller's.
+        binding: details.uid,
+      });
 
-      this.ssoBridge.issueSession(res, member);
-
-      await this.completeInteraction(
-        req,
-        res,
-        // The local member id is the subject, not the external identifier: it
-        // stays stable when a directory account is renamed or re-created.
-        { login: { accountId: member.id } },
-        { mergeWithLastSubmission: false },
-      );
+      await this.finishLogin(req, res, member, authorization);
     } catch (error) {
+      if (error instanceof MultiFactorRequiredError) {
+        this.requestSecondFactor(req, res as ResponseLike, details, error.challenge);
+
+        return;
+      }
+
+      // The credentials were right, and another attempt will not go better.
+      if (error instanceof MultiFactorMethodUnavailableError) {
+        if (!this.wantsHtml(req)) throw error;
+
+        this.presentLogin(res as ResponseLike, details, error.message);
+
+        return;
+      }
+
       this.logger.warn(`Interactive login failed for "${body.account}" on ${channel}: ${(error as Error).message}`);
 
       // Deliberately generic: distinguishing "no such account" from "wrong
       // password" here would turn the login form into an account oracle.
       this.rejectLogin(req, res as ResponseLike, details);
     }
+  }
+
+  /** Answer the challenge `login` came back with, and resolve the prompt. */
+  @IsPublic()
+  @Post('interaction/:uid/mfa')
+  async completeMultiFactor(
+    @Body() body: OidcMultiFactorBody,
+    @Req() req: unknown,
+    @Res() res: unknown,
+  ): Promise<void> {
+    const details = await this.pendingLogin(req, res);
+    const mfaToken = String(body?.mfaToken ?? '');
+
+    try {
+      const verified = await this.requireGate().verify(mfaToken, asProof(body ?? {}), this.expectation(details));
+
+      await this.finishLogin(req, res, verified.member, verified);
+    } catch (error) {
+      // Anything but a browser form gets the error itself, code included.
+      if (!this.wantsHtml(req)) throw error;
+
+      // Expired, or already spent: there is nothing left to answer.
+      if (error instanceof MultiFactorTokenError) {
+        this.presentLogin(res as ResponseLike, details, error.message);
+
+        return;
+      }
+
+      if (!isRefusedAnswer(error)) throw error;
+
+      const offered = CODE_METHODS.filter(method =>
+        String(body.methods ?? '')
+          .split(',')
+          .includes(method),
+      );
+
+      this.presentMultiFactor(
+        res as ResponseLike,
+        details,
+        {
+          mfaToken,
+          methods: offered.length ? offered : CODE_METHODS,
+          enrollmentRequired: false,
+          enrollableMethods: [],
+        },
+        error.message,
+      );
+    }
+  }
+
+  /** A challenge for answering with a passkey. Codes need none. */
+  @IsPublic()
+  @Post('interaction/:uid/mfa/begin')
+  async beginMultiFactorPasskey(
+    @Body() body: { mfaToken?: string },
+    @Req() req: unknown,
+    @Res() res: unknown,
+  ): Promise<void> {
+    const details = await this.pendingLogin(req, res);
+
+    const challenge = await this.requireGate().beginPasskeyAssertion(
+      String(body?.mfaToken ?? ''),
+      this.expectation(details),
+    );
+
+    (res as ResponseLike).status(200).json(challenge);
+  }
+
+  /** A challenge for signing in with a passkey alone; its answer is posted to `login`. */
+  @IsPublic()
+  @Post('interaction/:uid/passkey/begin')
+  async beginPasskeyLogin(@Req() req: unknown, @Res() res: unknown): Promise<void> {
+    await this.pendingLogin(req, res);
+
+    if (!this.webauthnChannels().length) throw new BadRequestException('Passkeys are not enabled here');
+
+    (res as ResponseLike).status(200).json(await this.requireGate().beginPasskeyLogin());
   }
 
   /**
@@ -336,7 +487,7 @@ export class OidcInteractionsController {
 
     if (!member || member.deletedAt) throw new UnauthorizedException('No member-base session on this request');
 
-    await this.completeInteraction(req, res, { login: { accountId: member.id } }, { mergeWithLastSubmission: false });
+    await this.completeInteraction(req, res, this.loginResult(member, claims), { mergeWithLastSubmission: false });
   }
 
   @IsPublic()
@@ -380,6 +531,117 @@ export class OidcInteractionsController {
       },
       { mergeWithLastSubmission: false },
     );
+  }
+
+  /**
+   * The outcome of a login prompt.
+   *
+   * The local member id is the subject, not an external identifier: it stays
+   * stable when a directory account is renamed or re-created.
+   *
+   * `authTime` is for a login that took place before this interaction. Without
+   * it the provider would put the current time on `auth_time`, and the relying
+   * party would take an inherited session for a fresh authentication.
+   */
+  private loginResult(
+    member: BaseMemberEntity,
+    proven: { authTime?: number; amr?: readonly string[] } = {},
+  ): Record<string, unknown> {
+    return {
+      login: {
+        accountId: member.id,
+        ...(proven.authTime === undefined ? {} : { ts: proven.authTime }),
+        ...(proven.amr?.length ? { amr: proven.amr } : {}),
+      },
+    };
+  }
+
+  private async finishLogin(
+    req: unknown,
+    res: unknown,
+    member: BaseMemberEntity,
+    authorization: LoginAuthorization,
+  ): Promise<void> {
+    const { amr, stillHolds } = authorization;
+
+    if (amr) await this.ssoBridge.issueAuthorizedSession(res, member, authorization);
+    else this.ssoBridge.issueSession(res, member);
+
+    // Also where no member-base session is issued to ask it for.
+    if (stillHolds && !(await stillHolds())) throw new MultiFactorTokenError();
+
+    await this.completeInteraction(req, res, this.loginResult(member, { amr }), { mergeWithLastSubmission: false });
+  }
+
+  private async pendingLogin(req: unknown, res: unknown): Promise<OidcInteractionDetails> {
+    const details = await this.provider.interactionDetails(req, res);
+
+    if (details.prompt.name !== 'login') {
+      throw new BadRequestException(`Interaction is awaiting "${details.prompt.name}", not login`);
+    }
+
+    return details;
+  }
+
+  private expectation(details: OidcInteractionDetails): MultiFactorExpectation {
+    return { purpose: 'oidc', binding: details.uid };
+  }
+
+  private requireGate(): LoginGate {
+    const gate = this.memberBaseService.loginGate;
+
+    if (!gate) throw new BadRequestException('Multi-factor authentication is not enabled');
+
+    return gate;
+  }
+
+  private requestSecondFactor(
+    req: unknown,
+    res: ResponseLike,
+    details: OidcInteractionDetails,
+    challenge: MultiFactorChallenge,
+  ): void {
+    if (!this.wantsHtml(req)) {
+      res.status(401).json({ error: 'multi_factor_required', ...challenge });
+
+      return;
+    }
+
+    this.presentMultiFactor(res, details, challenge);
+  }
+
+  private presentMultiFactor(
+    res: ResponseLike,
+    details: OidcInteractionDetails,
+    challenge: Omit<MultiFactorChallenge, 'expiresIn'> & { expiresIn?: number },
+    error?: string,
+  ): void {
+    const configured = this.options.interaction?.multiFactorPageUrl;
+
+    if (configured) {
+      const page = resolvePageUrl(configured, this.pageParams(details, error));
+
+      res.redirect(303, withFragmentParams(page, multiFactorFragment(challenge)));
+
+      return;
+    }
+
+    const params = {
+      uid: details.uid,
+      mfaToken: challenge.mfaToken,
+      methods: challenge.methods,
+      error,
+      submitUrl: `${this.interactionBase(details.uid)}/mfa`,
+    };
+
+    const custom = this.options.interaction?.renderMultiFactor;
+
+    if (!custom) this.warnBuiltInPage('multi-factor', 'multiFactorPageUrl', 'renderMultiFactor');
+
+    res.set('content-type', 'text/html; charset=utf-8');
+    // The page carries the challenge token.
+    res.set('cache-control', 'no-store');
+    res.send(custom?.(params) ?? renderDefaultMultiFactorPage(params));
   }
 
   /**
@@ -509,7 +771,7 @@ export class OidcInteractionsController {
   private sendLoginHtml(res: ResponseLike, uid: string, error?: string): void {
     const params = {
       uid,
-      channels: this.allowedChannels(),
+      channels: this.formChannels(),
       error,
       submitUrl: `${this.interactionBase(uid)}/login`,
     };
@@ -620,6 +882,22 @@ export class OidcInteractionsController {
       .listProviders()
       .filter(provider => provider.kind === 'credential')
       .map(provider => provider.channel);
+  }
+
+  /** Allowed channels answered through WebAuthn, which a login form cannot submit. */
+  private webauthnChannels(): string[] {
+    const webauthn = this.gateway
+      .listProviders()
+      .filter(provider => provider.credentialType === 'webauthn')
+      .map(provider => provider.channel);
+
+    return this.allowedChannels().filter(channel => webauthn.includes(channel));
+  }
+
+  private formChannels(): string[] {
+    const webauthn = this.webauthnChannels();
+
+    return this.allowedChannels().filter(channel => !webauthn.includes(channel));
   }
 
   private clientIp(req: unknown): string | undefined {

@@ -19,10 +19,14 @@ import { DEFAULT_REDIRECT_AUTH_ROUTE_PREFIX } from '../typings/redirect-auth.opt
 import {
   AuthProviderMisconfiguredError,
   ExternalIdentityNotLinkedError,
+  MultiFactorMethodUnavailableError,
+  MultiFactorRequiredError,
   RedirectAuthDeniedError,
   RedirectAuthTransactionError,
 } from '../constants/errors/base.error';
 import { resolveCookieOptions } from '../utils/resolve-cookie-options';
+import { writeTokenCookies } from '../utils/write-token-cookies';
+import { multiFactorFragment, RELATIVE_BASE, withFragmentParams } from '../utils/fragment-params';
 import { readCookie } from '../utils/read-cookie';
 import { resolveReturnToTarget, type ReturnToTarget } from '../utils/resolve-return-to';
 import type { Request, Response } from 'express';
@@ -52,46 +56,6 @@ const wantsHtml = (req: Request): boolean => {
   const header = Array.isArray(accept) ? accept[0] : accept;
 
   return typeof header === 'string' && header.includes('text/html');
-};
-
-/**
- * Placeholder origin for parsing a same-origin destination. Never emitted.
- */
-const RELATIVE_BASE = 'https://return-to.invalid';
-
-/**
- * Put parameters in a destination's **fragment**.
- *
- * A fragment is never sent to the server, so it stays out of access logs, out
- * of `Referer`, and out of anything a reverse proxy records — and the operating
- * system hands a custom-scheme url to a native app whole, fragment included.
- * That is what makes it the right carrier for a native app's token pair, and
- * why this is a separate path from the query-string form below rather than a
- * change to it: that form is what `cookieMode: false` and
- * `OAuthCallbacksController` have always emitted.
- *
- * An existing fragment is appended to rather than replaced. It is the caller's
- * data, and discarding it to make room is not this route's decision.
- */
-const withFragmentParams = (destination: string, params: Record<string, string>): string => {
-  const isRelative = destination.startsWith('/');
-  const encoded = new URLSearchParams(params).toString();
-
-  let url: URL;
-
-  try {
-    url = new URL(destination, isRelative ? RELATIVE_BASE : undefined);
-  } catch {
-    // Unreachable in practice — resolveReturnToTarget emits only re-serialised
-    // urls — but a misconfigured successRedirect should still redirect.
-    return `${destination}${destination.includes('#') ? '&' : '#'}${encoded}`;
-  }
-
-  const existing = url.hash.replace(/^#/, '');
-
-  url.hash = existing ? `${existing}&${encoded}` : encoded;
-
-  return isRelative ? `${url.pathname}${url.search}${url.hash}` : url.href;
 };
 
 /**
@@ -334,7 +298,7 @@ export class RedirectAuthController implements OnApplicationBootstrap {
       throw new RedirectAuthTransactionError('Callback carried no authorization code');
     }
 
-    const { member } = await this.gateway.handleCallback(
+    const { member, identity } = await this.gateway.handleCallback(
       channel,
       {
         code,
@@ -346,10 +310,41 @@ export class RedirectAuthController implements OnApplicationBootstrap {
 
     const userAgent = req.headers['user-agent'];
 
-    const tokenPair: TokenPairDto = await this.memberBaseService.issueTokenPair(member, {
-      ip: req.ip,
-      ...(typeof userAgent === 'string' ? { userAgent } : {}),
-    });
+    let tokenPair: TokenPairDto;
+
+    try {
+      tokenPair = await this.memberBaseService.completeLogin(member, {
+        channel,
+        identity,
+        returnTo: target.url,
+        ip: req.ip,
+        ...(typeof userAgent === 'string' ? { userAgent } : {}),
+      });
+    } catch (failure) {
+      if (!(failure instanceof MultiFactorRequiredError)) throw failure;
+
+      // A destination on another origin that is only ever given cookies must not
+      // be handed a challenge that signs in by enrolling a factor.
+      if (
+        failure.challenge.enrollmentRequired &&
+        this.cookieMode &&
+        target.delivery !== 'fragment' &&
+        !this.options.multiFactorRedirect &&
+        !target.url.startsWith('/')
+      ) {
+        throw new AuthProviderMisconfiguredError(
+          'redirectAuth.multiFactorRedirect must be set when a redirect login can require enrolling a second factor',
+        );
+      }
+
+      // Not an error to this browser: the login goes on at the page that asks
+      // for the second factor. A native app asks for it itself.
+      const page = target.delivery === 'fragment' ? target.url : (this.options.multiFactorRedirect ?? target.url);
+
+      this.respond(req, res, withFragmentParams(page, multiFactorFragment(failure.challenge)));
+
+      return;
+    }
 
     this.respond(req, res, this.deliverTokens(req, res, target, tokenPair));
   }
@@ -374,7 +369,7 @@ export class RedirectAuthController implements OnApplicationBootstrap {
     }
 
     if (this.cookieMode) {
-      this.setTokenCookies(req, res, tokenPair);
+      writeTokenCookies(req, res, tokenPair, this.options);
 
       return target.url;
     }
@@ -403,7 +398,7 @@ export class RedirectAuthController implements OnApplicationBootstrap {
       return { error: 'invalid_request', error_description: failure.message };
     }
 
-    if (failure instanceof ExternalIdentityNotLinkedError) {
+    if (failure instanceof ExternalIdentityNotLinkedError || failure instanceof MultiFactorMethodUnavailableError) {
       return { error: 'access_denied', error_description: failure.message };
     }
 
@@ -510,20 +505,6 @@ export class RedirectAuthController implements OnApplicationBootstrap {
     }
 
     return { ...resolved, sameSite: 'lax' };
-  }
-
-  private setTokenCookies(req: Request, res: Response, tokenPair: TokenPairDto): void {
-    const common = resolveCookieOptions(req, this.options.cookieOptions);
-
-    res.cookie(this.options.accessTokenCookieName, tokenPair.accessToken, {
-      ...common,
-      maxAge: this.options.accessTokenExpiration * 1000,
-    });
-
-    res.cookie(this.options.refreshTokenCookieName, tokenPair.refreshToken, {
-      ...common,
-      maxAge: this.options.refreshTokenExpiration * 1000,
-    });
   }
 }
 

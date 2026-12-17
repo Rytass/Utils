@@ -134,6 +134,7 @@ export const REDIRECT_AUTH_MOUNTED_PREFIX = Symbol('REDIRECT_AUTH_MOUNTED_PREFIX
 // OAuth2 Providers
 export const OAUTH2_PROVIDERS = Symbol('OAUTH2_PROVIDERS') as symbol & { __type: OAuth2Provider[] };
 export const OAUTH2_CLIENT_DEST_URL = Symbol('OAUTH2_CLIENT_DEST_URL') as symbol & { __type: string };
+export const OAUTH2_MULTI_FACTOR_URL = Symbol('OAUTH2_MULTI_FACTOR_URL') as symbol & { __type: string | null };
 
 // Authentication Gateway
 export const AUTH_PROVIDERS = Symbol('AUTH_PROVIDERS') as symbol & { __type: AuthenticationProvider[] };
@@ -198,6 +199,7 @@ export interface MemberBaseProviders {
   CUSTOMIZED_JWT_PAYLOAD: Function;
   OAUTH2_PROVIDERS: OAuth2Provider[];
   OAUTH2_CLIENT_DEST_URL: string;
+  OAUTH2_MULTI_FACTOR_URL: string | null;
   AUTH_PROVIDERS: AuthenticationProvider[];
   AUTO_PROVISION: AutoProvisionStrategy;
   LINK_EXISTING_ACCOUNT: LinkExistingAccountStrategy;

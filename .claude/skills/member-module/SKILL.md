@@ -444,7 +444,7 @@ try {
 
 **已知的殘餘窗口**：登出前簽出的 access token，登出後最長仍可用到它過期（`accessTokenExpiration`，預設 15 分鐘）。登出前已送出的換發若晚到，回來的那一組也只能撐到 access token 過期，它的 refresh token 屬於已作廢的工作階段，無法再換發。
 
-自行簽發 token 時改用 `issueTokenPair(member, { domain, ip, userAgent })`：它會等工作階段寫入完成，並讓兩個 token 帶同一個 `sid`。
+自行驗證後要讓會員登入時，用 `completeLogin(member, { channel, domain, ip, userAgent })`：需要第二因子時會要求，再呼叫 `issueTokenPair` 等工作階段寫入完成，並讓兩個 token 帶同一個 `sid`。不是登入的 token 才直接用 `issueTokenPair`。
 
 **從 0.14 升級**：不需要改任何程式，既有方法的簽章與回傳都不變。會自動發生的兩件事：所有使用者重新登入一次（舊的 refresh token 沒有 `sid`，以和 0.14 完全相同的 `InvalidToken` 拒絕：代碼 104、訊息 `Invalid token`、狀態 400，用戶端不論依什麼判斷都照舊登出）；需要有 `member_sessions` 表。用戶端必須持續使用換發回來的最新 refresh token，重送登入時那一個會被視為重複使用而作廢工作階段。需要改的只有兩種設定：沒開 `autoLoadEntities` 的專案要把 `MemberSessionEntity` 加進 DataSource 的 `entities`；自己 `new` 或繼承 `MemberBaseService`／`MemberBaseAdminService` 的程式要多傳一個 `MemberSessionService`。缺表或漏註冊時所有登入都會失敗：`login()` 回 `PasswordValidationError`（原因寫進 log），gateway、OAuth、redirect 則直接丟出資料庫錯誤。
 
@@ -746,6 +746,68 @@ export class OidcClientResolver {
 - Session bridge 需要 `cookieMode: true`。
 - `oidc-provider` 是 ESM-only 且透過動態 import 載入，不會出現在 Nx `generatePackageJson` 產出的相依清單，要自行列入應用的 dependencies。
 
+## 多因子驗證與 Passkey（`/mfa` 子路徑）
+
+```typescript
+import { MemberBaseMultiFactorModule } from '@rytass/member-base-nestjs-module/mfa';
+
+MemberBaseModule.forRoot({ requireLoginGate: true }), // 漏掛下面的模組時拒絕開機
+MemberBaseMultiFactorModule.forRootAsync({
+  inject: [ConfigService],
+  useFactory: (config: ConfigService) => ({
+    encryptionKey: config.getOrThrow('MFA_ENCRYPTION_KEY'), // 使用 totp 時必填，至少 32 字元；遺失即無法解讀既有密鑰
+    totp: { issuer: 'Acme' }, // 省略即關閉
+    passkey: { rpId: 'example.com', rpName: 'Acme', origins: ['https://app.example.com'] }, // 省略即關閉；需安裝 @simplewebauthn/server 13 或 14
+  }),
+}),
+```
+
+沒有 import `/mfa` 的應用不會多出資料表、相依或行為變更。未使用 `autoLoadEntities` 時，把 `...MULTI_FACTOR_ENTITIES` 加進 DataSource 的 `entities`。
+
+**登入**：需要第二因子時，所有登入路徑都改丟 `MultiFactorRequiredError`（400、代碼 133），內容含 `mfaToken`、`methods`、`enrollmentRequired`（GraphQL 在 `extensions.originalError`）。
+
+```typescript
+await mfa.completeMultiFactor(mfaToken, { method: 'totp', code }); // 或 recovery_code
+
+// Passkey 當第二因子
+const { options, challengeToken } = await mfa.beginPasskeyAssertion(mfaToken);
+await mfa.completeMultiFactor(mfaToken, { method: 'passkey', challengeToken, response });
+
+// Passkey 免密碼登入
+const begun = await mfa.beginPasskeyLogin();
+await gateway.login('passkey', { challengeToken: begun.challengeToken, response });
+```
+
+**註冊與管理**（`MultiFactorEnrollmentService`）：
+
+```typescript
+const actor = { payload: request.payload, password }; // 第一個因子要重輸密碼；登入中強制註冊時改用 { mfaToken }
+const { enrollmentToken, otpauthUri } = await enrollment.beginTotpEnrollment(actor);
+const { recoveryCodes } = await enrollment.confirmTotpEnrollment(enrollmentToken, code); // 復原碼只顯示這一次
+await enrollment.resetMember(memberId); // 管理端：清除全部因子並結束所有工作階段
+```
+
+已有因子的會員要再異動，需在 `management.maxAuthAge`（預設 600 秒）內通過第二因子，否則丟 137。
+
+**敏感操作**：`@RequireMultiFactor({ maxAge: 300 })`；不足時丟 137（403），用 `beginStepUp(payload)`、`completeStepUp(payload, mfaToken, proof)` 就地提升同一個工作階段。
+
+**政策**（`policy`）：
+
+| 選項               | 預設                       | 說明                                                                |
+| ------------------ | -------------------------- | ------------------------------------------------------------------- |
+| `channels`         | `{ password: 'enrolled' }` | 各頻道：`never`／`enrolled`（有因子才要求）／`always`（登入中註冊） |
+| `otherChannels`    | `never`                    | 未列出的頻道，例如 LDAP、Entra、OIDC、OAuth2                        |
+| `resolve`          | —                          | 逐次登入判斷；回傳 `undefined` 時沿用上面兩項                       |
+| `existingSessions` | `allow`                    | `enforce` 會拒絕換發未通過第二因子的舊工作階段                      |
+
+**注意**：
+
+- 外部登入預設不要求本地第二因子；外部來源自己沒有 MFA 時，要設 `otherChannels: 'enrolled'`。
+- 掛上 `/mfa` 後，`issueTokenPair(member)` 會丟 142。自行驗證後登入改用 `completeLogin(member, { channel })`，外部頻道要一併傳 gateway 回傳的 `identity`，否則比照密碼登入要求第二因子；不是登入的 token 才用 `{ multiFactor: 'bypass' }`。
+- 已有第二因子的會員不會被 `linkExistingAccount` 自動綁定，要用 `gateway.linkIdentity()`。
+- OIDC Provider：互動 API 多了 `/mfa`、`/mfa/begin`、`/passkey/begin`；有設 `interaction.allowedChannels` 時要列入 `'passkey'`。因子異動不會自動結束 OIDC 工作階段，需呼叫 `OidcMaintenanceService.revokeAccount(memberId)`。
+- 登入紀錄在密碼正確時就記為成功，第二因子的結果看 `onEvent`。
+
 ## Symbol Tokens
 
 可用於依賴注入的 Symbol Tokens：
@@ -868,24 +930,34 @@ interface TokenPairDto {
 
 ## Error Codes
 
-| 代碼 | 錯誤類別                            | 說明                                  |
-| ---- | ----------------------------------- | ------------------------------------- |
-| 100  | `MemberNotFoundError`               | 找不到會員                            |
-| 101  | `PasswordDoesNotMeetPolicyError`    | 密碼不符合策略                        |
-| 102  | `InvalidPasswordError`              | 密碼錯誤                              |
-| 103  | `PasswordValidationError`           | 密碼驗證失敗                          |
-| 104  | `InvalidToken`                      | Token 無效                            |
-| 105  | `MemberAlreadyExistedError`         | 會員已存在                            |
-| 106  | `PasswordChangedError`              | 密碼已變更                            |
-| 107  | `MemberBannedError`                 | 會員已被停權                          |
-| 108  | `PasswordExpiredError`              | 密碼已過期                            |
-| 109  | `PasswordShouldUpdatePasswordError` | 需要更新密碼                          |
-| 110  | `PasswordInHistoryError`            | 密碼在歷史記錄中（不能重複使用）      |
-| 128  | `SessionRevokedError`               | 工作階段已作廢（400）                 |
-| 129  | `SessionExpiredError`               | 工作階段已過期（400）                 |
-| 130  | `RefreshTokenReuseDetectedError`    | 偵測到重複使用（400）                 |
-| 131  | `SessionNotFoundError`              | 工作階段不存在或不屬於此 token（400） |
-| 132  | `SessionRotationConflictError`      | 並行衝突、可重試（409）               |
+| 代碼 | 錯誤類別                             | 說明                                   |
+| ---- | ------------------------------------ | -------------------------------------- |
+| 100  | `MemberNotFoundError`                | 找不到會員                             |
+| 101  | `PasswordDoesNotMeetPolicyError`     | 密碼不符合策略                         |
+| 102  | `InvalidPasswordError`               | 密碼錯誤                               |
+| 103  | `PasswordValidationError`            | 密碼驗證失敗                           |
+| 104  | `InvalidToken`                       | Token 無效                             |
+| 105  | `MemberAlreadyExistedError`          | 會員已存在                             |
+| 106  | `PasswordChangedError`               | 密碼已變更                             |
+| 107  | `MemberBannedError`                  | 會員已被停權                           |
+| 108  | `PasswordExpiredError`               | 密碼已過期                             |
+| 109  | `PasswordShouldUpdatePasswordError`  | 需要更新密碼                           |
+| 110  | `PasswordInHistoryError`             | 密碼在歷史記錄中（不能重複使用）       |
+| 128  | `SessionRevokedError`                | 工作階段已作廢（400）                  |
+| 129  | `SessionExpiredError`                | 工作階段已過期（400）                  |
+| 130  | `RefreshTokenReuseDetectedError`     | 偵測到重複使用（400）                  |
+| 131  | `SessionNotFoundError`               | 工作階段不存在或不屬於此 token（400）  |
+| 132  | `SessionRotationConflictError`       | 並行衝突、可重試（409）                |
+| 133  | `MultiFactorRequiredError`           | 需要第二因子（400，含 challenge）      |
+| 134  | `MultiFactorFailedError`             | 第二因子錯誤（400）                    |
+| 135  | `MultiFactorLockedError`             | 驗證碼已鎖定（400，含 `retryAt`）      |
+| 136  | `MultiFactorTokenError`              | 驗證 token 無效或過期，重新登入（400） |
+| 137  | `MultiFactorStepUpRequiredError`     | 需要近期的第二因子驗證（403）          |
+| 138  | `MultiFactorMethodUnavailableError`  | 驗證方式未開放（400）                  |
+| 139  | `MultiFactorCredentialLimitError`    | 因子數量已達上限（400）                |
+| 140  | `MultiFactorCredentialNotFoundError` | 找不到因子（400）                      |
+| 141  | `MultiFactorSessionRejectedError`    | 舊工作階段未通過第二因子（400）        |
+| 142  | `MultiFactorNotConsideredError`      | 程式未處理第二因子就簽發（500）        |
 
 ### Errors 物件導出
 

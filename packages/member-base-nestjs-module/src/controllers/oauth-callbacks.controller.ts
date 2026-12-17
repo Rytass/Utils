@@ -1,4 +1,4 @@
-import { Controller, Get, Inject, NotFoundException, Param, Query, Res } from '@nestjs/common';
+import { Controller, Get, Inject, NotFoundException, Optional, Param, Query, Res } from '@nestjs/common';
 import { IsPublic } from '../decorators/is-public.decorator';
 import { OAuth2Provider } from '../typings/oauth2-provider.interface';
 import {
@@ -6,13 +6,17 @@ import {
   COOKIE_MODE,
   COOKIE_OPTIONS,
   OAUTH2_CLIENT_DEST_URL,
+  OAUTH2_MULTI_FACTOR_URL,
   OAUTH2_PROVIDERS,
   ACCESS_TOKEN_COOKIE_NAME,
   REFRESH_TOKEN_COOKIE_NAME,
   REFRESH_TOKEN_EXPIRATION,
 } from '../typings/member-base.tokens';
 import { OAuthService } from '../services/oauth.service';
-import { resolveCookieOptions, type CookieOptionsConfig } from '../utils/resolve-cookie-options';
+import type { CookieOptionsConfig } from '../utils/resolve-cookie-options';
+import { writeTokenCookies } from '../utils/write-token-cookies';
+import { multiFactorFragment, withFragmentParams } from '../utils/fragment-params';
+import { MultiFactorRequiredError } from '../constants/errors/base.error';
 import type { Response } from 'express';
 import type { TokenPairDto } from '../dto/token-pair.dto';
 
@@ -37,6 +41,9 @@ export class OAuthCallbacksController {
     private readonly refreshTokenExpiration: number,
     @Inject(OAuthService)
     private readonly oauthService: OAuthService,
+    @Optional()
+    @Inject(OAUTH2_MULTI_FACTOR_URL)
+    private readonly multiFactorUrl: string | null = null,
   ) {}
 
   /**
@@ -54,16 +61,12 @@ export class OAuthCallbacksController {
    * that clearing uses the same value.
    */
   private setTokenCookies(res: Response, tokenPair: TokenPairDto): void {
-    const common = resolveCookieOptions(res.req, this.cookieOptions);
-
-    res.cookie(this.accessTokenCookieName, tokenPair.accessToken, {
-      ...common,
-      maxAge: this.accessTokenExpiration * 1000,
-    });
-
-    res.cookie(this.refreshTokenCookieName, tokenPair.refreshToken, {
-      ...common,
-      maxAge: this.refreshTokenExpiration * 1000,
+    writeTokenCookies(res.req, res, tokenPair, {
+      accessTokenCookieName: this.accessTokenCookieName,
+      refreshTokenCookieName: this.refreshTokenCookieName,
+      cookieOptions: this.cookieOptions,
+      accessTokenExpiration: this.accessTokenExpiration,
+      refreshTokenExpiration: this.refreshTokenExpiration,
     });
   }
 
@@ -111,6 +114,21 @@ export class OAuthCallbacksController {
     @Param('channel') channel: string,
     @Res() res: Response,
   ): Promise<void> {
+    try {
+      await this.completeCallback(code, state, channel, res);
+    } catch (failure) {
+      if (!(failure instanceof MultiFactorRequiredError)) throw failure;
+
+      res.redirect(
+        withFragmentParams(this.multiFactorUrl ?? this.clientDestUrl, {
+          ...multiFactorFragment(failure.challenge),
+          ...(state ? { state } : {}),
+        }),
+      );
+    }
+  }
+
+  private async completeCallback(code: string, state: string, channel: string, res: Response): Promise<void> {
     const provider = this.providers.find(p => p.channel === channel);
 
     if (!provider) {
