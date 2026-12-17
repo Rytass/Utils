@@ -585,7 +585,7 @@ export class AppModule {}
 | `passwordShouldIncludeUppercase`         | true        | 需含大寫                                                                                        |
 | `passwordShouldIncludeLowercase`         | true        | 需含小寫                                                                                        |
 | `passwordShouldIncludeDigit`             | true        | 需含數字                                                                                        |
-| `passwordShouldIncludeSpecialCharacters` | false       | 需含特殊字符                                                                                    |
+| `passwordShouldIncludeSpecialCharacters` | false       | 需含特殊字元（ASCII 標點符號；0.17.0 之前數字與大寫字母也會通過）                               |
 | `passwordPolicyRegExp`                   | undefined   | 自訂密碼驗證 RegExp（設定後覆蓋上述選項）                                                       |
 | `passwordHistoryLimit`                   | undefined   | 密碼歷史限制（禁止重複使用最近 N 組密碼）                                                       |
 | `passwordAgeLimitInDays`                 | undefined   | 密碼有效天數                                                                                    |

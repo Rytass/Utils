@@ -98,6 +98,8 @@ static forRoot(options?: MemberBaseModuleOptions);
 | oauth2Providers                           | OAuth2Provider[]           | []                | Configure OAuth2 login channels                                   |
 | oauth2ClientDestUrl                       | string                     | `/login`          | Redirect target in the client after OAuth2 login                  |
 
+`passwordShouldIncludeSpecialCharacters` looks for ASCII punctuation. Before 0.17.0 digits and uppercase letters passed too; members who set such a password can still sign in.
+
 Every login opens a row in `member_sessions` and every refresh token is bound to one; `refreshToken()` rotates the token, a reused one revokes the session, and `revokeSessionByRefreshToken()` is what makes a logout end it on the server. This is always on. `sessionTracking` only tunes it: `rotationGraceSeconds` (default `10`, allowed `0`–`300`), `recordUserAgent` and `recordIp` (default `false`), and `sessionEntity` to store sessions in a subclass of your own (with `autoLoadEntities` the base `member_sessions` table is still created alongside it). The table definition, the errors a refresh can be refused with, and the upgrade notes are in the package README under "Login Sessions and Refresh Token Rotation".
 
 `httpOnly` is not configurable and is always on. Cookie attributes left unset are derived per request, so neither development nor production needs to set them.
