@@ -3,6 +3,20 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.17.0](https://github.com/Rytass/Utils/compare/@rytass/member-base-nestjs-module@0.16.0...@rytass/member-base-nestjs-module@0.17.0) (2026-12-17)
+
+### Bug Fixes
+
+- **member-base-nestjs-module:** date an inherited OIDC login by its own authentication time ([8b50502](https://github.com/Rytass/Utils/commit/8b505026af4732c7ff7e2f76823f3bcd964614ce))
+- **member-base-nestjs-module:** hold non-password sessions to existingSessions too ([5b92dd3](https://github.com/Rytass/Utils/commit/5b92dd32347545e75481b06fd54eda15af63b14d))
+- **member-base-nestjs-module:** stop counting digits and uppercase as special characters ([a7874de](https://github.com/Rytass/Utils/commit/a7874de683552943fc91001c1e8a69c5835de1ff))
+
+### Features
+
+- **member-base-nestjs-module:** add multi-factor authentication and passkeys ([01393e8](https://github.com/Rytass/Utils/commit/01393e82632bf92c21a594efdec8bcc69edea1ec))
+- **member-base-nestjs-module:** ask for a second factor in OIDC interactions ([280ceba](https://github.com/Rytass/Utils/commit/280ceba016d42350b920474274aebd0561cfa175))
+- **member-base-nestjs-module:** let a login gate decide before tokens are issued ([581cccf](https://github.com/Rytass/Utils/commit/581cccff02319001c5bc72f127dd0d48951c24f5))
+
 # [0.16.0](https://github.com/Rytass/Utils/compare/@rytass/member-base-nestjs-module@0.15.1...@rytass/member-base-nestjs-module@0.16.0) (2026-10-30)
 
 ### Features
