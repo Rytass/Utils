@@ -58,35 +58,37 @@ static forRoot(options: MemberBaseOidcProviderOptions);
 
 **Parameters:**
 
-| Name                        | Type                                | Default                | Description                                               |
-| --------------------------- | ----------------------------------- | ---------------------- | --------------------------------------------------------- |
-| issuer                      | string                              | required               | Issuer identifier; must match the public URL              |
-| jwks                        | { keys: object[] }                  | ephemeral + warning    | Signing keys for id tokens; required outside development  |
-| cookieKeys                  | string[]                            | random                 | Keys protecting the provider's own cookies                |
-| routePrefix                 | string                              | `oidc`                 | Path the endpoints are mounted on                         |
-| interaction.loginPageUrl    | string \| (params) => string        | built-in page          | Your own login page; the browser is redirected here       |
-| interaction.consentPageUrl  | string \| (params) => string        | built-in page          | Your own consent page                                     |
-| interaction.renderLogin     | (params) => string                  | built-in page          | Render login HTML in-process; ignored when the URL is set |
-| interaction.renderConsent   | (params) => string                  | built-in page          | Render consent HTML in-process                            |
-| interaction.allowedChannels | string[]                            | all channels           | Which authentication sources the login form may use       |
-| interaction.autoConsent     | boolean \| (clientId) => boolean    | client's `skipConsent` | Skip the consent step                                     |
-| claims.extra                | (member) => object                  | -                      | Additional identity claims                                |
-| claims.additionalScopes     | string[]                            | -                      | Extra accepted scopes                                     |
-| claims.scopeClaims          | Record\<string, string[]\>          | -                      | Which claims each scope releases                          |
-| ssoBridge.enabled           | boolean                             | true                   | Keep the local session and the issuer session consistent  |
-| clients.allowPublic         | boolean                             | true                   | Whether public (PKCE-only) clients may be registered      |
-| clients.validate            | (input, context) => void \| Promise | -                      | Extra registration rules; throw to reject                 |
-| clients.secretCipher        | { encrypt, decrypt }                | stored in plaintext    | Encrypt `client_secret` at rest; either may be async      |
-| features.rpInitiatedLogout  | boolean                             | true                   | `/session/end`                                            |
-| features.revocation         | boolean                             | true                   | `/revocation`                                             |
-| features.introspection      | boolean                             | true                   | `/introspection`                                          |
-| features.userinfo           | boolean                             | true                   | `/me`                                                     |
-| requirePkce                 | boolean                             | true                   | Turn off only for a legacy client that cannot be changed  |
-| proxy                       | boolean                             | true                   | Trust `X-Forwarded-*` when deriving request URLs          |
-| clientBasedCors             | boolean                             | true                   | Answer preflights from a client's registered origins      |
-| ttl                         | Partial\<Record\<...\>\>            | 1h access, 14d refresh | Token lifetimes                                           |
-| purgeIntervalSeconds        | number                              | 3600                   | Expired payload sweep; `0` disables it                    |
-| advanced                    | Record\<string, unknown\>           | -                      | Merged last into the oidc-provider configuration          |
+| Name                           | Type                                | Default                | Description                                                            |
+| ------------------------------ | ----------------------------------- | ---------------------- | ---------------------------------------------------------------------- |
+| issuer                         | string                              | required               | Issuer identifier; must match the public URL                           |
+| jwks                           | `{ keys: object[] }`                | ephemeral + warning    | Signing keys for id tokens; required outside development               |
+| cookieKeys                     | string[]                            | random                 | Keys protecting the provider's own cookies                             |
+| routePrefix                    | string                              | `oidc`                 | Path the endpoints are mounted on                                      |
+| interaction.loginPageUrl       | string \| (params) => string        | built-in page          | Your own login page; the browser is redirected here                    |
+| interaction.consentPageUrl     | string \| (params) => string        | built-in page          | Your own consent page                                                  |
+| interaction.renderLogin        | (params) => string                  | built-in page          | Render login HTML in-process; ignored when the URL is set              |
+| interaction.renderConsent      | (params) => string                  | built-in page          | Render consent HTML in-process                                         |
+| interaction.multiFactorPageUrl | string \| (params) => string        | built-in page          | Your own second factor page; the challenge arrives in the URL fragment |
+| interaction.renderMultiFactor  | (params) => string                  | built-in page          | Render second factor HTML in-process; ignored when the URL is set      |
+| interaction.allowedChannels    | string[]                            | all channels           | Which authentication sources the login form may use                    |
+| interaction.autoConsent        | boolean \| (clientId) => boolean    | client's `skipConsent` | Skip the consent step                                                  |
+| claims.extra                   | (member) => object                  | -                      | Additional identity claims                                             |
+| claims.additionalScopes        | string[]                            | -                      | Extra accepted scopes                                                  |
+| claims.scopeClaims             | Record\<string, string[]\>          | -                      | Which claims each scope releases                                       |
+| ssoBridge.enabled              | boolean                             | true                   | Keep the local session and the issuer session consistent               |
+| clients.allowPublic            | boolean                             | true                   | Whether public (PKCE-only) clients may be registered                   |
+| clients.validate               | (input, context) => void \| Promise | -                      | Extra registration rules; throw to reject                              |
+| clients.secretCipher           | `{ encrypt, decrypt }`              | stored in plaintext    | Encrypt `client_secret` at rest; either may be async                   |
+| features.rpInitiatedLogout     | boolean                             | true                   | `/session/end`                                                         |
+| features.revocation            | boolean                             | true                   | `/revocation`                                                          |
+| features.introspection         | boolean                             | true                   | `/introspection`                                                       |
+| features.userinfo              | boolean                             | true                   | `/me`                                                                  |
+| requirePkce                    | boolean                             | true                   | Turn off only for a legacy client that cannot be changed               |
+| proxy                          | boolean                             | true                   | Trust `X-Forwarded-*` when deriving request URLs                       |
+| clientBasedCors                | boolean                             | true                   | Answer preflights from a client's registered origins                   |
+| ttl                            | Partial\<Record\<...\>\>            | 1h access, 14d refresh | Token lifetimes                                                        |
+| purgeIntervalSeconds           | number                              | 3600                   | Expired payload sweep; `0` disables it                                 |
+| advanced                       | Record\<string, unknown\>           | -                      | Merged last into the oidc-provider configuration                       |
 
 `features` merges one key at a time, so turning a single endpoint off leaves the rest alone. `advanced.features` replaces the whole object instead. `devInteractions` is not configurable — it would shadow this module's interaction routes.
 
@@ -103,16 +105,16 @@ Those are the only routes the module registers. Client administration is **not**
 
 Registering a client is a management operation, so the module ships it as a service and no endpoint. The transport, route, payload shape and permission name stay yours; a GraphQL-only application gains no REST surface it did not ask for.
 
-| Method                             | Returns                    | Notes                                                             |
-| ---------------------------------- | -------------------------- | ----------------------------------------------------------------- |
-| `list()`                           | OidcClientView[]           | Newest first, never includes the stored secret                    |
-| `findOne(clientId)`                | OidcClientView \| null     | For nullable lookups                                              |
-| `get(clientId)`                    | OidcClientView             | Throws `OidcClientNotFoundError`                                  |
-| `create(input)`                    | CreatedOidcClient          | The generated secret is readable once; `null` for a public client |
-| `update(clientId, input, options)` | OidcClientView             | `mode: 'replace'` (default) or `'merge'`                          |
-| `rotateSecret(clientId)`           | { clientId, clientSecret } | Explicit, never a side effect of an edit                          |
-| `remove(clientId)`                 | OidcClientView             | Soft removes, and returns what was removed                        |
-| `restore(clientId)`                | OidcClientView             | Brings a removed client back                                      |
+| Method                             | Returns                      | Notes                                                             |
+| ---------------------------------- | ---------------------------- | ----------------------------------------------------------------- |
+| `list()`                           | OidcClientView[]             | Newest first, never includes the stored secret                    |
+| `findOne(clientId)`                | OidcClientView \| null       | For nullable lookups                                              |
+| `get(clientId)`                    | OidcClientView               | Throws `OidcClientNotFoundError`                                  |
+| `create(input)`                    | CreatedOidcClient            | The generated secret is readable once; `null` for a public client |
+| `update(clientId, input, options)` | OidcClientView               | `mode: 'replace'` (default) or `'merge'`                          |
+| `rotateSecret(clientId)`           | `{ clientId, clientSecret }` | Explicit, never a side effect of an edit                          |
+| `remove(clientId)`                 | OidcClientView               | Soft removes, and returns what was removed                        |
+| `restore(clientId)`                | OidcClientView               | Brings a removed client back                                      |
 
 ```typescript
 @Resolver()
@@ -160,6 +162,12 @@ Called on `create` and `rotateSecret`, undone by the adapter on read. The column
 ## Authorization stays with each service provider
 
 `findAccount` publishes identity claims only. **No roles are emitted.** This issuer answers who a subject is; what that subject may do is each service provider's decision, made against data it controls rather than a claim frozen into a token whose lifetime it cannot influence.
+
+## Second factor
+
+With [`/mfa`](./multi-factor.md) in use, interactions ask for a second factor where the policy wants one, and the id token carries `amr`. The built-in page takes an authenticator or recovery code only: for passkeys, or to let a member enroll while signing in, set `interaction.multiFactorPageUrl`.
+
+Changing a member's factors does not end OIDC sessions by itself. Call `OidcMaintenanceService.revokeAccount(memberId)` for that.
 
 ## Operational notes
 
