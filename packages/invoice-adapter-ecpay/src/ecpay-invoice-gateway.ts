@@ -54,6 +54,7 @@ import {
   ECPayQueryListInvoiceResponse,
   ECPayVoidInvoiceResponseDecrypted,
 } from './typings';
+import { ECPayInvoiceError } from './errors';
 import { ECPayInvoice } from './ecpay-invoice';
 import { ECPayInvoiceAllowance } from './ecpay-allowance';
 
@@ -208,7 +209,7 @@ export class ECPayInvoiceGateway implements InvoiceGateway<ECPayPaymentItem, ECP
     if (options.customer.id) {
       if (options.customer.id.length > 20) throw new Error('`customer.id` max length is 20');
 
-      if (/[0-9a-z_]/gi.test(options.customer.id))
+      if (/[^0-9a-z_]/i.test(options.customer.id))
         throw new Error('`customer.id` only allowed number, alphabets and underline');
     }
 
@@ -295,9 +296,10 @@ export class ECPayInvoiceGateway implements InvoiceGateway<ECPayPaymentItem, ECP
             ? (options.carrier as InvoiceMobileCarrier | InvoiceMoicaCarrier).code
             : '',
           TaxType: ECPayTaxTypeCode[taxType],
-          SpecialTaxType: ~[TaxType.TAXED, TaxType.TAX_FREE, TaxType.MIXED].indexOf(taxType)
+          // 應稅、零稅率、混合帶 0；免稅帶 8；特種稅率帶 1-8
+          SpecialTaxType: ~[TaxType.TAXED, TaxType.ZERO_TAX, TaxType.MIXED].indexOf(taxType)
             ? 0
-            : taxType === TaxType.ZERO_TAX
+            : taxType === TaxType.TAX_FREE
               ? 8
               : options.specialTaxCode,
           SalesAmount: amount,
@@ -325,7 +327,7 @@ export class ECPayInvoiceGateway implements InvoiceGateway<ECPayPaymentItem, ECP
       const payload = this.decrypt<ECPayIssuedInvoiceResponse>(data.Data);
 
       if (payload.RtnCode !== ECPAY_INVOICE_SUCCESS_CODE) {
-        throw new Error('ECPay issue failed');
+        throw new ECPayInvoiceError('issue failed', payload.RtnCode, payload.RtnMsg);
       }
 
       return new ECPayInvoice({
@@ -338,7 +340,7 @@ export class ECPayInvoiceGateway implements InvoiceGateway<ECPayPaymentItem, ECP
       });
     }
 
-    throw new Error('ECPay gateway error');
+    throw new ECPayInvoiceError('gateway error', data.TransCode, data.TransMsg);
   }
 
   async void(invoice: ECPayInvoice, options: ECPayInvoiceVoidOptions): Promise<ECPayInvoice> {
@@ -365,7 +367,7 @@ export class ECPayInvoiceGateway implements InvoiceGateway<ECPayPaymentItem, ECP
       const payload = this.decrypt<ECPayVoidInvoiceResponseDecrypted>(data.Data);
 
       if (payload.RtnCode !== ECPAY_INVOICE_SUCCESS_CODE) {
-        throw new Error('ECPay issue failed');
+        throw new ECPayInvoiceError('void failed', payload.RtnCode, payload.RtnMsg);
       }
 
       if (payload.InvoiceNo) {
@@ -375,7 +377,7 @@ export class ECPayInvoiceGateway implements InvoiceGateway<ECPayPaymentItem, ECP
       return invoice;
     }
 
-    throw new Error('ECPay gateway error');
+    throw new ECPayInvoiceError('gateway error', data.TransCode, data.TransMsg);
   }
 
   async allowance(
@@ -457,7 +459,7 @@ export class ECPayInvoiceGateway implements InvoiceGateway<ECPayPaymentItem, ECP
       const payload = this.decrypt<ECPayAllowanceInvoiceResponseDecrypted>(data.Data);
 
       if (payload.RtnCode !== ECPAY_INVOICE_SUCCESS_CODE) {
-        throw new Error(`ECPay allowance failed: (${payload.RtnMsg})`);
+        throw new ECPayInvoiceError('allowance failed', payload.RtnCode, payload.RtnMsg);
       }
 
       const allowance = new ECPayInvoiceAllowance({
@@ -475,7 +477,7 @@ export class ECPayInvoiceGateway implements InvoiceGateway<ECPayPaymentItem, ECP
       return invoice;
     }
 
-    throw new Error('ECPay gateway error');
+    throw new ECPayInvoiceError('gateway error', data.TransCode, data.TransMsg);
   }
 
   async invalidAllowance(allowance: ECPayInvoiceAllowance, reason?: string): Promise<ECPayInvoice> {
@@ -502,7 +504,7 @@ export class ECPayInvoiceGateway implements InvoiceGateway<ECPayPaymentItem, ECP
       const payload = this.decrypt<ECPayInvalidAllowanceInvoiceResponseDecrypted>(data.Data);
 
       if (payload.RtnCode !== ECPAY_INVOICE_SUCCESS_CODE) {
-        throw new Error(`ECPay allowance failed: (${payload.RtnMsg})`);
+        throw new ECPayInvoiceError('invalid allowance failed', payload.RtnCode, payload.RtnMsg);
       }
 
       allowance.invalid();
@@ -510,7 +512,7 @@ export class ECPayInvoiceGateway implements InvoiceGateway<ECPayPaymentItem, ECP
       return allowance.parentInvoice;
     }
 
-    throw new Error('ECPay gateway error');
+    throw new ECPayInvoiceError('gateway error', data.TransCode, data.TransMsg);
   }
 
   async query(options: ECPayInvoiceQueryOptions): Promise<ECPayInvoice> {
@@ -541,7 +543,7 @@ export class ECPayInvoiceGateway implements InvoiceGateway<ECPayPaymentItem, ECP
       const payload = this.decrypt<ECPayQueryInvoiceResponseDecrypted>(data.Data);
 
       if (payload.RtnCode !== ECPAY_INVOICE_SUCCESS_CODE) {
-        throw new Error(`ECPay query failed: (${payload.RtnMsg})`);
+        throw new ECPayInvoiceError('query failed', payload.RtnCode, payload.RtnMsg);
       }
 
       return new ECPayInvoice({
@@ -594,7 +596,7 @@ export class ECPayInvoiceGateway implements InvoiceGateway<ECPayPaymentItem, ECP
       });
     }
 
-    throw new Error('ECPay gateway error');
+    throw new ECPayInvoiceError('gateway error', data.TransCode, data.TransMsg);
   }
 
   private async getInvoiceListInPage(options: ECPayInvoiceListQueryOptions, page: number): Promise<ECPayInvoice[]> {
@@ -678,7 +680,7 @@ export class ECPayInvoiceGateway implements InvoiceGateway<ECPayPaymentItem, ECP
       );
     }
 
-    throw new Error('ECPay gateway error');
+    throw new ECPayInvoiceError('gateway error', data.TransCode, data.TransMsg);
   }
 
   async list(options: ECPayInvoiceListQueryOptions): Promise<ECPayInvoice[]> {

@@ -342,8 +342,8 @@ describe('ECPayInvoiceGateway', () => {
 
         expect(plainPayload.Print).toBe('1');
         expect(plainPayload.InvType).toBe('07');
-        expect(plainPayload.TaxType).toBe('2');
-        expect(plainPayload.SpecialTaxType).toBe(0);
+        expect(plainPayload.TaxType).toBe('3');
+        expect(plainPayload.SpecialTaxType).toBe(8);
 
         const invoiceDate = '2022-06-17+14:29:59';
 
@@ -391,8 +391,8 @@ describe('ECPayInvoiceGateway', () => {
 
         expect(plainPayload.Print).toBe('1');
         expect(plainPayload.InvType).toBe('07');
-        expect(plainPayload.TaxType).toBe('3');
-        expect(plainPayload.SpecialTaxType).toBe(8);
+        expect(plainPayload.TaxType).toBe('2');
+        expect(plainPayload.SpecialTaxType).toBe(0);
 
         const invoiceDate = '2022-06-17+14:29:59';
 
