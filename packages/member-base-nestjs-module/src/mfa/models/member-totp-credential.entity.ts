@@ -21,7 +21,7 @@ export class MemberTotpCredentialEntity {
   @Column('int')
   lastUsedStep: number;
 
-  @CreateDateColumn()
+  @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 
   @Column('timestamptz', { nullable: true })

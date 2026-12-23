@@ -47,7 +47,7 @@ export class MemberSessionEntity {
   @Index()
   memberId: string;
 
-  @CreateDateColumn()
+  @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 
   @Column('timestamptz')
