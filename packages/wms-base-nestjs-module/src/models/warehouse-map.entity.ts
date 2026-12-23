@@ -17,9 +17,9 @@ export class WarehouseMapEntity {
   @Column({ type: 'jsonb' })
   mapData: MapData;
 
-  @CreateDateColumn()
+  @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 
-  @UpdateDateColumn()
+  @UpdateDateColumn({ type: 'timestamptz' })
   updatedAt: Date;
 }

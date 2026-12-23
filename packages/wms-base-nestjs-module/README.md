@@ -43,6 +43,55 @@ carry `@InputType()` decorators in source, but the published package ships them 
 only, and neither its JavaScript nor its declaration files import `@nestjs/graphql`. A host that
 does not use GraphQL does not need to install it.
 
+### Upgrading from 0.5.x: location, material and warehouse map timestamps are `timestamptz`
+
+These columns changed from `timestamp` (without time zone) to `timestamptz` on PostgreSQL, for the
+same reason `stocks.createdAt` did in 0.5.0:
+
+| Table            | Columns                               |
+| ---------------- | ------------------------------------- |
+| `locations`      | `createdAt`, `updatedAt`, `deletedAt` |
+| `materials`      | `createdAt`, `updatedAt`, `deletedAt` |
+| `warehouse_maps` | `createdAt`, `updatedAt`              |
+
+TypeORM applies a column type change as `DROP COLUMN` followed by `ADD COLUMN`. With
+`synchronize: true` (or a migration produced by `migration:generate`) every existing `createdAt` and
+`updatedAt` would become the time of the upgrade, and every `deletedAt` would become `NULL`, which
+**brings soft-deleted locations and materials back**. Convert the columns yourself first:
+
+1. Turn `synchronize` off for the deployment that runs the upgrade.
+2. Run, with your schema, the table prefix you configured (if any), and the time zone your
+   sessions used when they wrote the existing rows:
+
+   ```sql
+   BEGIN;
+
+   ALTER TABLE <schema>.<prefix>locations
+     ALTER COLUMN "createdAt" TYPE timestamptz USING "createdAt" AT TIME ZONE '<session time zone of past writes>',
+     ALTER COLUMN "updatedAt" TYPE timestamptz USING "updatedAt" AT TIME ZONE '<session time zone of past writes>',
+     ALTER COLUMN "deletedAt" TYPE timestamptz USING "deletedAt" AT TIME ZONE '<session time zone of past writes>';
+
+   ALTER TABLE <schema>.<prefix>materials
+     ALTER COLUMN "createdAt" TYPE timestamptz USING "createdAt" AT TIME ZONE '<session time zone of past writes>',
+     ALTER COLUMN "updatedAt" TYPE timestamptz USING "updatedAt" AT TIME ZONE '<session time zone of past writes>',
+     ALTER COLUMN "deletedAt" TYPE timestamptz USING "deletedAt" AT TIME ZONE '<session time zone of past writes>';
+
+   ALTER TABLE <schema>.<prefix>warehouse_maps
+     ALTER COLUMN "createdAt" TYPE timestamptz USING "createdAt" AT TIME ZONE '<session time zone of past writes>',
+     ALTER COLUMN "updatedAt" TYPE timestamptz USING "updatedAt" AT TIME ZONE '<session time zone of past writes>';
+
+   COMMIT;
+   ```
+
+   Run it once: on a column that is already `timestamptz`, `AT TIME ZONE` converts the other way
+   and can shift the values. The time zone is chosen as described for `stocks` below. If your own code set
+   one of these columns from a JavaScript `Date`, that value was stored in the time zone of the
+   Node.js process instead.
+3. Deploy the new version. TypeORM now sees no difference for these columns, so you can turn
+   `synchronize` back on if you use it.
+
+Coming from 0.4.x, convert `stocks` as well:
+
 ### Upgrading from 0.4.x: `stocks.createdAt` is `timestamptz`
 
 `StockEntity.createdAt` changed from `timestamp` (without time zone) to `timestamptz` on
