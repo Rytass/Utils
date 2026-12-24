@@ -213,6 +213,7 @@ export class MemberSessionService {
     binding: SessionTokenBinding,
     memberId: string,
     beforeRotate?: () => Promise<void>,
+    absoluteExpiresAt?: Date,
   ): Promise<SessionTokenBinding> {
     const session = await this.loadUsable(binding.sessionId, memberId);
     const standing = this.standingOf(session, binding.tokenId);
@@ -225,7 +226,7 @@ export class MemberSessionService {
 
     const nextTokenId = randomUUID();
 
-    if (await this.replaceToken(session.id, binding.tokenId, nextTokenId)) {
+    if (await this.replaceToken(session.id, binding.tokenId, nextTokenId, absoluteExpiresAt)) {
       return { sessionId: session.id, tokenId: nextTokenId };
     }
 
@@ -259,7 +260,11 @@ export class MemberSessionService {
    * client holds embed the old `passwordChangedAt` and can no longer refresh, so
    * it needs a pair that can.
    */
-  async rotateUnconditionally(owner: SessionOwner, sessionId: string): Promise<SessionTokenBinding> {
+  async rotateUnconditionally(
+    owner: SessionOwner,
+    sessionId: string,
+    absoluteExpiresAt?: Date,
+  ): Promise<SessionTokenBinding> {
     const memberId = owner.id;
     const session = await this.loadUsable(sessionId, memberId);
     const nextTokenId = randomUUID();
@@ -268,7 +273,7 @@ export class MemberSessionService {
     // has checked that it is the member's current one, and only
     // `adoptPassword` changes it: writing the value this request read would
     // undo a `changePassword(..., { keepSessionId })` that landed in between.
-    if (await this.replaceToken(session.id, session.currentTokenId, nextTokenId)) {
+    if (await this.replaceToken(session.id, session.currentTokenId, nextTokenId, absoluteExpiresAt)) {
       return { sessionId: session.id, tokenId: nextTokenId };
     }
 
@@ -391,7 +396,12 @@ export class MemberSessionService {
   }
 
   /** The conditional UPDATE every rotation goes through. True when it matched. */
-  private async replaceToken(sessionId: string, fromTokenId: string, toTokenId: string): Promise<boolean> {
+  private async replaceToken(
+    sessionId: string,
+    fromTokenId: string,
+    toTokenId: string,
+    absoluteExpiresAt?: Date,
+  ): Promise<boolean> {
     const now = new Date();
 
     const affected = affectedRows(
@@ -403,7 +413,7 @@ export class MemberSessionService {
           previousTokenId: fromTokenId,
           previousRotatedAt: now,
           lastRefreshedAt: now,
-          expiresAt: this.expiryFrom(now),
+          expiresAt: new Date(Math.min(this.expiryFrom(now).getTime(), absoluteExpiresAt?.getTime() ?? Infinity)),
         })
         .where('id = :id', { id: sessionId })
         .andWhere('currentTokenId = :tokenId', { tokenId: fromTokenId })

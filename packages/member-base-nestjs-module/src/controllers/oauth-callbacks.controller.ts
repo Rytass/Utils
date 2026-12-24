@@ -1,5 +1,15 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { Controller, Get, Inject, NotFoundException, Optional, Param, Query, Res } from '@nestjs/common';
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  Inject,
+  NotFoundException,
+  Optional,
+  Param,
+  Query,
+  Res,
+} from '@nestjs/common';
 import { IsPublic } from '../decorators/is-public.decorator';
 import { OAuth2Provider } from '../typings/oauth2-provider.interface';
 import {
@@ -17,7 +27,11 @@ import { OAuthService } from '../services/oauth.service';
 import type { CookieOptionsConfig } from '../utils/resolve-cookie-options';
 import { writeTokenCookies } from '../utils/write-token-cookies';
 import { multiFactorFragment, withFragmentParams } from '../utils/fragment-params';
-import { MultiFactorRequiredError, RedirectAuthTransactionError } from '../constants/errors/base.error';
+import {
+  MultiFactorRequiredError,
+  RedirectAuthDeniedError,
+  RedirectAuthTransactionError,
+} from '../constants/errors/base.error';
 import { readCookie } from '../utils/read-cookie';
 import { resolveCookieOptions, type ResolvedCookieOptions } from '../utils/resolve-cookie-options';
 import { RELATIVE_BASE } from '../utils/fragment-params';
@@ -90,32 +104,37 @@ export class OAuthCallbacksController {
   /**
    * Tie the authorization request to this browser: a nonce goes both into a
    * cookie and onto the end of `state`. Appended rather than replacing, so an
-   * application's own `getState` value, constant or not, survives.
+   * application's own `getState` value, constant or not, survives. The cookie
+   * names the channel too, so one provider cannot complete another's flow.
    */
-  private redirectWithState(res: Response, loginUrl: string): void {
+  private redirectWithState(res: Response, channel: string, loginUrl: string): void {
     const nonce = randomBytes(32).toString('base64url');
     const url = new URL(loginUrl, RELATIVE_BASE);
     const appState = url.searchParams.get('state');
 
     url.searchParams.set('state', appState ? `${appState}.${nonce}` : nonce);
 
-    res.cookie(STATE_COOKIE_NAME, nonce, { ...this.stateCookieOptions(res), maxAge: STATE_COOKIE_MAX_AGE_MS });
+    res.cookie(STATE_COOKIE_NAME, `${nonce}.${channel}`, {
+      ...this.stateCookieOptions(res),
+      maxAge: STATE_COOKIE_MAX_AGE_MS,
+    });
+
     res.redirect(url.origin === RELATIVE_BASE ? `${url.pathname}${url.search}${url.hash}` : url.href);
   }
 
   /** Verify the callback's `state` and hand back the application's part of it. */
-  private consumeState(res: Response, state: unknown): string | undefined {
-    const nonce = readCookie(res.req, STATE_COOKIE_NAME);
+  private consumeState(res: Response, channel: string, state: unknown): string | undefined {
+    const bound = readCookie(res.req, STATE_COOKIE_NAME);
 
     res.clearCookie(STATE_COOKIE_NAME, this.stateCookieOptions(res));
 
     const received = typeof state === 'string' ? state : '';
     const boundary = received.length - NONCE_LENGTH;
-    const expected = Buffer.from(nonce ?? '');
-    const actual = Buffer.from(received.slice(Math.max(boundary, 0)));
+    const expected = Buffer.from(bound ?? '');
+    const actual = Buffer.from(`${received.slice(Math.max(boundary, 0))}.${channel}`);
 
     if (
-      expected.length !== NONCE_LENGTH ||
+      boundary < 0 ||
       actual.length !== expected.length ||
       !timingSafeEqual(actual, expected) ||
       (boundary > 0 && received[boundary - 1] !== '.')
@@ -124,6 +143,13 @@ export class OAuthCallbacksController {
     }
 
     return boundary > 0 ? received.slice(0, boundary - 1) : undefined;
+  }
+
+  /** Without cookies the pair could only travel in the URL, into logs and history. */
+  private requireCookieMode(): void {
+    if (!this.cookieMode) {
+      throw new BadRequestException('Browser OAuth2 login requires cookieMode');
+    }
   }
 
   @Get('/login/:channel')
@@ -135,19 +161,21 @@ export class OAuthCallbacksController {
       throw new NotFoundException();
     }
 
+    this.requireCookieMode();
+
     switch (provider.channel) {
       case 'google':
-        this.redirectWithState(res, await this.oauthService.getGoogleOAuthLoginUrl());
+        this.redirectWithState(res, channel, await this.oauthService.getGoogleOAuthLoginUrl());
 
         break;
 
       case 'facebook':
-        this.redirectWithState(res, await this.oauthService.getFacebookOAuthLoginUrl());
+        this.redirectWithState(res, channel, await this.oauthService.getFacebookOAuthLoginUrl());
 
         break;
 
       default:
-        this.redirectWithState(res, await this.oauthService.getCustomOAuthLoginUrl(channel));
+        this.redirectWithState(res, channel, await this.oauthService.getCustomOAuthLoginUrl(channel));
 
         break;
     }
@@ -160,6 +188,8 @@ export class OAuthCallbacksController {
     @Query('state') state: string,
     @Param('channel') channel: string,
     @Res() res: Response,
+    @Query('error') error?: string,
+    @Query('error_description') errorDescription?: string,
   ): Promise<void> {
     const provider = this.providers.find(p => p.channel === channel);
 
@@ -167,7 +197,18 @@ export class OAuthCallbacksController {
       throw new NotFoundException();
     }
 
-    const appState = this.consumeState(res, state);
+    this.requireCookieMode();
+
+    const appState = this.consumeState(res, channel, state);
+
+    // Read only once the state matches, as in RedirectAuthController.
+    if (typeof error === 'string' && error) {
+      throw new RedirectAuthDeniedError(error, errorDescription);
+    }
+
+    if (typeof code !== 'string' || !code) {
+      throw new RedirectAuthTransactionError('Callback carried no authorization code');
+    }
 
     try {
       await this.completeCallback(code, appState, provider, res);
@@ -189,54 +230,14 @@ export class OAuthCallbacksController {
     provider: OAuth2Provider,
     res: Response,
   ): Promise<void> {
-    switch (provider.channel) {
-      case 'google': {
-        const tokenPair = await this.oauthService.loginWithGoogleOAuth2Code(code, state);
+    const tokenPair =
+      provider.channel === 'google'
+        ? await this.oauthService.loginWithGoogleOAuth2Code(code, state)
+        : provider.channel === 'facebook'
+          ? await this.oauthService.loginWithFacebookOAuth2Code(code, state)
+          : await this.oauthService.loginWithCustomOAuth2Code(provider.channel, code, state);
 
-        if (this.cookieMode) {
-          this.setTokenCookies(res, tokenPair);
-
-          res.redirect(this.clientDestUrl);
-        } else {
-          res.redirect(
-            `${this.clientDestUrl}?accessToken=${tokenPair.accessToken}&refreshToken=${tokenPair.refreshToken}${tokenPair.state ? `&state=${encodeURIComponent(tokenPair.state)}` : ''}`,
-          );
-        }
-
-        break;
-      }
-
-      case 'facebook': {
-        const tokenPair = await this.oauthService.loginWithFacebookOAuth2Code(code, state);
-
-        if (this.cookieMode) {
-          this.setTokenCookies(res, tokenPair);
-
-          res.redirect(this.clientDestUrl);
-        } else {
-          res.redirect(
-            `${this.clientDestUrl}?accessToken=${tokenPair.accessToken}&refreshToken=${tokenPair.refreshToken}${tokenPair.state ? `&state=${encodeURIComponent(tokenPair.state)}` : ''}`,
-          );
-        }
-
-        break;
-      }
-
-      default: {
-        const tokenPair = await this.oauthService.loginWithCustomOAuth2Code(provider.channel, code, state);
-
-        if (this.cookieMode) {
-          this.setTokenCookies(res, tokenPair);
-
-          res.redirect(this.clientDestUrl);
-        } else {
-          res.redirect(
-            `${this.clientDestUrl}?accessToken=${tokenPair.accessToken}&refreshToken=${tokenPair.refreshToken}${tokenPair.state ? `&state=${encodeURIComponent(tokenPair.state)}` : ''}`,
-          );
-        }
-
-        break;
-      }
-    }
+    this.setTokenCookies(res, tokenPair);
+    res.redirect(this.clientDestUrl);
   }
 }

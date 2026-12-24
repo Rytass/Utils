@@ -216,7 +216,7 @@ export interface MemberBaseModuleOptionsDTO<
   /**
    * Whether an unbound external identity may claim an existing local member
    * whose account equals the identifier.
-   * default: true — matches the behaviour the OAuth2 flows always had.
+   * default: false — existing accounts require explicit linking.
    * Set 'verified-only' to require the provider to have verified the
    * identifier, or false to disable linking. A warning is emitted on boot and
    * on every actual takeover while linking is enabled.

@@ -25,9 +25,7 @@ import { MemberBaseModule } from '@rytass/member-base-nestjs-module';
 
 @Module({
   imports: [
-    TypeOrmModule.forRoot({
-      /* 資料庫配置 */
-    }),
+    TypeOrmModule.forRoot({/* 資料庫配置 */}),
     MemberBaseModule.forRoot({
       accessTokenExpiration: 900, // 15 分鐘
       refreshTokenExpiration: 7776000, // 90 天
@@ -190,16 +188,12 @@ const customProvider: CustomOAuth2Provider = {
   requestUrl: 'https://access.line.me/oauth2/v2.1/authorize', // 必填
   getAccessTokenFromCode: async code => {
     // 實作從 code 取得 access token 的邏輯
-    const response = await fetch('https://api.line.me/oauth2/v2.1/token', {
-      /* ... */
-    });
+    const response = await fetch('https://api.line.me/oauth2/v2.1/token', {/* ... */});
     return response.access_token;
   },
   getAccountFromAccessToken: async accessToken => {
     // 實作從 access token 取得使用者識別的邏輯
-    const profile = await fetch('https://api.line.me/v2/profile', {
-      /* ... */
-    });
+    const profile = await fetch('https://api.line.me/v2/profile', {/* ... */});
     return profile.userId; // 回傳唯一識別碼
   },
 };
@@ -525,9 +519,7 @@ import { GraphQLContextTokenResolver } from '@rytass/member-base-nestjs-module';
       context: GraphQLContextTokenResolver, // 自動提取 Token
       fieldResolverEnhancers: ['guards'],
     }),
-    MemberBaseModule.forRoot({
-      /* ... */
-    }),
+    MemberBaseModule.forRoot({/* ... */}),
   ],
 })
 export class AppModule {}
@@ -633,12 +625,12 @@ export class AppModule {}
 
 帳號密碼 provider 永遠註冊且不可移除，其餘為額外來源（LDAP、上游 OIDC issuer…）。
 
-| 選項                  | 預設 | 說明                                                         |
-| --------------------- | ---- | ------------------------------------------------------------ |
-| `authProviders`       | `[]` | 額外認證來源                                                 |
-| `autoProvision`       | true | 外部身分尚無對應會員時的處理；可傳函式逐一決定               |
-| `linkExistingAccount` | true | 外部身分可否認領帳號相同的既有會員；亦可設 `'verified-only'` |
-| `syncOnAuthenticate`  | -    | 認證後把目錄屬性寫回會員；預設不寫入                         |
+| 選項                  | 預設  | 說明                                                         |
+| --------------------- | ----- | ------------------------------------------------------------ |
+| `authProviders`       | `[]`  | 額外認證來源                                                 |
+| `autoProvision`       | true  | 外部身分尚無對應會員時的處理；可傳函式逐一決定               |
+| `linkExistingAccount` | false | 外部身分可否認領帳號相同的既有會員；亦可設 `'verified-only'` |
+| `syncOnAuthenticate`  | -     | 認證後把目錄屬性寫回會員；預設不寫入                         |
 
 ### Default Admin
 
@@ -743,7 +735,7 @@ export class OidcClientResolver {
 ### 注意事項
 
 - 授權資訊不放進 token：`findAccount` 只發身分 claim，不發角色。各 SP 自行決定權限。
-- Session bridge 需要 `cookieMode: true`。
+- Session bridge 與瀏覽器導向登入需要 `cookieMode: true`；原生 App 用 `delivery: 'fragment'`。
 - `oidc-provider` 是 ESM-only 且透過動態 import 載入，不會出現在 Nx `generatePackageJson` 產出的相依清單，要自行列入應用的 dependencies。
 
 ## 多因子驗證與 Passkey（`/mfa` 子路徑）

@@ -378,7 +378,10 @@ export class MemberBaseService<
       },
       this.refreshTokenSecret,
       {
-        expiresIn: this.validateExpiration(this.refreshTokenExpiration, 'REFRESH_TOKEN_EXPIRATION'),
+        expiresIn:
+          options?.refreshExpiresAt === undefined
+            ? this.validateExpiration(this.refreshTokenExpiration, 'REFRESH_TOKEN_EXPIRATION')
+            : Math.min(this.refreshTokenExpiration, options.refreshExpiresAt - currentEpochSeconds()),
       },
     );
   }
@@ -494,13 +497,26 @@ export class MemberBaseService<
       throw new PasswordChangedError();
     }
 
-    const binding = await this.memberSessionService.rotateUnconditionally(member, sessionId);
+    // With a fixed expiry only a password change opens a new window. One that
+    // happened since the last rotation is what this call completes; anything
+    // else, a step-up included, stays within the session's current one.
+    const passwordChangedAt = epochMsOrNull(member.passwordChangedAt);
+    const followsPasswordChange =
+      passwordChangedAt !== null && passwordChangedAt >= new Date(session.lastRefreshedAt).getTime();
+
+    const absoluteExpiresAt =
+      this.onlyResetRefreshTokenExpirationByPassword && !followsPasswordChange
+        ? new Date(session.expiresAt)
+        : undefined;
+
+    const binding = await this.memberSessionService.rotateUnconditionally(member, sessionId, absoluteExpiresAt);
     const domain = options?.domain ?? session.domain ?? undefined;
     // Not "now": this method authenticates nobody, so it must not let a token
     // claim a fresh authentication it never saw.
     const signOptions: SignTokenOptions = {
       session: binding,
       authTime: options?.authTime ?? null,
+      ...(absoluteExpiresAt ? { refreshExpiresAt: Math.floor(absoluteExpiresAt.getTime() / 1000) } : {}),
       ...(options?.amr === undefined ? { multiFactor: 'bypass' } : { amr: options.amr }),
     };
 
@@ -903,21 +919,28 @@ export class MemberBaseService<
 
     const loaded: { member?: BaseMemberEntity } = {};
 
-    const session = await this.memberSessionService.rotate({ sessionId: sid, tokenId: jti }, id, async () => {
-      const member = await this.findMemberOnPrimary({ id, account });
+    if (this.onlyResetRefreshTokenExpirationByPassword && !Number.isSafeInteger(claims.exp)) throw new InvalidToken();
 
-      if (!member) {
-        throw new MemberNotFoundError();
-      }
+    const session = await this.memberSessionService.rotate(
+      { sessionId: sid, tokenId: jti },
+      id,
+      async () => {
+        const member = await this.findMemberOnPrimary({ id, account });
 
-      if (epochMsOrNull(member.passwordChangedAt) !== passwordChangedAt) {
-        throw new PasswordChangedError();
-      }
+        if (!member) {
+          throw new MemberNotFoundError();
+        }
 
-      await this.registeredLoginGate?.authorizeRefresh(member, { amr });
+        if (epochMsOrNull(member.passwordChangedAt) !== passwordChangedAt) {
+          throw new PasswordChangedError();
+        }
 
-      loaded.member = member;
-    });
+        await this.registeredLoginGate?.authorizeRefresh(member, { amr });
+
+        loaded.member = member;
+      },
+      this.onlyResetRefreshTokenExpirationByPassword ? new Date(claims.exp * 1000) : undefined,
+    );
 
     // Carry the original authentication time forward. Re-stamping it here
     // would make every refresh look like a fresh login to anything that
@@ -927,6 +950,7 @@ export class MemberBaseService<
     const signOptions: SignTokenOptions = {
       authTime: authTime ?? null,
       session,
+      ...(this.onlyResetRefreshTokenExpirationByPassword ? { refreshExpiresAt: claims.exp } : {}),
       ...(amr === undefined ? { multiFactor: 'bypass' } : { amr }),
     };
 

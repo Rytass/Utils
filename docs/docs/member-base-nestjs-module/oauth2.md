@@ -10,7 +10,9 @@ After completing the setup, the module automatically binds the GET /auth/login/:
 
 You’ll need to whitelist /auth/callbacks/:channel as your redirect URI in your OAuth2 provider’s settings. The module will then automatically handle exchanging the authorization code for an access token, and using that access token to fetch the platform-specific identifier, which is used as the unique account identifier.
 
-Please note that the system considers accounts with the same identifier to belong to the same user. For example, if you log in via Google and the returned email is abc@rytass.com, and there’s already an account in the database with that email—even if it hasn’t previously been used with Google OAuth2—the module will automatically bind and log in using that existing account.
+The flow must start at /auth/login/:channel in the same browser, and requires `cookieMode: true`: the tokens are delivered as cookies, never in the URL.
+
+If the returned identifier equals an existing account that has not used this provider before, the login is refused with `ExternalIdentityNotLinkedError`. Set `linkExistingAccount: 'verified-only'` to link automatically when the provider has verified the identifier (the built-in Google flow does; Facebook and custom providers do not).
 
 ```typescript title="src/app.module.ts"
 import { Module } from '@nestjs/common';
@@ -23,6 +25,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: async (config: ConfigService) => ({
+        cookieMode: true,
         oauth2Providers: [
           {
             channel: 'google',
@@ -62,6 +65,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: async (config: ConfigService) => ({
+        cookieMode: true,
         oauth2Providers: [
           {
             channel: 'rytass', // Custom Provider

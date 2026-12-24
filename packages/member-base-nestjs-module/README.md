@@ -1,5 +1,17 @@
 # Member Base System for NestJS Projects
 
+## Security migration (unreleased)
+
+This update changes authentication defaults. Review the following before upgrading:
+
+- `linkExistingAccount` now defaults to `false` for the authentication gateway and the legacy OAuth service. Pre-link existing accounts through an authenticated account-management flow. If automatic email linking is required, explicitly select `'verified-only'` and trust only configured issuers. Legacy Google supplies a verified email; legacy Facebook and custom OAuth adapters do not supply verification evidence and therefore cannot use this mode to link an existing account. Explicit `true` remains an unsafe opt-in. A first external login whose identifier equals an existing account name fails with `ExternalIdentityNotLinkedError` (400, code 112) instead of linking.
+- Browser OAuth redirects require `cookieMode: true`. Query-string access/refresh tokens have been removed. Header-mode applications must exchange credentials through their own backend API; native apps may continue using an explicitly allowlisted `delivery: 'fragment'` destination with `redirectAuth`. A browser destination in header mode fails before code exchange. Keep web cookies HttpOnly and add CSRF protection appropriate to the host application.
+- The callback at `/auth/callbacks/:channel` also refuses a flow started for another channel. Direct `OAuthService` consumers still own their browser transaction validation; prefer `redirectAuth` with an OIDC provider for PKCE/nonce support.
+- `onlyResetRefreshTokenExpirationByPassword: true` now preserves the incoming refresh token's absolute expiry in both the next JWT and session rotation; it no longer silently slides on refresh. A step-up stays within the same window. A fresh credential-based login opens a new session, and a password change that keeps the session starts a new window. Already extended credentials are not retroactively shortened.
+- Custom password format expressions now also enforce `passwordHistoryLimit`. Existing passwords are checked when they are next changed, not silently replaced.
+- With `fetchUserinfo: true`, a UserInfo response must carry the same `sub` as the verified ID token; one without a `sub` is refused. An issuer that publishes no UserInfo endpoint still signs in on the ID token alone.
+- OIDC session bridging preserves the original authentication time. Sessions predating `authTime` must authenticate again before creating an issuer session.
+
 Members, passwords, tokens and Casbin authorization for NestJS — plus a pluggable authentication gateway and an optional OpenID Connect provider endpoint.
 
 ## What you can build with it
@@ -335,9 +347,7 @@ import type { CasbinDomainResolverParams } from '@rytass/member-base-nestjs-modu
 @Module({
   imports: [
     MemberBaseModule.forRoot({
-      casbinAdapterOptions: {
-        /* ... */
-      },
+      casbinAdapterOptions: {/* ... */},
       // Resolve target domains from the request instead of the token payload.
       casbinDomainResolver: ({ context, payload }: CasbinDomainResolverParams): string[] => {
         if (!context) return [];
@@ -585,9 +595,7 @@ import { MemberBaseModule } from '@rytass/member-base-nestjs-module';
 
 @Module({
   imports: [
-    TypeOrmModule.forRoot({
-      /* ... */
-    }),
+    TypeOrmModule.forRoot({/* ... */}),
     MemberBaseModule.forRoot({
       cookieMode: true,
 
@@ -611,7 +619,7 @@ export class AppModule {}
 `GET /auth/login/:channel` sets a 10 minute `member_oauth_state` cookie (`HttpOnly`, `SameSite=Lax`, `Path=/`; `Secure` and `Domain` as for the token cookies) and appends its nonce to `state` (`<getState value>.<nonce>`, or the nonce alone). `GET /auth/callbacks/:channel` rejects a callback that does not match it with `RedirectAuthTransactionError` (400), and hands your application the original `getState` value.
 
 - The flow must start at `/auth/login/:channel`, as a browser navigation. An authorization URL built by your own code (including `OAuthService.get*LoginUrl()`) cannot complete on the built-in callback.
-- `redirectUri` must reach the same host as the login route, or both hosts must be covered by `cookieDomain`. This applies with `cookieMode: false` too.
+- `redirectUri` must reach the same host as the login route, or both hosts must be covered by `cookieDomain`.
 - Only the most recently started login in a browser can complete.
 
 An OAuth callback on `https://app.example.com` then answers with:
@@ -988,7 +996,7 @@ MemberBaseModule.forRoot({
 });
 ```
 
-> The bundled Facebook flow does not check an email verification flag. With the default `linkExistingAccount: true` that is an account takeover path — see [Provisioning and linking policy](#provisioning-and-linking-policy).
+> The bundled Facebook flow does not check an email verification flag. With an explicit `linkExistingAccount: true` that is an account takeover path — see [Provisioning and linking policy](#provisioning-and-linking-policy).
 
 ### C. Directory-backed (Active Directory)
 
@@ -1260,7 +1268,7 @@ The subject is the local member id rather than the directory's identifier, so re
 | --------------------- | -------------------------------------------------- | ---------- | --------------------------------------------------------------------------- |
 | `authProviders`       | `AuthenticationProvider[]`                         | `[]`       | Extra sources; password is always registered                                |
 | `autoProvision`       | `boolean \| (identity) => Promise<string \| null>` | `true`     | What happens when an external identity has no member                        |
-| `linkExistingAccount` | `boolean \| 'verified-only'`                       | `true`     | Whether an external identity may claim a matching local account             |
+| `linkExistingAccount` | `boolean \| 'verified-only'`                       | `false`    | Whether an external identity may claim a matching local account             |
 | `syncOnAuthenticate`  | `(params) => Promise<void>`                        | —          | Write directory attributes back after resolution; nothing runs by default   |
 | `oauth2Providers`     | `OAuth2Provider[]`                                 | `[]`       | Google / Facebook / custom OAuth2                                           |
 | `oauth2ClientDestUrl` | `string`                                           | `'/login'` | Where the OAuth2 callback redirects                                         |
@@ -1489,14 +1497,14 @@ Bindings are stored in `member_oauth_records`, exported under the clearer aliase
 
 ### Provisioning and linking policy
 
-| Option                | Default                                 | Effect                                                                                    |
-| --------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `autoProvision`       | `true`                                  | Provision a passwordless member the first time an unknown external identity authenticates |
-| `autoProvision`       | `false`                                 | Reject identities that have no local member yet                                           |
-| `autoProvision`       | `(identity) => Promise<string \| null>` | Decide per identity — a directory group check, an approval workflow                       |
-| `linkExistingAccount` | `true`                                  | An unbound external identity claims a local member whose `account` equals the identifier  |
-| `linkExistingAccount` | `'verified-only'`                       | Same, but only when the provider reported `identifierVerified: true`                      |
-| `linkExistingAccount` | `false`                                 | Never link; fall through to provisioning                                                  |
+| Option                | Default                                 | Effect                                                                                     |
+| --------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `autoProvision`       | `true`                                  | Provision a passwordless member the first time an unknown external identity authenticates  |
+| `autoProvision`       | `false`                                 | Reject identities that have no local member yet                                            |
+| `autoProvision`       | `(identity) => Promise<string \| null>` | Decide per identity — a directory group check, an approval workflow                        |
+| `linkExistingAccount` | `true`                                  | An unbound external identity claims a local member whose `account` equals the identifier   |
+| `linkExistingAccount` | `'verified-only'`                       | Same, but only when the provider reported `identifierVerified: true`                       |
+| `linkExistingAccount` | `false`                                 | Default. Never link; a taken account name is refused with `ExternalIdentityNotLinkedError` |
 
 ```ts
 MemberBaseModule.forRoot({
@@ -1509,7 +1517,7 @@ MemberBaseModule.forRoot({
 });
 ```
 
-> **Account takeover warning.** With `linkExistingAccount: true` (the default, matching the behaviour the OAuth2 flows always had), any provider that does not verify its identifier lets a matching local account be claimed. The bundled Facebook flow, for instance, never checks an email verification flag. A warning is printed on boot while linking is enabled, and again on every actual takeover with the channel, identifier and member id. Set `'verified-only'` to require verification.
+> **Account takeover warning.** With `linkExistingAccount: true` (an unsafe opt-in; the default is now `false`), any provider that does not verify its identifier lets a matching local account be claimed. The bundled Facebook flow, for instance, never checks an email verification flag. A warning is printed on boot while linking is enabled, and again on every actual takeover with the channel, identifier and member id. Set `'verified-only'` to require verification.
 
 ## Acting as an OpenID Connect Provider
 
@@ -1524,9 +1532,7 @@ import { MemberBaseOidcProviderModule } from '@rytass/member-base-nestjs-module/
 
 @Module({
   imports: [
-    MemberBaseModule.forRoot({
-      /* ... */
-    }),
+    MemberBaseModule.forRoot({/* ... */}),
     MemberBaseOidcProviderModule.forRoot({
       issuer: 'https://idp.example.com/oidc',
       jwks: JSON.parse(process.env.OIDC_JWKS),
@@ -2786,7 +2792,7 @@ A native app cannot run the login in its own HTTP client — the issuer needs a 
 
 **That browser's cookie jar is a different sandbox from the app's.** On iOS the session shares Safari's storage; the app's own requests go through its `NSHTTPCookieStorage`. A cookie the callback sets lands in the browser and is invisible to the GraphQL or HTTP client that has to use it. Nothing is misconfigured — the two stores are separate by design, and no server-side setting bridges them.
 
-Turning `cookieMode` off does put the tokens somewhere the app can read, but `cookieMode` is a module-wide switch: turning it off takes the cookie session away from the web clients of the same deployment, and one backend serving both a website and an app is the normal case.
+Turning `cookieMode` off does not help: browser destinations are then refused, and it takes the cookie session away from the web clients of the same deployment. One backend serving both a website and an app is the normal case.
 
 So delivery is a property of the **destination**:
 
@@ -2809,7 +2815,7 @@ myapp://auth/cb#accessToken=eyJhbGciOi...&refreshToken=eyJhbGciOi...
 
 A fragment is never sent to the server. It does not reach an access log, it is not in `Referer` on any subsequent request, and no reverse proxy in front of the app records it. The operating system still hands the whole url — fragment included — to the app that registered the scheme, so nothing is lost.
 
-The query-string form is still what `cookieMode: false` and `OAuthCallbacksController` emit. That is deliberate: those are existing behaviours with existing users, and `delivery: 'fragment'` is a second path rather than a change to the first.
+Query-string bearer delivery is disabled. Web destinations require `cookieMode: true`; native destinations may explicitly opt into `delivery: 'fragment'` in the allowlist.
 
 #### Why delivery is configured, not requested
 
@@ -2848,7 +2854,7 @@ Both routes negotiate the same way the OIDC interaction routes do. A browser (`A
 Where the tokens travel follows the module-wide `cookieMode` switch rather than inventing a third convention:
 
 - **`cookieMode: true`** — the pair is written as cookies and the browser is sent to the destination.
-- **`cookieMode: false`** — no cookie is written (the guard would never read one back) and the pair rides on the destination as `?accessToken=…&refreshToken=…`, exactly as `OAuthCallbacksController` has always done. This is what makes the native-app custom-scheme redirect work.
+- **`cookieMode: false`** — browser destinations are refused. Native apps must use an explicit allowlist entry with `delivery: 'fragment'`; bearer tokens never travel in the URL query.
 
 ### Mounting from `forRootAsync`
 
@@ -2859,6 +2865,7 @@ MemberBaseModule.forRootAsync({
   imports: [ConfigModule],
   inject: [ConfigService],
   useFactory: (config: ConfigService) => ({
+    cookieMode: true,
     redirectAuth: {
       successRedirect: config.get('APP_URL'),
       allowedReturnTo: [config.get('APP_URL')],

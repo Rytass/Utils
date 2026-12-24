@@ -120,6 +120,7 @@ interface HarnessOptions {
   rotationGraceSeconds?: number;
   recordUserAgent?: boolean;
   recordIp?: boolean;
+  fixedRefreshExpiry?: boolean;
 }
 
 const createHarness = async (options: HarnessOptions = {}): Promise<Harness> => {
@@ -172,7 +173,7 @@ const createHarness = async (options: HarnessOptions = {}): Promise<Harness> => 
     60 * 15,
     REFRESH_TOKEN_SECRET,
     REFRESH_TOKEN_EXPIRATION,
-    false,
+    options.fixedRefreshExpiry ?? false,
     historyRepo,
     undefined,
     false,
@@ -457,6 +458,47 @@ describe('login sessions, against a real database', () => {
   });
 
   describe('rotation', () => {
+    it.each([true, false])('reissues within the session window when the expiry is fixed: %s', async fixed => {
+      const own = await createHarness({ fixedRefreshExpiry: fixed });
+      const member = await own.addMember('step-up');
+      const { sid } = refreshClaims((await own.service.issueTokenPair(member)).refreshToken);
+      const sessionId = sid as string;
+      const cap = new Date(Math.floor(Date.now() / 1000) * 1000 + 30_000);
+
+      await own.sessionRepo.update({ id: sessionId }, { expiresAt: cap });
+
+      const reissued = refreshClaims((await own.service.reissueSessionTokens(member.id, sessionId)).refreshToken);
+
+      expect(reissued.exp * 1000 === cap.getTime()).toBe(fixed);
+      expect((await rowOf(own, sessionId)).expiresAt.getTime() === cap.getTime()).toBe(fixed);
+
+      const refreshed = refreshClaims(
+        (await own.service.refreshToken((await own.service.reissueSessionTokens(member.id, sessionId)).refreshToken))
+          .refreshToken,
+      );
+
+      expect(refreshed.exp * 1000 === cap.getTime()).toBe(fixed);
+
+      await own.service.changePassword(member.id, PASSWORD, 'Passw0rd-two', { keepSessionId: sessionId });
+
+      const renewed = refreshClaims((await own.service.reissueSessionTokens(member.id, sessionId)).refreshToken);
+
+      expect(renewed.exp - renewed.iat).toBe(REFRESH_TOKEN_EXPIRATION);
+      await own.dataSource.destroy();
+    });
+
+    it('keeps an absolute expiry through successive rotations in the database', async () => {
+      const member = await harness.addMember('fixed-expiry');
+      const binding = await harness.sessions.openSession(member);
+      const cap = new Date(Date.now() + 30_000);
+      const first = await harness.sessions.rotate(binding, member.id, undefined, cap);
+      const second = await harness.sessions.rotate(first, member.id, undefined, cap);
+      const stored = await harness.sessionRepo.findOneByOrFail({ id: second.sessionId });
+
+      expect(stored.expiresAt.getTime()).toBe(cap.getTime());
+      expect(stored.currentTokenId).toBe(second.tokenId);
+    });
+
     it('should replace the token id, remember the one it replaced and extend the session', async () => {
       await harness.addMember('alice');
 

@@ -99,27 +99,27 @@ export class PasswordValidatorService<MemberEntity extends BaseMemberEntity = Ba
       // reject the next password it should accept.
       this.passwordPolicyRegExp.lastIndex = 0;
 
-      return this.passwordPolicyRegExp.test(trimmed);
-    }
+      if (!this.passwordPolicyRegExp.test(trimmed)) return false;
+    } else {
+      if (trimmed.length < this.passwordMinLength) {
+        return false;
+      }
 
-    if (trimmed.length < this.passwordMinLength) {
-      return false;
-    }
+      if (this.passwordShouldIncludeUppercase && !/[A-Z]/.test(trimmed)) {
+        return false;
+      }
 
-    if (this.passwordShouldIncludeUppercase && !/[A-Z]/.test(trimmed)) {
-      return false;
-    }
+      if (this.passwordShouldIncludeLowercase && !/[a-z]/.test(trimmed)) {
+        return false;
+      }
 
-    if (this.passwordShouldIncludeLowercase && !/[a-z]/.test(trimmed)) {
-      return false;
-    }
+      if (this.passwordShouldIncludeDigit && !/[0-9]/.test(trimmed)) {
+        return false;
+      }
 
-    if (this.passwordShouldIncludeDigit && !/[0-9]/.test(trimmed)) {
-      return false;
-    }
-
-    if (this.passwordShouldIncludeSpecialCharacter && !/[!><.,?@#$%^&*;:'"|\\/~`()_+={}[\]-]/.test(trimmed)) {
-      return false;
+      if (this.passwordShouldIncludeSpecialCharacter && !/[!><.,?@#$%^&*;:'"|\\/~`()_+={}[\]-]/.test(trimmed)) {
+        return false;
+      }
     }
 
     if (this.passwordHistoryLimit) {

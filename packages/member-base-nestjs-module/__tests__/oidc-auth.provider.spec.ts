@@ -549,6 +549,52 @@ describe('OidcAuthProvider certificate client authentication', () => {
   });
 });
 
+describe('UserInfo subject and verification binding', () => {
+  it.each([{}, { sub: 'another-subject' }])('rejects UserInfo without the verified subject: %p', async userinfo => {
+    stub.tokenResponse = { access_token: 'access', id_token: issueIdToken({}) };
+    stub.userinfoResponse = userinfo;
+    await expect(buildProvider({ fetchUserinfo: true }).handleCallback({ code: 'code' })).rejects.toBeInstanceOf(
+      InvalidToken,
+    );
+  });
+
+  it('should rely on the id token alone when the issuer publishes no userinfo endpoint', async () => {
+    const { userinfo_endpoint: _omitted, ...discovery } = DISCOVERY;
+
+    stub.discoveryOverride = discovery;
+    stub.tokenResponse = { access_token: 'access', id_token: issueIdToken({}) };
+
+    const identity = await buildProvider({ fetchUserinfo: true }).handleCallback({ code: 'code' });
+
+    expect(identity.identifier).toBe('subject-1');
+    expect(stub.calls.some(({ url }) => url.endsWith('/me'))).toBe(false);
+  });
+
+  it('should keep the verified issuer, audience and nonce whatever userinfo says', async () => {
+    stub.tokenResponse = { access_token: 'access', id_token: issueIdToken({}) };
+    stub.userinfoResponse = { sub: 'subject-1', iss: 'https://evil.example.com', aud: 'other', nonce: 'other' };
+
+    const identity = await buildProvider({ fetchUserinfo: true }).handleCallback({ code: 'code' });
+
+    expect(identity.attributes).toMatchObject({ iss: ISSUER, aud: CLIENT_ID });
+    expect(identity.attributes?.nonce).toBeUndefined();
+  });
+
+  it('does not inherit email verification when UserInfo changes the email', async () => {
+    stub.tokenResponse = {
+      access_token: 'access',
+      id_token: issueIdToken({ email: 'old@example.com', email_verified: true }),
+    };
+
+    stub.userinfoResponse = { sub: 'subject-1', email: 'new@example.com' };
+    const identity = await buildProvider({ fetchUserinfo: true, identifierClaim: 'email' }).handleCallback({
+      code: 'code',
+    });
+
+    expect(identity.identifierVerified).toBe(false);
+  });
+});
+
 describe('OidcMetadataResolver internal url', () => {
   it('should rewrite the issuer only on a path boundary', () => {
     const resolver = new OidcMetadataResolver('https://idp.example', 'http://internal');

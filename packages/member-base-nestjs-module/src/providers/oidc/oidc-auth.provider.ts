@@ -234,8 +234,10 @@ export class OidcAuthProvider implements AuthenticationProvider {
    * id token is (OIDC Core 5.3.2). And `email_verified` speaks for one address:
    * it is not carried over to a different one userinfo reports.
    */
-  private mergeUserinfo(claims: IdTokenClaims, userinfo: Record<string, unknown>): Record<string, unknown> {
-    if (userinfo.sub !== undefined && userinfo.sub !== claims.sub) throw new InvalidToken();
+  private mergeUserinfo(claims: IdTokenClaims, userinfo: Record<string, unknown> | undefined): Record<string, unknown> {
+    if (!userinfo) return claims;
+
+    if (userinfo.sub !== claims.sub) throw new InvalidToken();
 
     const normalize = (email: unknown): unknown => (typeof email === 'string' ? email.toLowerCase() : email);
     const replacesEmail = userinfo.email !== undefined && normalize(userinfo.email) !== normalize(claims.email);
@@ -243,6 +245,10 @@ export class OidcAuthProvider implements AuthenticationProvider {
     return {
       ...claims,
       ...userinfo,
+      // What the id token was verified against is not userinfo's to change.
+      iss: claims.iss,
+      aud: claims.aud,
+      nonce: claims.nonce,
       ...(replacesEmail && userinfo.email_verified === undefined ? { email_verified: false } : {}),
     };
   }
@@ -319,10 +325,11 @@ export class OidcAuthProvider implements AuthenticationProvider {
     return claims;
   }
 
-  private async fetchUserinfo(accessToken: string): Promise<Record<string, unknown>> {
+  /** Undefined when the issuer publishes no userinfo endpoint; the id token then stands alone. */
+  private async fetchUserinfo(accessToken: string): Promise<Record<string, unknown> | undefined> {
     const { userinfo_endpoint: userinfoEndpoint } = await this.metadata.getDiscovery();
 
-    if (!userinfoEndpoint) return {};
+    if (!userinfoEndpoint) return undefined;
 
     const response = await fetch(this.metadata.toInternalUrl(userinfoEndpoint), {
       headers: { authorization: `Bearer ${accessToken}` },
