@@ -2905,7 +2905,7 @@ import { MemberBaseMultiFactorModule } from '@rytass/member-base-nestjs-module/m
 export class AppModule {}
 ```
 
-Passkeys need `@simplewebauthn/server` 13 or 14 (`npm install @simplewebauthn/server`); version 14 needs Node 22. TOTP and recovery codes need nothing. Leave out `totp` or `passkey` to turn that method off.
+Passkeys need `@simplewebauthn/server` 13 or 14 (`npm install @simplewebauthn/server`). TOTP and recovery codes need nothing. Leave out `totp` or `passkey` to turn that method off.
 
 If passkeys register but every sign-in with one fails with an error about `@peculiar/asn1-schema`, the dependency tree holds two copies of it: run `npm dedupe`, or `yarn dedupe "@peculiar/*"`.
 

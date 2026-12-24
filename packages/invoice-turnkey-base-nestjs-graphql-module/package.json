@@ -27,6 +27,9 @@
   "bugs": {
     "url": "https://github.com/Rytass/Utils/issues"
   },
+  "engines": {
+    "node": ">=22.15.0"
+  },
   "peerDependencies": {
     "@as-integrations/express5": "*",
     "@nestjs/common": "*",
