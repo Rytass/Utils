@@ -26,6 +26,7 @@ import {
   CUSTOMIZED_JWT_PAYLOAD,
   OAUTH2_PROVIDERS,
   OAUTH2_CLIENT_DEST_URL,
+  OAUTH2_MULTI_FACTOR_URL,
   COOKIE_MODE,
   LOGIN_FAILED_AUTO_UNLOCK_SECONDS,
   ACCESS_TOKEN_COOKIE_NAME,
@@ -260,6 +261,11 @@ export const OptionProviders = [
   {
     provide: OAUTH2_CLIENT_DEST_URL,
     useFactory: (options?: MemberBaseModuleOptionsDTO): string => options?.oauth2ClientDestUrl ?? '/login',
+    inject: [MEMBER_BASE_MODULE_OPTIONS],
+  },
+  {
+    provide: OAUTH2_MULTI_FACTOR_URL,
+    useFactory: (options?: MemberBaseModuleOptionsDTO): string | null => options?.oauth2MultiFactorUrl ?? null,
     inject: [MEMBER_BASE_MODULE_OPTIONS],
   },
   {

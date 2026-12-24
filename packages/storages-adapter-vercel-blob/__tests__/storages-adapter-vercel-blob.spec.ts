@@ -82,24 +82,27 @@ const mockList = jest
     return Promise.resolve({ blobs });
   });
 
-const mockIssueSignedToken = jest.fn().mockImplementation(
-  (options: {
-    pathname: string;
-    validUntil: number;
-  }): Promise<{ delegationToken: string; clientSigningToken: string; validUntil: number }> =>
-    Promise.resolve({
-      delegationToken: `delegation-${options.pathname}`,
-      clientSigningToken: `signing-${options.pathname}`,
-      validUntil: options.validUntil,
-    }),
-);
+const mockIssueSignedToken = jest
+  .fn()
+  .mockImplementation(
+    (options: {
+      pathname: string;
+      validUntil: number;
+    }): Promise<{ delegationToken: string; clientSigningToken: string; validUntil: number }> =>
+      Promise.resolve({
+        delegationToken: `delegation-${options.pathname}`,
+        clientSigningToken: `signing-${options.pathname}`,
+        validUntil: options.validUntil,
+      }),
+  );
 
-const mockPresignUrl = jest.fn().mockImplementation(
-  (_signedToken: unknown, options: { pathname: string }): Promise<{ presignedUrl: string }> =>
+const mockPresignUrl = jest
+  .fn()
+  .mockImplementation((_signedToken: unknown, options: { pathname: string }): Promise<{ presignedUrl: string }> =>
     Promise.resolve({
       presignedUrl: `${FAKE_BLOB_BASE}/${options.pathname}?signed=true`,
     }),
-);
+  );
 
 jest.mock('@vercel/blob', () => ({
   put: mockPut,
@@ -381,7 +384,7 @@ describe('Vercel Blob storage adapter', () => {
     expect(mockList).toHaveBeenCalledWith(
       expect.objectContaining({
         token: TOKEN,
-        prefix: `${PATH_PREFIX}/`,
+        prefix: `${PATH_PREFIX}/saved-file.png`,
         limit: 1000,
       }),
     );
@@ -764,5 +767,67 @@ describe('Vercel Blob storage adapter (private access)', () => {
       expect(key).toBe(sampleFileSha256);
       expect(Buffer.compare(fakeStorage.get(`${PATH_PREFIX}/${key}`)?.buffer as Buffer, sampleFileBuffer)).toBe(0);
     });
+  });
+});
+
+describe('Vercel Blob url lookup', () => {
+  const entry = (pathname: string): { buffer: Buffer; url: string; pathname: string } => ({
+    buffer: sampleFileBuffer,
+    url: `${FAKE_BLOB_BASE}/${pathname}`,
+    pathname,
+  });
+
+  const createService = async (): Promise<{ url: (key: string) => Promise<string> }> => {
+    const { StorageVercelBlobService } = await import('../src');
+
+    return new StorageVercelBlobService({ token: TOKEN, pathPrefix: PATH_PREFIX });
+  };
+
+  beforeEach(() => {
+    fakeStorage.clear();
+    mockList.mockClear();
+  });
+
+  it('should not serve another file whose name only ends with the key', async () => {
+    fakeStorage.set(`${PATH_PREFIX}/not-mine.png`, entry(`${PATH_PREFIX}/not-mine.png`));
+
+    const service = await createService();
+
+    await expect(service.url('mine.png')).rejects.toThrow('File not found');
+  });
+
+  it('should still resolve a file nested below the prefix', async () => {
+    fakeStorage.set(`${PATH_PREFIX}/folder/nested.png`, entry(`${PATH_PREFIX}/folder/nested.png`));
+
+    const service = await createService();
+
+    await expect(service.url('nested.png')).resolves.toBe(`${FAKE_BLOB_BASE}/${PATH_PREFIX}/folder/nested.png`);
+  });
+
+  it('should resolve a key written with a leading slash', async () => {
+    fakeStorage.set(`${PATH_PREFIX}/a.png`, entry(`${PATH_PREFIX}/a.png`));
+
+    const service = await createService();
+
+    await expect(service.url('/a.png')).resolves.toBe(`${FAKE_BLOB_BASE}/${PATH_PREFIX}/a.png`);
+  });
+
+  it('should evict the oldest cached url once the cache is full', async () => {
+    const service = await createService();
+    const keys = Array.from({ length: 10001 }, (_, index) => `file-${index}`);
+
+    mockList.mockImplementation((options: { prefix: string }) =>
+      Promise.resolve({ blobs: [{ pathname: options.prefix, url: `${FAKE_BLOB_BASE}/${options.prefix}` }] }),
+    );
+
+    await keys.reduce<Promise<unknown>>((previous, key) => previous.then(() => service.url(key)), Promise.resolve());
+
+    mockList.mockClear();
+
+    await service.url('file-10000');
+    expect(mockList).not.toHaveBeenCalled();
+
+    await service.url('file-0');
+    expect(mockList).toHaveBeenCalledTimes(1);
   });
 });

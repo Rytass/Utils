@@ -5,6 +5,8 @@ import { TURNKEY_BASE_MODULE_OPTIONS } from '../typings/turnkey-base-providers';
 import path from 'path';
 import { DEFAULT_INBOUND_ARCHIVE_DIRECTORY, scanInbound } from '../inbound/inbound-watcher';
 import { TurnkeyInboundService } from '../inbound/turnkey-inbound.service';
+import { scanAssignmentFiles } from '../inbound/assignment-file-watcher';
+import { TurnkeyAssignmentService } from '../inbound/turnkey-assignment.service';
 import { TurnkeyMaintenanceService } from '../services/turnkey-maintenance.service';
 import { TurnkeyReconciliationService } from '../services/turnkey-reconciliation.service';
 import { TurnkeySubmissionWorker } from './turnkey-submission.worker';
@@ -21,6 +23,8 @@ export class TurnkeyWorkerRunner implements OnApplicationBootstrap, OnApplicatio
   private timer: NodeJS.Timeout | null = null;
   private lockRunner: QueryRunner | null = null;
   private running = false;
+  private stopped = false;
+  private inFlight: Promise<void> | null = null;
   private lastMaintenanceAt = 0;
 
   constructor(
@@ -29,6 +33,7 @@ export class TurnkeyWorkerRunner implements OnApplicationBootstrap, OnApplicatio
     private readonly dataSource: DataSource,
     private readonly worker: TurnkeySubmissionWorker,
     private readonly inboundService: TurnkeyInboundService,
+    private readonly assignmentService: TurnkeyAssignmentService,
     private readonly maintenanceService: TurnkeyMaintenanceService,
     private readonly reconciliationService: TurnkeyReconciliationService,
   ) {}
@@ -43,7 +48,12 @@ export class TurnkeyWorkerRunner implements OnApplicationBootstrap, OnApplicatio
   }
 
   async onApplicationShutdown(): Promise<void> {
+    this.stopped = true;
+
     if (this.timer) clearInterval(this.timer);
+
+    // 等進行中的一輪收尾再放鎖，否則它可能在關閉後才拿到鎖（連線不再歸還），或與接手的實例同時寫檔
+    await this.inFlight;
 
     if (this.lockRunner) {
       await this.lockRunner.query('SELECT pg_advisory_unlock($1)', [TURNKEY_WORKER_LOCK_KEY]).catch(() => undefined);
@@ -54,11 +64,18 @@ export class TurnkeyWorkerRunner implements OnApplicationBootstrap, OnApplicatio
   }
 
   /** 一輪：先寫檔，再輪詢結果。上一輪還沒跑完就跳過 */
-  async tick(): Promise<void> {
-    if (this.running) return;
+  tick(): Promise<void> {
+    if (this.running || this.stopped) return Promise.resolve();
 
     this.running = true;
+    this.inFlight = this.runTick().finally(() => {
+      this.running = false;
+    });
 
+    return this.inFlight;
+  }
+
+  private async runTick(): Promise<void> {
     try {
       if (!(await this.holdLock())) return;
 
@@ -68,15 +85,19 @@ export class TurnkeyWorkerRunner implements OnApplicationBootstrap, OnApplicatio
 
       if (this.options.workers?.inbound !== false) await this.step('scan inbound', () => this.scanInbound());
 
+      if (this.options.workers?.assignmentFiles !== false) {
+        await this.step('scan assignment files', () => this.scanAssignmentFiles());
+      }
+
       await this.step('maintenance', () => this.maintain());
     } catch (error) {
       this.logger.error(`Turnkey worker tick failed: ${(error as Error).message}`);
-    } finally {
-      this.running = false;
     }
   }
 
   private async step(label: string, run: () => Promise<unknown>): Promise<void> {
+    if (this.stopped) return;
+
     await run().catch((error: unknown) =>
       this.logger.error(`Turnkey worker ${label} failed: ${error instanceof Error ? error.message : String(error)}`),
     );
@@ -119,6 +140,26 @@ export class TurnkeyWorkerRunner implements OnApplicationBootstrap, OnApplicatio
       .forEach(result =>
         this.logger.warn(`Inbound ${result.fileName}: ${result.outcome}${result.error ? ` (${result.error})` : ''}`),
       );
+  }
+
+  async scanAssignmentFiles(): Promise<void> {
+    const results = await scanAssignmentFiles(this.options.dataPath, {
+      processed: fileNames => this.assignmentService.processedFileNames(fileNames),
+      importFile: input => this.assignmentService.importFile(input),
+    });
+
+    // 對不到營業人（outcome 為 null）不記錄：同一個 Turnkey 可能服務未登錄在本系統的營業人，每輪都會再遇到
+    results
+      .filter(result => result.outcome !== null)
+      .forEach(result => {
+        const message = `Assignment file ${result.fileName}: ${result.outcome}${result.error ? ` (${result.error})` : ''}`;
+
+        if (result.outcome === 'ERROR' || result.outcome === 'CONFLICT' || result.outcome === 'INVALID') {
+          this.logger.warn(message);
+        } else {
+          this.logger.log(message);
+        }
+      });
   }
 
   private async holdLock(): Promise<boolean> {

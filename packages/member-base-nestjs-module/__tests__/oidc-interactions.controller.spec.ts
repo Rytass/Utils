@@ -8,6 +8,13 @@ import { OidcSsoBridge } from '../src/oidc/sso-bridge.service';
 import { BaseMemberEntity } from '../src/models/base-member.entity';
 import type { MemberBaseOidcProviderOptions } from '../src/oidc/oidc-provider.options';
 import type { OidcInteractionDetails, OidcPromptDetails } from '../src/oidc/oidc.factory';
+import type { LoginGate, MultiFactorChallenge } from '../src/typings/login-gate';
+import {
+  MultiFactorFailedError,
+  MultiFactorMethodUnavailableError,
+  MultiFactorRequiredError,
+  MultiFactorTokenError,
+} from '../src/constants/errors/base.error';
 
 const MEMBER = { id: 'member-1', account: 'alice', deletedAt: null } as unknown as BaseMemberEntity;
 
@@ -105,11 +112,13 @@ interface HarnessOptions {
   grantId?: string;
   interaction?: MemberBaseOidcProviderOptions['interaction'];
   client?: OidcClientEntity | null;
-  skippableLogin?: { member: BaseMemberEntity; authTime?: number } | null;
-  localSession?: { id: string; authTime?: number } | null;
+  skippableLogin?: { member: BaseMemberEntity; authTime?: number; amr?: string[] } | null;
+  localSession?: { id: string; authTime?: number; amr?: string[] } | null;
   acceptLocalSession?: boolean;
   authenticate?: jest.Mock;
-  channels?: { channel: string; kind: string }[];
+  authorizeLogin?: jest.Mock;
+  loginGate?: Partial<LoginGate>;
+  channels?: { channel: string; kind: string; credentialType?: string }[];
 }
 
 interface Harness {
@@ -122,6 +131,8 @@ interface Harness {
   grants: FakeGrant[];
   foundGrant: FakeGrant;
   issueSession: jest.Mock;
+  issueAuthorizedSession: jest.Mock;
+  authorizeLogin: jest.Mock;
   resolveSkippableLogin: jest.Mock;
 }
 
@@ -166,10 +177,13 @@ const buildHarness = (options: HarnessOptions = {}): Harness => {
 
   const resolveSkippableLogin = jest.fn(async () => options.skippableLogin ?? null);
   const issueSession = jest.fn();
+  const issueAuthorizedSession = jest.fn(async () => undefined);
+  const authorizeLogin = options.authorizeLogin ?? jest.fn(async () => ({}));
 
   const ssoBridge = {
     resolveSkippableLogin,
     issueSession,
+    issueAuthorizedSession,
     readLocalSession: jest.fn(() => options.localSession ?? null),
     // The endpoint must ask for a session that is still open; the bridge's own
     // spec covers what that check does.
@@ -184,6 +198,8 @@ const buildHarness = (options: HarnessOptions = {}): Harness => {
 
   const memberBaseService = {
     findById: jest.fn(async (id: string) => (id === MEMBER.id ? MEMBER : null)),
+    authorizeLogin,
+    loginGate: options.loginGate ?? null,
   } as unknown as MemberBaseService;
 
   const client = options.client === undefined ? CLIENT : options.client;
@@ -212,6 +228,8 @@ const buildHarness = (options: HarnessOptions = {}): Harness => {
     grants,
     foundGrant,
     issueSession,
+    issueAuthorizedSession,
+    authorizeLogin,
     resolveSkippableLogin,
   };
 };
@@ -504,6 +522,7 @@ describe('OidcInteractionsController details endpoint', () => {
         maxAge: 300,
       },
       channels: [],
+      passkey: false,
       consent: {
         missingScopes: ['profile'],
         missingClaims: ['email'],
@@ -685,6 +704,225 @@ describe('OidcInteractionsController consent submission', () => {
   });
 });
 
+describe('OidcInteractionsController multi-factor', () => {
+  const CHALLENGE: MultiFactorChallenge = {
+    mfaToken: 'mfa-token',
+    expiresIn: 300,
+    methods: ['totp', 'recovery_code'],
+    enrollmentRequired: false,
+    enrollableMethods: [],
+  };
+
+  const demanding = (): jest.Mock =>
+    jest.fn(async () => {
+      throw new MultiFactorRequiredError(CHALLENGE);
+    });
+
+  const PASSKEY_CHANNELS = [
+    { channel: 'password', kind: 'credential' },
+    { channel: 'passkey', kind: 'credential', credentialType: 'webauthn' },
+  ];
+
+  const EXPECTATION = { purpose: 'oidc', binding: 'abc123' };
+
+  it('should bind the challenge to the interaction the cookie names', async () => {
+    const harness = buildHarness();
+
+    await harness.controller.login({ account: 'alice', password: 'pw' }, apiRequest(), harness.res);
+
+    expect(harness.authorizeLogin).toHaveBeenCalledWith(MEMBER, expect.objectContaining(EXPECTATION));
+  });
+
+  it('should hand an api client the challenge, and neither session nor outcome', async () => {
+    const harness = buildHarness({ authorizeLogin: demanding() });
+
+    await harness.controller.login({ account: 'alice', password: 'pw' }, apiRequest(), harness.res);
+
+    expect(harness.res.statusCode).toBe(401);
+    expect(harness.res.body).toEqual({ error: 'multi_factor_required', ...CHALLENGE });
+    expect(harness.issueSession).not.toHaveBeenCalled();
+    expect(harness.interactionResult).not.toHaveBeenCalled();
+  });
+
+  it('should send a browser to the application page with the token in the fragment', async () => {
+    const harness = buildHarness({ authorizeLogin: demanding(), interaction: { multiFactorPageUrl: '/verify' } });
+
+    await harness.controller.login({ account: 'alice', password: 'pw' }, htmlRequest(), harness.res);
+
+    const [beforeFragment, fragment] = String(harness.res.redirectedTo).split('#');
+
+    expect(beforeFragment).toBe('/verify?uid=abc123&prompt=login&client_id=reporting');
+    expect(Object.fromEntries(new URLSearchParams(fragment))).toEqual({
+      mfaToken: 'mfa-token',
+      mfaExpiresIn: '300',
+      mfaMethods: 'totp,recovery_code',
+    });
+  });
+
+  it('should fall back to a built-in page that posts to the mfa endpoint', async () => {
+    const harness = buildHarness({ authorizeLogin: demanding() });
+
+    await harness.controller.login({ account: 'alice', password: 'pw' }, htmlRequest(), harness.res);
+
+    expect(harness.res.body).toContain('action="/oidc/interaction/abc123/mfa"');
+    expect(harness.res.body).toContain('value="mfa-token"');
+    expect(harness.res.headers['cache-control']).toBe('no-store');
+  });
+
+  it('should record the methods on the interaction and on the local session', async () => {
+    const amr = ['pwd', 'otp', 'mfa'];
+    const verify = jest.fn(async () => ({ member: MEMBER, amr, channel: 'password' }));
+    const harness = buildHarness({ loginGate: { verify } });
+
+    await harness.controller.completeMultiFactor(
+      { mfaToken: 'mfa-token', method: 'totp', code: '123456' },
+      apiRequest(),
+      harness.res,
+    );
+
+    expect(verify).toHaveBeenCalledWith('mfa-token', { method: 'totp', code: '123456' }, EXPECTATION);
+    expect(harness.issueAuthorizedSession).toHaveBeenCalledWith(harness.res, MEMBER, expect.objectContaining({ amr }));
+
+    expect(harness.interactionResult).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      { login: { accountId: 'member-1', amr } },
+      { mergeWithLastSubmission: false },
+    );
+  });
+
+  it("should not resolve the prompt when the member's factors changed meanwhile", async () => {
+    const verify = jest.fn(async () => ({
+      member: MEMBER,
+      amr: ['pwd', 'otp', 'mfa'],
+      channel: 'password',
+      stillHolds: async (): Promise<boolean> => false,
+    }));
+
+    const harness = buildHarness({ loginGate: { verify } });
+
+    await expect(
+      harness.controller.completeMultiFactor({ mfaToken: 't', method: 'totp', code: '1' }, apiRequest(), harness.res),
+    ).rejects.toMatchObject({ code: 136 });
+
+    expect(harness.interactionResult).not.toHaveBeenCalled();
+  });
+
+  it('should tell an api client that no method is available, rather than that the password is wrong', async () => {
+    const authorizeLogin = jest.fn(async () => {
+      throw new MultiFactorMethodUnavailableError();
+    });
+
+    const harness = buildHarness({ authorizeLogin });
+
+    await expect(
+      harness.controller.login({ account: 'alice', password: 'pw' }, apiRequest(), harness.res),
+    ).rejects.toMatchObject({ code: 138 });
+  });
+
+  it('should give an api client the reason an answer was refused', async () => {
+    const verify = jest.fn(async () => {
+      throw new MultiFactorFailedError();
+    });
+
+    const harness = buildHarness({ loginGate: { verify } });
+
+    await expect(
+      harness.controller.completeMultiFactor({ mfaToken: 't', method: 'totp', code: '0' }, apiRequest(), harness.res),
+    ).rejects.toMatchObject({ code: 134 });
+  });
+
+  it('should show a browser the form again for a wrong code, and the login for a dead token', async () => {
+    const wrong = buildHarness({
+      loginGate: {
+        verify: jest.fn(async () => {
+          throw new MultiFactorFailedError();
+        }),
+      },
+    });
+
+    const body = { mfaToken: 'mfa-token', method: 'totp', code: '000000', methods: 'totp' };
+
+    await wrong.controller.completeMultiFactor(body, htmlRequest(), wrong.res);
+
+    expect(wrong.res.body).toContain('action="/oidc/interaction/abc123/mfa"');
+    expect(wrong.res.body).toContain('Multi-factor verification failed');
+    expect(wrong.res.body).not.toContain('value="recovery_code"');
+
+    const dead = buildHarness({
+      loginGate: {
+        verify: jest.fn(async () => {
+          throw new MultiFactorTokenError();
+        }),
+      },
+    });
+
+    await dead.controller.completeMultiFactor(body, htmlRequest(), dead.res);
+
+    expect(dead.res.body).toContain('action="/oidc/interaction/abc123/login"');
+  });
+
+  it('should refuse a second factor for an interaction that is not awaiting a login', async () => {
+    const harness = buildHarness({ prompt: { name: 'consent' }, loginGate: {} });
+
+    await expect(
+      harness.controller.completeMultiFactor({ mfaToken: 't' }, apiRequest(), harness.res),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('should keep passkeys off the form but announce them', async () => {
+    const harness = buildHarness({ channels: PASSKEY_CHANNELS });
+
+    await harness.controller.describe(apiRequest(), harness.res);
+
+    expect(harness.res.body).toMatchObject({ channels: ['password'], passkey: true });
+  });
+
+  it('should pass a passkey answer through as one, and not as an account and password', async () => {
+    const authenticate = jest.fn(async () => ({ member: MEMBER }));
+    const harness = buildHarness({ channels: PASSKEY_CHANNELS, authenticate });
+    const response = { id: 'credential' };
+
+    await harness.controller.login(
+      { channel: 'passkey', challengeToken: 'challenge', response },
+      apiRequest(),
+      harness.res,
+    );
+
+    expect(authenticate).toHaveBeenCalledWith('passkey', { challengeToken: 'challenge', response }, expect.anything());
+  });
+
+  it('should not offer passkeys where allowedChannels leaves them out', async () => {
+    const beginPasskeyLogin = jest.fn();
+
+    const harness = buildHarness({
+      channels: PASSKEY_CHANNELS,
+      interaction: { allowedChannels: ['password'] },
+      loginGate: { beginPasskeyLogin },
+    });
+
+    await expect(harness.controller.beginPasskeyLogin(apiRequest(), harness.res)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+
+    expect(beginPasskeyLogin).not.toHaveBeenCalled();
+  });
+
+  it('should carry what a standing session proved, and when, into the skipped login', async () => {
+    const amr = ['pwd', 'otp', 'mfa'];
+    const harness = buildHarness({ skippableLogin: { member: MEMBER, authTime: INTERACTION_IAT - 60, amr } });
+
+    await harness.controller.show(htmlRequest(), harness.res);
+
+    expect(harness.interactionFinished).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      { login: { accountId: 'member-1', ts: INTERACTION_IAT - 60, amr } },
+      { mergeWithLastSubmission: false },
+    );
+  });
+});
+
 describe('OidcInteractionsController local session endpoint', () => {
   it('should satisfy prompt=login when the member authenticated during this interaction', async () => {
     const harness = buildHarness({
@@ -697,6 +935,7 @@ describe('OidcInteractionsController local session endpoint', () => {
     expect(harness.interactionResult).toHaveBeenCalledWith(
       expect.anything(),
       expect.anything(),
+      // Without `ts` the provider would stamp the current time as auth_time.
       { login: { accountId: 'member-1', ts: INTERACTION_IAT + 5 } },
       { mergeWithLastSubmission: false },
     );

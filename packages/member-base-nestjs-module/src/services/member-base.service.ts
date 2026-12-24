@@ -26,6 +26,7 @@ import jwt from 'jsonwebtoken';
 import type { AuthTokenPayloadBase } from '../typings/auth-token-payload';
 import type { SignTokenOptions } from '../typings/sign-token-options';
 import { currentEpochSeconds } from '../utils/current-epoch-seconds';
+import { isMissing } from '../utils/is-missing';
 import { toStorableCidr } from '../utils/to-inet-cidr';
 import type { PasswordHashOptions } from '../typings/password-hash-options';
 import { MemberLoginLogEntity, MemberLoginLogRepo } from '../models/member-login-log.entity';
@@ -34,7 +35,9 @@ import { MemberBaseModuleOptionsDTO } from '../typings/member-base-module-option
 import { PasswordValidatorService } from './password-validator.service';
 import { MemberSessionService, type RevokeAllSessionsOptions } from './member-session.service';
 import type { MemberSessionEntity, MemberSessionRevokedReason } from '../models/member-session.entity';
-import type { SessionContext } from '../typings/session-tracking-options';
+import type { SessionContext, SessionTokenBinding } from '../typings/session-tracking-options';
+import type { LoginAuthorization, LoginContext, LoginGate } from '../typings/login-gate';
+import { PASSWORD_CHANNEL } from '../constants/password-channel';
 import { MemberPasswordHistoryEntity, MemberPasswordHistoryRepo } from '../models/member-password-history.entity';
 import {
   InvalidPasswordError,
@@ -42,6 +45,8 @@ import {
   MemberAlreadyExistedError,
   MemberBannedError,
   MemberNotFoundError,
+  MultiFactorNotConsideredError,
+  MultiFactorTokenError,
   PasswordChangedError,
   PasswordDoesNotMeetPolicyError,
   PasswordExpiredError,
@@ -67,7 +72,20 @@ const resolveAuthTimeClaim = (options?: SignTokenOptions): { authTime?: number }
 export interface IssueTokenPairOptions extends SessionContext {
   /** See `SignTokenOptions.authTime`. */
   authTime?: number | null;
+  /** See `SignTokenOptions.amr`. */
+  amr?: readonly string[];
+  /** See `SignTokenOptions.multiFactor`. */
+  multiFactor?: 'bypass';
+  /** From `authorizeLogin`; pass it on together with `amr`. Checked once the session is open. */
+  stillHolds?: LoginAuthorization['stillHolds'];
 }
+
+const toSignOptions = (session: SessionTokenBinding, options?: IssueTokenPairOptions): SignTokenOptions => ({
+  session,
+  ...(options?.authTime === undefined ? {} : { authTime: options.authTime }),
+  ...(options?.amr === undefined ? {} : { amr: options.amr }),
+  ...(options?.multiFactor === undefined ? {} : { multiFactor: options.multiFactor }),
+});
 
 export interface ReissueSessionTokensOptions {
   /** Casbin domain for the new pair. default: the one the session was opened with. */
@@ -85,6 +103,12 @@ export interface ReissueSessionTokensOptions {
    * authentication time (`max_age`, step-up checks) will accept this device.
    */
   authTime?: number | null;
+  /**
+   * `amr` to stamp on the new pair. default: none, so `@RequireMultiFactor()`
+   * fails closed. Pass the `amr` of the access token the request came with to
+   * keep what the session had already proven.
+   */
+  amr?: readonly string[];
 }
 
 export interface ChangePasswordOptions {
@@ -113,6 +137,12 @@ interface RefreshTokenClaims {
   exp: number;
   domain?: string;
   authTime?: number;
+  /**
+   * The `amr` a login proved, to carry forward. Not under the name `amr`: an
+   * application may put one of its own there, which is not ours to vouch for
+   * and has to be asked for again at every refresh.
+   */
+  provenAmr?: string[];
   sid?: string;
   jti?: string;
 }
@@ -173,6 +203,88 @@ export class MemberBaseService<
 
   private readonly logger = new Logger(MemberBaseService.name);
 
+  private registeredLoginGate: LoginGate | null = null;
+
+  /** The gate every login has to pass, or null when nothing registered one. */
+  get loginGate(): LoginGate | null {
+    return this.registeredLoginGate;
+  }
+
+  /**
+   * Hold every login to a gate. Called by `MemberBaseMultiFactorModule`.
+   *
+   * One only: with two, which of them decides would depend on import order.
+   */
+  registerLoginGate(gate: LoginGate): void {
+    if (this.registeredLoginGate) {
+      throw new Error('[MemberBase] A login gate is already registered. Import MemberBaseMultiFactorModule once.');
+    }
+
+    this.registeredLoginGate = gate;
+  }
+
+  /**
+   * Decide whether a proven first factor is enough to sign in.
+   *
+   * Throws `MultiFactorRequiredError` when it is not. Otherwise resolves to the
+   * what to issue tokens with — empty without multi-factor authentication. Give
+   * all of it to `issueTokenPair`, not `amr` alone.
+   */
+  async authorizeLogin(member: MemberEntity, context: LoginContext): Promise<LoginAuthorization> {
+    return this.registeredLoginGate ? this.registeredLoginGate.authorize(member, context) : {};
+  }
+
+  /**
+   * Sign a member in once a first factor has been proven: multi-factor policy
+   * first, then the token pair.
+   *
+   * This is what to call after `verifyCredentials`, `gateway.authenticate` or
+   * `gateway.handleCallback`.
+   */
+  async completeLogin(member: MemberEntity, context: LoginContext): Promise<TokenPairDto> {
+    const authorization = await this.authorizeLogin(member, context);
+
+    return this.issueTokenPair(member, {
+      domain: context.domain,
+      ip: context.ip,
+      userAgent: context.userAgent,
+      ...authorization,
+    });
+  }
+
+  /** The password-age fields a password login returns next to its tokens. */
+  passwordStatusOf(member: BaseMemberEntity): Pick<TokenPairDto, 'shouldUpdatePassword' | 'passwordChangedAt'> {
+    if (!this.passwordAgeLimitInDays) return {};
+
+    return {
+      shouldUpdatePassword: this.passwordValidatorService.shouldUpdatePassword(member),
+      passwordChangedAt: member.passwordChangedAt ? new Date(member.passwordChangedAt).toISOString() : undefined,
+    };
+  }
+
+  /** `findById`, never answered by a replica that may be a moment behind. */
+  async findByIdOnPrimary<T extends MemberEntity = MemberEntity>(id: string): Promise<T | null> {
+    return (await this.findMemberOnPrimary({ id })) as T | null;
+  }
+
+  /**
+   * What the application puts on a token. With a gate, `amr` is the gate's to
+   * state: one out of `customizedJwtPayload` would pass for a second factor.
+   */
+  private applicationClaims(member: MemberEntity): AuthTokenPayloadBase {
+    const claims = this.customizedJwtPayload(member);
+
+    if (!this.registeredLoginGate || !('amr' in claims)) return claims;
+
+    return Object.fromEntries(Object.entries(claims).filter(([name]) => name !== 'amr')) as AuthTokenPayloadBase;
+  }
+
+  private assertMultiFactorConsidered(options?: Pick<SignTokenOptions, 'amr' | 'multiFactor'>): void {
+    if (!this.registeredLoginGate || options?.amr !== undefined || options?.multiFactor === 'bypass') return;
+
+    throw new MultiFactorNotConsideredError();
+  }
+
   /**
    * Deliberately not awaited: an attempt is recorded alongside the login, not
    * as a step the caller waits on. Its failure is therefore logged here — left
@@ -204,6 +316,8 @@ export class MemberBaseService<
    * the next refresh then refuses.
    */
   private async findMemberOnPrimary(where: FindOptionsWhere<BaseMemberEntity>): Promise<BaseMemberEntity | null> {
+    if (isMissing(where.id)) return null;
+
     const runner = this.baseMemberRepo.manager.connection.createQueryRunner('master');
 
     try {
@@ -214,6 +328,13 @@ export class MemberBaseService<
   }
 
   onApplicationBootstrap(): void {
+    if (this.originalProvidedOptions?.requireLoginGate && !this.registeredLoginGate) {
+      throw new Error(
+        '[MemberBase] requireLoginGate is set but nothing registered one. Import MemberBaseMultiFactorModule from ' +
+          '@rytass/member-base-nestjs-module/mfa; without it every login succeeds on its first factor alone.',
+      );
+    }
+
     if (!this.originalProvidedOptions?.accessTokenSecret || !this.originalProvidedOptions?.refreshTokenSecret) {
       this.logger.warn('No access token secret or refresh token secret provided, using random secret');
     }
@@ -240,14 +361,17 @@ export class MemberBaseService<
    * and puts the same `sid` on the access token; prefer it.
    */
   signRefreshToken(member: MemberEntity, domain?: string, options?: SignTokenOptions): string {
+    this.assertMultiFactorConsidered(options);
+
     const session =
       options?.session ?? this.memberSessionService.openSessionDetached(member, { ...options?.sessionContext, domain });
 
     return jwt.sign(
       {
-        ...this.customizedJwtPayload(member),
+        ...this.applicationClaims(member),
         passwordChangedAt: epochMsOrNull(member.passwordChangedAt),
         ...resolveAuthTimeClaim(options),
+        ...(options?.amr ? { provenAmr: options.amr } : {}),
         ...(domain ? { domain } : {}),
         sid: session.sessionId,
         jti: session.tokenId,
@@ -263,10 +387,13 @@ export class MemberBaseService<
   }
 
   signAccessToken(member: MemberEntity, domain?: string, options?: SignTokenOptions): string {
+    this.assertMultiFactorConsidered(options);
+
     return jwt.sign(
       {
-        ...this.customizedJwtPayload(member),
+        ...this.applicationClaims(member),
         ...resolveAuthTimeClaim(options),
+        ...(options?.amr ? { amr: options.amr } : {}),
         ...(domain ? { domain } : {}),
         ...(options?.session ? { sid: options.session.sessionId } : {}),
       },
@@ -280,20 +407,30 @@ export class MemberBaseService<
   /**
    * Open a session and sign the pair that belongs to it.
    *
-   * Every login path in this package ends here. An application that issues
-   * tokens itself — after its own verification step, say — should too.
+   * Every login path in this package ends here, but it asks no questions: a
+   * login goes through `completeLogin`, which applies the multi-factor policy
+   * first. With multi-factor authentication on, calling this without `amr` (or
+   * an explicit `multiFactor: 'bypass'`) throws.
    */
   async issueTokenPair(member: MemberEntity, options?: IssueTokenPairOptions): Promise<TokenPairDto> {
+    // Before the session is opened, so that a refusal leaves no row behind.
+    this.assertMultiFactorConsidered(options);
+
     const session = await this.memberSessionService.openSession(member, {
       domain: options?.domain,
       ip: options?.ip,
       userAgent: options?.userAgent,
     });
 
-    const signOptions: SignTokenOptions = {
-      session,
-      ...(options?.authTime === undefined ? {} : { authTime: options.authTime }),
-    };
+    // Now that the session can be seen and revoked: a change of factors from
+    // here on ends it like any other, and one from before shows up here.
+    if (options?.stillHolds && !(await options.stillHolds())) {
+      await this.memberSessionService.revokeSession(session.sessionId, 'multi_factor_changed');
+
+      throw new MultiFactorTokenError();
+    }
+
+    const signOptions = toSignOptions(session, options);
 
     return {
       accessToken: this.signAccessToken(member, options?.domain, signOptions),
@@ -310,16 +447,15 @@ export class MemberBaseService<
    * other has a drop-in that still puts a `sid` on the access token.
    */
   issueTokenPairDetached(member: MemberEntity, options?: IssueTokenPairOptions): TokenPairDto {
+    this.assertMultiFactorConsidered(options);
+
     const session = this.memberSessionService.openSessionDetached(member, {
       domain: options?.domain,
       ip: options?.ip,
       userAgent: options?.userAgent,
     });
 
-    const signOptions: SignTokenOptions = {
-      session,
-      ...(options?.authTime === undefined ? {} : { authTime: options.authTime }),
-    };
+    const signOptions = toSignOptions(session, options);
 
     return {
       accessToken: this.signAccessToken(member, options?.domain, signOptions),
@@ -365,7 +501,11 @@ export class MemberBaseService<
     const domain = options?.domain ?? session.domain ?? undefined;
     // Not "now": this method authenticates nobody, so it must not let a token
     // claim a fresh authentication it never saw.
-    const signOptions: SignTokenOptions = { session: binding, authTime: options?.authTime ?? null };
+    const signOptions: SignTokenOptions = {
+      session: binding,
+      authTime: options?.authTime ?? null,
+      ...(options?.amr === undefined ? { multiFactor: 'bypass' } : { amr: options.amr }),
+    };
 
     return {
       accessToken: this.signAccessToken(member as MemberEntity, domain, signOptions),
@@ -474,9 +614,7 @@ export class MemberBaseService<
   }
 
   async getResetPasswordToken(account: string): Promise<string> {
-    const member = await this.baseMemberRepo.findOne({
-      where: { account },
-    });
+    const member = isMissing(account) ? null : await this.baseMemberRepo.findOne({ where: { account } });
 
     if (!member) {
       throw new MemberNotFoundError();
@@ -512,7 +650,7 @@ export class MemberBaseService<
       throw new PasswordDoesNotMeetPolicyError();
     }
 
-    const member = await this.baseMemberRepo.findOne({ where: { id } });
+    const member = isMissing(id) ? null : await this.baseMemberRepo.findOne({ where: { id } });
 
     if (!member) {
       throw new MemberNotFoundError();
@@ -524,6 +662,7 @@ export class MemberBaseService<
           password: await hash(newPassword, this.passwordHashOptions),
           passwordChangedAt: new Date(),
           shouldUpdatePassword: false,
+          // A reset link asked for before this change must not overwrite it.
           resetPasswordRequestedAt: null,
         };
 
@@ -610,6 +749,8 @@ export class MemberBaseService<
         requestedOn: number;
       };
 
+      // Signed with our secret is not enough: without both claims the lookup
+      // below would lose a condition and match a member it was not issued for.
       if (typeof id !== 'string' || !Number.isSafeInteger(requestedOn)) throw new InvalidToken();
 
       if (!(await this.passwordValidatorService.validatePassword(newPassword, id))) {
@@ -637,14 +778,12 @@ export class MemberBaseService<
         loginFailedCounter: 0,
       };
 
-      // Consume the same reset request we read, atomically. A concurrent reset,
-      // password change or newer reset request makes this update lose.
-      const { affected } = await this.baseMemberRepo.update(
-        { id: member.id, resetPasswordRequestedAt: new Date(requestedOn) },
-        changes,
-      );
+      // Conditional on the password this request read, so that of two
+      // submissions of one link only the first takes effect. A string rather
+      // than the timestamp, which not every driver compares the same in a write.
+      const { affected } = await this.baseMemberRepo.update({ id: member.id, password: member.password }, changes);
 
-      if (affected !== 1) throw new InvalidToken();
+      if (affected === 0) throw new InvalidToken();
 
       Object.assign(member, changes);
 
@@ -754,7 +893,7 @@ export class MemberBaseService<
       throw new InvalidToken();
     }
 
-    const { id, account, passwordChangedAt, domain, authTime, sid, jti } = claims;
+    const { id, account, passwordChangedAt, domain, authTime, provenAmr: amr, sid, jti } = claims;
 
     // A token from before sessions existed. There is no session to check it
     // against, and therefore no way to ever revoke it: it is refused — as the
@@ -783,6 +922,8 @@ export class MemberBaseService<
           throw new PasswordChangedError();
         }
 
+        await this.registeredLoginGate?.authorizeRefresh(member, { amr });
+
         loaded.member = member;
       },
       this.onlyResetRefreshTokenExpirationByPassword ? new Date(claims.exp * 1000) : undefined,
@@ -797,6 +938,7 @@ export class MemberBaseService<
       authTime: authTime ?? null,
       session,
       ...(this.onlyResetRefreshTokenExpirationByPassword ? { refreshExpiresAt: claims.exp } : {}),
+      ...(amr === undefined ? { multiFactor: 'bypass' } : { amr }),
     };
 
     const resolvedDomain = options?.domain ?? domain ?? undefined;
@@ -833,31 +975,30 @@ export class MemberBaseService<
         }
       | string,
   ): Promise<TokenPairDto> {
-    const { member, isPasswordExpired } = await this.authenticateMember(account, password, options);
+    const member = await this.authenticateMember(account, password, options);
+    const context: SessionContext = typeof options === 'string' ? { ip: options } : { ...options };
 
-    const domain = typeof options === 'string' ? undefined : (options?.domain ?? undefined);
+    // Outside the try below: needing a second factor is not a validation
+    // error, and a gate that cannot decide must not read as a wrong password.
+    const authorization = await this.authorizeLogin(member, {
+      channel: PASSWORD_CHANNEL,
+      domain: context.domain,
+      ip: context.ip,
+      userAgent: context.userAgent,
+    });
 
     // Token signing stays inside an identical try/catch so the error taxonomy
     // is unchanged: BadRequestException passes through, anything else is
     // reported as PasswordValidationError.
     try {
       const tokenPair = await this.issueTokenPair(member, {
-        domain,
-        ip: typeof options === 'string' ? options : options?.ip,
-        userAgent: typeof options === 'string' ? undefined : options?.userAgent,
+        domain: context.domain,
+        ip: context.ip,
+        userAgent: context.userAgent,
+        ...authorization,
       });
 
-      return {
-        ...tokenPair,
-        ...(this.passwordAgeLimitInDays
-          ? {
-              shouldUpdatePassword: isPasswordExpired,
-              passwordChangedAt: member.passwordChangedAt
-                ? new Date(member.passwordChangedAt).toISOString()
-                : undefined,
-            }
-          : {}),
-      };
+      return { ...tokenPair, ...this.passwordStatusOf(member) };
     } catch (err) {
       if (err instanceof BadRequestException) throw err;
 
@@ -882,24 +1023,29 @@ export class MemberBaseService<
    * effects (failure counter, login log). Intended for flows that own their own
    * session mechanics — an OIDC provider interaction, for example — where the
    * member-base token pair would be discarded anyway.
+   *
+   * It proves the password and nothing more. To sign the member in on the
+   * strength of it, continue with `completeLogin`.
    */
   async verifyCredentials<T extends MemberEntity = MemberEntity>(
     account: string,
     password: string,
     options?: { ip?: string },
   ): Promise<T> {
-    const { member } = await this.authenticateMember(account, password, options);
-
-    return member as T;
+    return (await this.authenticateMember(account, password, options)) as T;
   }
 
   async findById<T extends MemberEntity = MemberEntity>(id: string): Promise<T | null> {
+    if (isMissing(id)) return null;
+
     const member = await this.baseMemberRepo.findOne({ where: { id } });
 
     return (member as T) ?? null;
   }
 
   async findByAccount<T extends MemberEntity = MemberEntity>(account: string): Promise<T | null> {
+    if (isMissing(account)) return null;
+
     const member = await this.baseMemberRepo.findOne({ where: { account } });
 
     return (member as T) ?? null;
@@ -914,10 +1060,8 @@ export class MemberBaseService<
           ip?: string;
         }
       | string,
-  ): Promise<{ member: MemberEntity; isPasswordExpired: boolean }> {
-    const member = await this.baseMemberRepo.findOne({
-      where: { account },
-    });
+  ): Promise<MemberEntity> {
+    const member = isMissing(account) ? null : await this.baseMemberRepo.findOne({ where: { account } });
 
     if (!member) {
       throw new MemberNotFoundError();
@@ -986,7 +1130,7 @@ export class MemberBaseService<
           this.recordLoginAttempt(member.id, true, ip);
         }
 
-        return { member: member as MemberEntity, isPasswordExpired };
+        return member as MemberEntity;
       }
 
       if (!claimed.logId) {
@@ -1115,7 +1259,7 @@ export class MemberBaseService<
   }
 
   async resetLoginFailedCounter<T extends MemberEntity = MemberEntity>(id: string): Promise<T> {
-    const member = await this.baseMemberRepo.findOne({ where: { id } });
+    const member = isMissing(id) ? null : await this.baseMemberRepo.findOne({ where: { id } });
 
     if (!member) {
       throw new MemberNotFoundError();

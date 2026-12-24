@@ -1,6 +1,7 @@
 import { sign } from 'jsonwebtoken';
 import { OidcSsoBridge } from '../src/oidc/sso-bridge.service';
 import { MemberBaseService } from '../src/services/member-base.service';
+import { MultiFactorSessionRejectedError } from '../src/constants/errors/base.error';
 import { BaseMemberEntity } from '../src/models/base-member.entity';
 import type { MemberBaseOidcProviderOptions } from '../src/oidc/oidc-provider.options';
 import type { CookieOptionsConfig } from '../src/utils/resolve-cookie-options';
@@ -31,6 +32,7 @@ const buildBridge = (options?: {
   cookieNames?: { access: string; refresh: string };
   cookieOptions?: CookieOptionsConfig;
   activeSessions?: string[];
+  loginGate?: object;
 }): Harness => {
   const members = options?.members ?? [MEMBER];
 
@@ -44,6 +46,8 @@ const buildBridge = (options?: {
     issueTokenPairDetached,
     revokeSessionByRefreshToken,
     isSessionActive,
+    loginGate: options?.loginGate ?? null,
+    findByIdOnPrimary: jest.fn(async (id: string) => members.find(member => member.id === id) ?? null),
   } as unknown as MemberBaseService;
 
   const bridge = new OidcSsoBridge(
@@ -103,6 +107,14 @@ describe('OidcSsoBridge session issuance', () => {
     await bridge.issueSession(res, MEMBER);
 
     expect(issueTokenPairDetached).toHaveBeenCalledWith(MEMBER, { ip: '203.0.113.9', userAgent: 'jest-agent' });
+  });
+
+  it('should carry how the member authenticated into the session', () => {
+    const { bridge, res, issueTokenPairDetached } = buildBridge();
+
+    bridge.issueSession(res, MEMBER, { amr: ['pwd', 'otp', 'mfa'] });
+
+    expect(issueTokenPairDetached).toHaveBeenCalledWith(MEMBER, { ip: undefined, amr: ['pwd', 'otp', 'mfa'] });
   });
 
   it('should mark cookies secure only for an https issuer', async () => {
@@ -283,6 +295,32 @@ describe('OidcSsoBridge local session acceptance', () => {
     const result = await bridge.resolveSkippableLogin(requestWithToken({ id: 'member-1', authTime: now() }), {});
 
     expect(result?.member.id).toBe('member-1');
+  });
+
+  it("should report the session's amr, but only where multi-factor authentication vouches for it", async () => {
+    const request = requestWithToken({ id: 'member-1', authTime: now(), amr: ['pwd', 'mfa'] });
+
+    const loginGate = { authorizeRefresh: async (): Promise<void> => undefined };
+
+    await expect(buildBridge({ loginGate }).bridge.resolveSkippableLogin(request, {})).resolves.toMatchObject({
+      amr: ['pwd', 'mfa'],
+    });
+
+    await expect(buildBridge().bridge.resolveSkippableLogin(request, {})).resolves.not.toHaveProperty('amr');
+  });
+
+  it('should not accept a session the multi-factor policy would no longer refresh', async () => {
+    const authorizeRefresh = jest.fn(async () => {
+      throw new MultiFactorSessionRejectedError();
+    });
+
+    const { bridge } = buildBridge({ loginGate: { authorizeRefresh } });
+
+    await expect(
+      bridge.resolveSkippableLogin(requestWithToken({ id: 'member-1', authTime: now(), amr: ['pwd'] }), {}),
+    ).resolves.toBeNull();
+
+    expect(authorizeRefresh).toHaveBeenCalledWith(MEMBER, { amr: ['pwd'] });
   });
 
   it('should read a bearer token as well as a cookie', async () => {

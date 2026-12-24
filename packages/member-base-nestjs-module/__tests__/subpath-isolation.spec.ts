@@ -86,6 +86,29 @@ describeBuilt('subpath isolation', () => {
     expect(tables).toEqual(expect.arrayContaining(['oidc_payloads', 'oidc_clients']));
   });
 
+  it('should reach neither multi-factor tables nor the WebAuthn library without the mfa entry', () => {
+    const loaded = loadInIsolation([builtIndex, resolve(libPath, 'oidc-provider.cjs')]);
+
+    expect(loaded.some(file => file.endsWith('/mfa.cjs') || file.includes('/lib/mfa/'))).toBe(false);
+    expect(loaded.some(file => file.includes('/@simplewebauthn/'))).toBe(false);
+
+    const { getMetadataArgsStorage } = require('typeorm') as typeof import('typeorm');
+    const tables = getMetadataArgsStorage().tables.map(table => table.name);
+
+    expect(tables).not.toContain('member_totp_credentials');
+  });
+
+  it('should load the mfa entry without the WebAuthn library, which only passkeys need', () => {
+    const loaded = loadInIsolation([builtIndex, resolve(libPath, 'mfa.cjs')]);
+
+    expect(loaded.some(file => file.includes('/@simplewebauthn/'))).toBe(false);
+
+    const { getMetadataArgsStorage } = require('typeorm') as typeof import('typeorm');
+    const tables = getMetadataArgsStorage().tables.map(table => table.name);
+
+    expect(tables).toEqual(expect.arrayContaining(['member_totp_credentials', 'member_passkeys']));
+  });
+
   it('should share one module instance between the root and a subpath', () => {
     // Separate rollup passes per entry used to inline a private copy of every
     // shared module, which broke Symbol() injection tokens and entity classes.
@@ -104,7 +127,7 @@ describeBuilt('subpath isolation', () => {
     };
 
     expect(Object.keys(packageJson.exports ?? {})).toEqual(
-      expect.arrayContaining(['.', './entra', './graphql', './ldap', './oidc-provider', './package.json']),
+      expect.arrayContaining(['.', './entra', './graphql', './ldap', './mfa', './oidc-provider', './package.json']),
     );
   });
 });

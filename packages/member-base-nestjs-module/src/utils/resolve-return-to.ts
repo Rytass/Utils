@@ -183,6 +183,10 @@ export const resolveReturnToTarget = (
   const delivery: ReturnToDelivery = typeof entry === 'string' ? 'cookie' : (entry.delivery ?? 'cookie');
 
   if (candidateIsRelative) {
+    // Dot segments collapse during parsing, so `/..//evil.example` only now
+    // reads as `//evil.example` — a protocol-relative url to another host.
+    if (!isRelativePath(candidate.pathname)) return fallbackTarget;
+
     // The placeholder base must not leak into a same-origin destination, so a
     // relative candidate is re-serialised from its parts rather than from href.
     return { url: `${candidate.pathname}${candidate.search}${candidate.hash}`, delivery };

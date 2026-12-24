@@ -3,7 +3,6 @@ import { Repository } from 'typeorm';
 import { Enforcer } from 'casbin';
 import { BaseMemberEntity } from '../models/base-member.entity';
 import { MemberBaseService } from './member-base.service';
-import { PasswordValidatorService } from './password-validator.service';
 import {
   CASBIN_ENFORCER,
   DEFAULT_ADMIN_ACCOUNT,
@@ -16,7 +15,8 @@ import { MemberAlreadyExistedError } from '../constants/errors/base.error';
 
 // Seeds a default administrator on application startup when `defaultAdminAccount`
 // is configured. Idempotent: if the account already exists it does nothing. When
-// no `defaultAdminPassword` is supplied, startup fails before creating the account.
+// no `defaultAdminPassword` is supplied, no account is created: a generated
+// password could only reach the operator through the log.
 @Injectable()
 export class DefaultAdminBootstrapService implements OnApplicationBootstrap {
   constructor(
@@ -30,8 +30,6 @@ export class DefaultAdminBootstrapService implements OnApplicationBootstrap {
     private readonly enforcer: Enforcer | null,
     @Inject(MemberBaseService)
     private readonly memberBaseService: MemberBaseService,
-    @Inject(PasswordValidatorService)
-    private readonly passwordValidatorService: PasswordValidatorService,
     @Inject(SUPER_ADMIN_ROLE_NAME)
     private readonly superAdminRole: string,
     @Inject(DEFAULT_CASBIN_DOMAIN_NAME)
@@ -53,13 +51,15 @@ export class DefaultAdminBootstrapService implements OnApplicationBootstrap {
       return;
     }
 
-    if (!this.defaultAdminPassword) {
-      throw new Error(
-        'defaultAdminPassword is required to create a default administrator; supply it through a secret manager.',
-      );
-    }
-
     const password = this.defaultAdminPassword;
+
+    if (!password) {
+      this.logger.error(
+        `Default admin account "${account}" was not created: set defaultAdminPassword (from a secret store) and restart.`,
+      );
+
+      return;
+    }
 
     let member: BaseMemberEntity;
 

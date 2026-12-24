@@ -14,6 +14,7 @@ export {
   type OidcInteractionDetailsView,
   type OidcConsentBody,
   type OidcAbortBody,
+  type OidcMultiFactorBody,
 } from './oidc/interactions.controller';
 export {
   OidcClientNotFoundError,
@@ -51,6 +52,7 @@ export {
 
 export { renderDefaultLoginPage } from './oidc/default-login-page';
 export { renderDefaultConsentPage } from './oidc/default-consent-page';
+export { renderDefaultMultiFactorPage } from './oidc/default-multi-factor-page';
 export { escapeHtml } from './oidc/escape-html';
 
 export { MEMBER_BASE_OIDC_OPTIONS, OIDC_PROVIDER_INSTANCE, OIDC_ROUTE_PREFIX } from './oidc/oidc.tokens';
@@ -64,6 +66,7 @@ export type {
   OidcInteractionPageUrl,
   OidcLoginRenderParams,
   OidcConsentRenderParams,
+  OidcMultiFactorRenderParams,
   OidcClaimsOptions,
   OidcSsoBridgeOptions,
   OidcClientsOptions,

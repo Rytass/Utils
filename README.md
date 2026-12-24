@@ -4,6 +4,10 @@ This is a tool set maintained by [Rytass](https://rytass.com), welcome to PR if 
 
 We provide a unified interface that allows developers to quickly switch between different service providers without the need for rewriting code, thereby reducing the effort required to understand the API differences of various providers.
 
+## Requirements
+
+All packages require Node.js 22.15 or later.
+
 ## Available Tools
 
 ### ERP

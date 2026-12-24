@@ -204,27 +204,8 @@ export class OidcAuthProvider implements AuthenticationProvider {
     }
 
     const claims = await this.verifyIdToken(tokens.id_token, nonce);
-    const userinfo = this.options.fetchUserinfo ? await this.fetchUserinfo(tokens.access_token) : undefined;
-
-    if (userinfo && userinfo.sub !== claims.sub) throw new InvalidToken();
-
-    const attributes: Record<string, unknown> = userinfo
-      ? {
-          ...claims,
-          ...userinfo,
-          // UserInfo may enrich the profile, never replace the verified token's
-          // security claims or inherit verification for a different email.
-          sub: claims.sub,
-          iss: claims.iss,
-          aud: claims.aud,
-          nonce: claims.nonce,
-          email_verified:
-            userinfo.email !== undefined && userinfo.email !== claims.email
-              ? userinfo.email_verified === true
-              : userinfo.email_verified === undefined
-                ? claims.email_verified
-                : userinfo.email_verified === true,
-        }
+    const attributes: Record<string, unknown> = this.options.fetchUserinfo
+      ? this.mergeUserinfo(claims, await this.fetchUserinfo(tokens.access_token))
       : claims;
 
     const identifierClaim = this.options.identifierClaim ?? 'sub';
@@ -243,6 +224,32 @@ export class OidcAuthProvider implements AuthenticationProvider {
       // identifier the issuer is authoritative by definition.
       identifierVerified: identifierClaim === 'sub' ? true : attributes.email_verified === true,
       attributes,
+    };
+  }
+
+  /**
+   * Add the userinfo claims to the verified ones.
+   *
+   * A `sub` naming somebody else means the response is not about the person the
+   * id token is (OIDC Core 5.3.2). And `email_verified` speaks for one address:
+   * it is not carried over to a different one userinfo reports.
+   */
+  private mergeUserinfo(claims: IdTokenClaims, userinfo: Record<string, unknown> | undefined): Record<string, unknown> {
+    if (!userinfo) return claims;
+
+    if (userinfo.sub !== claims.sub) throw new InvalidToken();
+
+    const normalize = (email: unknown): unknown => (typeof email === 'string' ? email.toLowerCase() : email);
+    const replacesEmail = userinfo.email !== undefined && normalize(userinfo.email) !== normalize(claims.email);
+
+    return {
+      ...claims,
+      ...userinfo,
+      // What the id token was verified against is not userinfo's to change.
+      iss: claims.iss,
+      aud: claims.aud,
+      nonce: claims.nonce,
+      ...(replacesEmail && userinfo.email_verified === undefined ? { email_verified: false } : {}),
     };
   }
 
@@ -318,10 +325,11 @@ export class OidcAuthProvider implements AuthenticationProvider {
     return claims;
   }
 
-  private async fetchUserinfo(accessToken: string): Promise<Record<string, unknown>> {
+  /** Undefined when the issuer publishes no userinfo endpoint; the id token then stands alone. */
+  private async fetchUserinfo(accessToken: string): Promise<Record<string, unknown> | undefined> {
     const { userinfo_endpoint: userinfoEndpoint } = await this.metadata.getDiscovery();
 
-    if (!userinfoEndpoint) return {};
+    if (!userinfoEndpoint) return undefined;
 
     const response = await fetch(this.metadata.toInternalUrl(userinfoEndpoint), {
       headers: { authorization: `Bearer ${accessToken}` },

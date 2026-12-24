@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   StorageError,
   ErrorCode,
@@ -10,7 +11,6 @@ import {
 } from '@rytass/storages';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
-import { v4 as uuid } from 'uuid';
 import { Bucket, Storage as GCSStorage } from '@google-cloud/storage';
 import { GCSOptions, GCSUrlOptions } from './typings';
 
@@ -98,7 +98,7 @@ export class StorageGCSService extends Storage<GCSOptions> {
       return { key: givenFilename };
     }
 
-    const tempFilename = uuid();
+    const tempFilename = randomUUID();
 
     const getFilenamePromise = this.getStreamFilename(stream);
 

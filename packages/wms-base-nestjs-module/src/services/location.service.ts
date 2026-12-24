@@ -34,12 +34,16 @@ export class LocationService<Entity extends LocationEntity = LocationEntity> {
           })
       : undefined;
 
-    const hasExistingLocation = await this.locationTreeRepo.count({
-      where: {
-        id: options.id,
-      },
-      withDeleted: true,
-    });
+    // TypeORM drops an undefined condition, so without the guard a create that leaves the id
+    // to the database would count every location and fail.
+    const hasExistingLocation =
+      options.id !== undefined &&
+      (await this.locationTreeRepo.count({
+        where: {
+          id: options.id,
+        },
+        withDeleted: true,
+      }));
 
     if (hasExistingLocation) {
       throw new LocationAlreadyExistedError();

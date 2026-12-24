@@ -41,6 +41,12 @@ const resolveContent = (mail: MailMessage, source: object, key: string): Promise
   });
 
 /**
+ * Line breaks in the subject or a header would start a new header once the message is assembled.
+ * Nodemailer's own SMTP path folds them into a space; this transport bypasses that path.
+ */
+const stripLineBreaks = (value: string): string => value.replace(/\r?\n|\r/g, ' ');
+
+/**
  * Normalize Nodemailer's flexible `headers` option into the flat
  * `Record<string, string>` the Cloudflare API expects. Array form
  * (`[{ key, value }]`) and object form are both supported; values are
@@ -56,20 +62,38 @@ const normalizeHeaders = (headers: Mail.Options['headers']): Record<string, stri
   const normalized = entries.reduce<Record<string, string>>((accumulator, [key, raw]) => {
     const value = raw !== null && typeof raw === 'object' && 'value' in raw ? (raw as { value: unknown }).value : raw;
 
-    return { ...accumulator, [key]: String(value) };
+    return { ...accumulator, [stripLineBreaks(key)]: stripLineBreaks(String(value)) };
   }, {});
 
   return Object.keys(normalized).length > 0 ? normalized : undefined;
 };
 
+/** Encodings under which a string `content` is the text itself rather than a transfer encoding of it. */
+const TEXT_ENCODINGS: readonly string[] = ['utf8', 'usascii', 'ascii'];
+
+/** Read an attachment's inline `content`, decoded according to `encoding` as Nodemailer's own composer does. */
+const resolveAttachment = async (mail: MailMessage, attachment: Mail.Attachment): Promise<Buffer> => {
+  const { content, encoding } = attachment;
+  const normalized = (encoding || 'utf8').toLowerCase().replace(/[-_\s]/g, '');
+
+  if (typeof content === 'string' && !TEXT_ENCODINGS.includes(normalized)) {
+    return Buffer.from(content, normalized as BufferEncoding);
+  }
+
+  return resolveContent(mail, attachment, 'content');
+};
+
 const mapAttachment = async (mail: MailMessage, attachment: Mail.Attachment): Promise<CloudflareAttachment> => {
-  const content = await resolveContent(mail, attachment, 'content');
+  const content = await resolveAttachment(mail, attachment);
 
   return {
     content: content.toString('base64'),
     filename: typeof attachment.filename === 'string' ? attachment.filename : (attachment.cid ?? 'attachment'),
     type: attachment.contentType,
-    disposition: attachment.contentDisposition ?? (attachment.cid ? 'inline' : 'attachment'),
+    // Nodemailer types this as a plain string; Cloudflare validates the value itself.
+    disposition:
+      (attachment.contentDisposition as CloudflareAttachment['disposition']) ??
+      (attachment.cid ? 'inline' : 'attachment'),
   };
 };
 
@@ -116,7 +140,7 @@ export const buildCloudflarePayload = async (mail: MailMessage): Promise<Cloudfl
     ...(cc.length > 0 ? { cc } : {}),
     ...(bcc.length > 0 ? { bcc } : {}),
     ...(replyTo ? { reply_to: replyTo } : {}),
-    subject: typeof data.subject === 'string' ? data.subject : '',
+    subject: typeof data.subject === 'string' ? stripLineBreaks(data.subject) : '',
     ...(text != null ? { text } : {}),
     ...(html != null ? { html } : {}),
     ...(headers ? { headers } : {}),

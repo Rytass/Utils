@@ -1,4 +1,4 @@
-// Mock for file-type v21 for Jest testing
+// Mock for file-type v22 for Jest testing
 const fileTypeFromBuffer = async buffer => {
   // Basic magic number detection for common file types
   if (!buffer || buffer.length < 4) {
@@ -41,48 +41,23 @@ const fileTypeFromBuffer = async buffer => {
 };
 
 const fileTypeFromStream = async stream => {
-  // Mock implementation for streams - read first chunk to detect file type
-  return new Promise(resolve => {
-    const chunks = [];
-    let totalLength = 0;
-    let resolved = false;
+  // Mock implementation for web streams (file-type v22) - read just enough to detect the file type
+  const reader = stream.getReader();
+  const chunks = [];
+  let totalLength = 0;
 
-    const resolveOnce = result => {
-      if (!resolved) {
-        resolved = true;
-        resolve(result);
-      }
-    };
+  while (totalLength < 32) {
+    const { done, value } = await reader.read();
 
-    stream.on('data', chunk => {
-      if (resolved) return;
+    if (done) break;
 
-      chunks.push(chunk);
-      totalLength += chunk.length;
+    chunks.push(value);
+    totalLength += value.length;
+  }
 
-      // Get first 32 bytes for magic number detection
-      if (totalLength >= 32) {
-        const buffer = Buffer.concat(chunks, Math.min(totalLength, 32));
-        fileTypeFromBuffer(buffer).then(resolveOnce);
-        return;
-      }
-    });
+  await reader.cancel();
 
-    stream.on('end', () => {
-      if (resolved) return;
-
-      if (chunks.length > 0) {
-        const buffer = Buffer.concat(chunks);
-        fileTypeFromBuffer(buffer).then(resolveOnce);
-      } else {
-        resolveOnce(undefined);
-      }
-    });
-
-    stream.on('error', () => {
-      resolveOnce(undefined);
-    });
-  });
+  return chunks.length > 0 ? fileTypeFromBuffer(Buffer.concat(chunks).subarray(0, 32)) : undefined;
 };
 
 const FileTypeResult = {};

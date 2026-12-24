@@ -34,4 +34,20 @@ export interface SignTokenOptions {
    * `session` is given. Ignored otherwise.
    */
   sessionContext?: Omit<SessionContext, 'domain'>;
+
+  /**
+   * How the member authenticated, as RFC 8176 values ('pwd', 'otp', 'mfa', ...).
+   *
+   * Stamped as the `amr` claim, and carried forward by a refresh. Left out, no
+   * claim is written. Required once multi-factor authentication is on; what
+   * `authorizeLogin` resolves to is the value to pass.
+   */
+  amr?: readonly string[];
+
+  /**
+   * Issue without `amr` although multi-factor authentication is on. The token
+   * then never satisfies `@RequireMultiFactor()`. For tokens that are not a
+   * login: a service account, an impersonation an administrator asked for.
+   */
+  multiFactor?: 'bypass';
 }

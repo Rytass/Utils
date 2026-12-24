@@ -1,3 +1,4 @@
+import '../__mocks__/sqlite-column-types';
 import { Test, TestingModule } from '@nestjs/testing';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CustomLocationEntity, locationMock } from '../__mocks__/location.mock';
@@ -23,7 +24,7 @@ describe('location', () => {
     module = await Test.createTestingModule({
       imports: [
         TypeOrmModule.forRoot({
-          type: 'sqlite',
+          type: 'better-sqlite3',
           database: ':memory:',
           autoLoadEntities: true,
           synchronize: true,

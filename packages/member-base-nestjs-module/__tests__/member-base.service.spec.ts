@@ -243,3 +243,37 @@ describe('reset credential invalidation and consumption', () => {
     expect(member.resetPasswordRequestedAt).toBeNull();
   });
 });
+
+describe('MemberBaseService reset link single use', () => {
+  it('should let only one of two concurrent submissions of a link take effect', async () => {
+    const member = await createBannedMember();
+    const { service } = buildService(member);
+    const token = await service.getResetPasswordToken('locked-user');
+
+    const results = await Promise.allSettled([
+      service.changePasswordWithToken(token, 'FirstPassw0rd!'),
+      service.changePasswordWithToken(token, 'SecondPassw0rd!'),
+    ]);
+
+    expect(results.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
+  });
+
+  it('should void an outstanding link once the member changes the password', async () => {
+    const member = await createBannedMember();
+    const { service } = buildService(member);
+    const token = await service.getResetPasswordToken('locked-user');
+
+    await service.changePassword(member.id, 'OldPassw0rd!', 'ChangedPassw0rd!');
+
+    await expect(service.changePasswordWithToken(token, 'StalePassw0rd!')).rejects.toBeInstanceOf(InvalidToken);
+  });
+
+  it('should refuse a signed token without both claims before looking anyone up', async () => {
+    const member = await createBannedMember();
+    const { service, memberRepo } = buildService(member);
+    const token = sign({ requestedOn: Date.now() }, RESET_PASSWORD_TOKEN_SECRET);
+
+    await expect(service.changePasswordWithToken(token, 'BrandNewPassw0rd!')).rejects.toBeInstanceOf(InvalidToken);
+    expect(memberRepo.findOne).not.toHaveBeenCalled();
+  });
+});

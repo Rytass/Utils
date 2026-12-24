@@ -328,6 +328,13 @@ describe('EntraDirectoryProvider', () => {
   });
 
   describe('findUser', () => {
+    it.each(['', '.', '..'])('should not ask Graph about %j, which is no user path', async account => {
+      fetchMock = installFetchMock(() => ({ body: { value: [] } }));
+
+      await expect(createProvider().findUser(account)).resolves.toBeNull();
+      expect(fetchMock.calls).toHaveLength(0);
+    });
+
     it('should address a user directly by userPrincipalName and attach groups', async () => {
       fetchMock = installFetchMock(url => {
         if (isTokenCall(url)) return tokenResponse();

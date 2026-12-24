@@ -95,9 +95,11 @@ export class PasswordValidatorService<MemberEntity extends BaseMemberEntity = Ba
     const trimmed = password.trim();
 
     if (this.passwordPolicyRegExp) {
-      const policy = new RegExp(this.passwordPolicyRegExp.source, this.passwordPolicyRegExp.flags.replace(/[gy]/g, ''));
+      // A `g` or `y` expression remembers where its last match ended and would
+      // reject the next password it should accept.
+      this.passwordPolicyRegExp.lastIndex = 0;
 
-      if (!policy.test(trimmed)) return false;
+      if (!this.passwordPolicyRegExp.test(trimmed)) return false;
     } else {
       if (trimmed.length < this.passwordMinLength) {
         return false;
@@ -115,7 +117,7 @@ export class PasswordValidatorService<MemberEntity extends BaseMemberEntity = Ba
         return false;
       }
 
-      if (this.passwordShouldIncludeSpecialCharacter && !/[!><.,?@#$%^&*;:'"|\\/~`()\-_+={}[\]]/.test(trimmed)) {
+      if (this.passwordShouldIncludeSpecialCharacter && !/[!><.,?@#$%^&*;:'"|\\/~`()_+={}[\]-]/.test(trimmed)) {
         return false;
       }
     }

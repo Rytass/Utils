@@ -40,51 +40,37 @@ export class SMSServiceEvery8D implements SMSService<
       throw new Error('No target provided.');
     }
 
-    const batches = (Array.isArray(requests) ? requests : [requests]).reduce<Map<string, string[]>>(
-      (batchMap, request) => {
-        if ((request as Every8DSMSMultiTargetRequest).mobileList) {
-          return (request as Every8DSMSMultiTargetRequest).mobileList.reduce<Map<string, string[]>>((batch, mobile) => {
-            const targetBatch = batch.get((request as Every8DSMSMultiTargetRequest).text) || [];
+    // message -> recipients. Appended in place: copying the list per recipient is quadratic.
+    const batches = new Map<string, string[]>();
 
-            if (TAIWAN_PHONE_NUMBER_RE.test(mobile)) {
-              const taiwanMobile = normalizedTaiwanMobilePhoneNumber(mobile);
+    const addTarget = (text: string, mobile: string): void => {
+      const isTaiwanMobile = TAIWAN_PHONE_NUMBER_RE.test(mobile);
 
-              batch.set((request as Every8DSMSMultiTargetRequest).text, [...targetBatch, taiwanMobile]);
+      if (!isTaiwanMobile && this.onlyTaiwanMobileNumber) {
+        throw new Error(`${mobile} is not taiwan mobile phone (\`onlyTaiwanMobileNumber\` option is true)`);
+      }
 
-              return batch;
-            } else if (this.onlyTaiwanMobileNumber) {
-              throw new Error(`${mobile} is not taiwan mobile phone (\`onlyTaiwanMobileNumber\` option is true)`);
-            }
+      const target = isTaiwanMobile ? normalizedTaiwanMobilePhoneNumber(mobile) : mobile;
+      const batch = batches.get(text);
 
-            batch.set((request as Every8DSMSMultiTargetRequest).text, [...targetBatch, mobile]);
+      if (batch) {
+        batch.push(target);
+      } else {
+        batches.set(text, [target]);
+      }
+    };
 
-            return batch;
-          }, batchMap);
-        }
+    (Array.isArray(requests) ? requests : [requests]).forEach(request => {
+      const { mobileList } = request as Every8DSMSMultiTargetRequest;
 
-        const targetBatch = batchMap.get((request as Every8DSMSRequest).text) || [];
+      if (mobileList) {
+        mobileList.forEach(mobile => addTarget(request.text, mobile));
 
-        if (TAIWAN_PHONE_NUMBER_RE.test((request as Every8DSMSRequest).mobile)) {
-          const taiwanMobile = normalizedTaiwanMobilePhoneNumber((request as Every8DSMSRequest).mobile);
+        return;
+      }
 
-          batchMap.set((request as Every8DSMSMultiTargetRequest).text, [...targetBatch, taiwanMobile]);
-
-          return batchMap;
-        } else if (this.onlyTaiwanMobileNumber) {
-          throw new Error(
-            `${(request as Every8DSMSRequest).mobile} is not taiwan mobile phone (\`onlyTaiwanMobileNumber\` option is true)`,
-          );
-        }
-
-        batchMap.set((request as Every8DSMSMultiTargetRequest).text, [
-          ...targetBatch,
-          (request as Every8DSMSRequest).mobile,
-        ]);
-
-        return batchMap;
-      },
-      new Map<string, string[]>(),
-    );
+      addTarget(request.text, (request as Every8DSMSRequest).mobile);
+    });
 
     const result = await Array.from(batches.entries())
       .map(

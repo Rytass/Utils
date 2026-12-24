@@ -3,6 +3,24 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.7.0](https://github.com/Rytass/Utils/compare/%40rytass%2Finvoice-adapter-ecpay%400.6.1...%40rytass%2Finvoice-adapter-ecpay%400.7.0) (2026-12-24)
+
+- fix(invoice-adapter-ecpay)!: use Asia/Taipei for every provider date ([e778fb7](https://github.com/Rytass/Utils/commit/e778fb7395ca97a6618ddc48776ba2d4a7377f93))
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+
+### BREAKING CHANGES
+
+- dates are read and written as Asia/Taipei on every host. Hosts already in Taipei
+  see no change. On other hosts, stored dates from earlier versions are off by the host offset.
+  Correct stored issuedOn values before voiding or allowing those invoices.
+- Node.js 20 is no longer supported.
+
+## [0.6.1](https://github.com/Rytass/Utils/compare/%40rytass%2Finvoice-adapter-ecpay%400.6.0...%40rytass%2Finvoice-adapter-ecpay%400.6.1) (2026-12-24)
+
+### Bug Fixes
+
+- **invoice-adapter-ecpay:** decrypt invoice list data when it arrives encrypted ([d093581](https://github.com/Rytass/Utils/commit/d093581fdc87d57993a3e9951dc21e46580a4240))
+
 # [0.6.0](https://github.com/Rytass/Utils/compare/@rytass/invoice-adapter-ecpay@0.5.13...@rytass/invoice-adapter-ecpay@0.6.0) (2026-08-02)
 
 ### Bug Fixes

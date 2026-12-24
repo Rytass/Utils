@@ -1,6 +1,6 @@
 {
   "name": "@rytass/payments",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Rytass Payment Gateway",
   "keywords": [
     "rytass",
@@ -23,5 +23,8 @@
   "bugs": {
     "url": "https://github.com/Rytass/Utils/issues"
   },
-  "main": "lib/index.cjs.js"
+  "main": "lib/index.cjs.js",
+  "engines": {
+    "node": ">=22.15.0"
+  }
 }

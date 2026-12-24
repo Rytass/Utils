@@ -185,6 +185,20 @@ export interface MemberBaseModuleOptionsDTO<
   oauth2Providers?: OAuth2Provider[];
   oauth2ClientDestUrl?: string; // default: '/login'
 
+  /**
+   * Where the legacy `OAuth2Provider` callbacks send a login that still needs a
+   * second factor. The challenge travels in the fragment.
+   * default: `oauth2ClientDestUrl`
+   */
+  oauth2MultiFactorUrl?: string;
+
+  /**
+   * Refuse to start unless multi-factor authentication is wired up.
+   * default: false. `MemberBaseMultiFactorModule` is what adds the second
+   * factor, so an import lost in a refactoring would silently turn it off.
+   */
+  requireLoginGate?: boolean;
+
   // Authentication Gateway
   /**
    * Extra authentication sources registered alongside the built-in
@@ -219,7 +233,7 @@ export interface MemberBaseModuleOptionsDTO<
 
   // Default Admin
   defaultAdminAccount?: string; // default: undefined, if set, will auto-create this account with super-admin permissions on startup
-  defaultAdminPassword?: string; // required when creating a default admin; obtain it from a secret manager
+  defaultAdminPassword?: string; // default: undefined, required to create defaultAdminAccount; if omitted the account is not created and an error is logged
 }
 
 // Non-breaking alias with community-preferred naming

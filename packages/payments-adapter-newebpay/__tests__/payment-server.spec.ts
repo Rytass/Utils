@@ -20,10 +20,13 @@ import {
   NewebPayNotifyEncryptedPayload,
 } from '../src/typings';
 import request from 'supertest';
-import { DateTime } from 'luxon';
+import { DateTime, Settings } from 'luxon';
 import http, { createServer } from 'http';
 import { createCipheriv, createHash } from 'crypto';
 import { App } from 'supertest/types';
+
+// Expected values are Taipei time, which the adapter must use on any host.
+Settings.defaultZone = 'Asia/Taipei';
 
 const MERCHANT_ID = 'MS154366906';
 const AES_KEY = 'X4vM1RymaxkyzZ9mZHNE67Kba2gpv40c';

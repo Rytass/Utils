@@ -10,14 +10,16 @@ import {
   OAuth2Provider,
 } from '../typings/oauth2-provider.interface';
 import { TokenPairDto } from '../dto/token-pair.dto';
+import { ExternalIdentityNotLinkedError } from '../constants/errors/base.error';
 import { MemberOAuthRecordEntity, MemberOAuthRecordRepo } from '../models/member-oauth-record.entity';
 import { Repository } from 'typeorm';
 import { MemberBaseService } from './member-base.service';
 import { BaseMemberEntity } from '../models/base-member.entity';
+import { isMissing } from '../utils/is-missing';
 
 /**
- * Back-channel code exchange. Direct consumers must validate their own browser
- * transaction before calling loginWith*Code; the mounted controller does so.
+ * Back-channel code exchange. Direct callers of loginWith*Code must verify
+ * themselves that the same browser started the flow; the mounted controller does.
  */
 @Injectable()
 export class OAuthService {
@@ -35,14 +37,14 @@ export class OAuthService {
     private readonly linkExistingAccount: LinkExistingAccountStrategy = false,
   ) {}
 
-  async getGoogleOAuthLoginUrl(transactionState?: string): Promise<string> {
+  async getGoogleOAuthLoginUrl(): Promise<string> {
     const provider = this.providers.find(p => p.channel === 'google') as GoogleOAuth2Provider;
 
     if (!provider) {
       throw new BadRequestException('Google OAuth2 provider not found');
     }
 
-    const state = transactionState ?? (await provider.getState?.()) ?? null;
+    const state = (await provider.getState?.()) ?? null;
 
     const params = new URLSearchParams({
       client_id: provider.clientId,
@@ -55,14 +57,14 @@ export class OAuthService {
     return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
   }
 
-  async getFacebookOAuthLoginUrl(transactionState?: string): Promise<string> {
+  async getFacebookOAuthLoginUrl(): Promise<string> {
     const provider = this.providers.find(p => p.channel === 'facebook') as FacebookOAuth2Provider;
 
     if (!provider) {
       throw new BadRequestException('Facebook OAuth2 provider not found');
     }
 
-    const state = transactionState ?? (await provider.getState?.()) ?? null;
+    const state = (await provider.getState?.()) ?? null;
 
     const params = new URLSearchParams({
       client_id: provider.clientId,
@@ -75,14 +77,14 @@ export class OAuthService {
     return `https://www.facebook.com/v22.0/dialog/oauth?${params.toString()}`;
   }
 
-  async getCustomOAuthLoginUrl(channel: string, transactionState?: string): Promise<string> {
+  async getCustomOAuthLoginUrl(channel: string): Promise<string> {
     const provider = this.providers.find(p => p.channel === channel) as CustomOAuth2Provider;
 
     if (!provider) {
       throw new BadRequestException('OAuth2 provider not found');
     }
 
-    const state = transactionState ?? (await provider.getState?.()) ?? null;
+    const state = (await provider.getState?.()) ?? null;
 
     const params = new URLSearchParams({
       client_id: provider.clientId,
@@ -153,7 +155,7 @@ export class OAuthService {
       `https://graph.facebook.com/me?fields=id,name,email&access_token=${access_token}`,
     );
 
-    const tokenPair = await this.loginWithOAuthIdentifier('facebook', data.email.toLowerCase());
+    const tokenPair = await this.loginWithOAuthIdentifier('facebook', data.email?.toLowerCase());
 
     return {
       ...tokenPair,
@@ -182,7 +184,19 @@ export class OAuthService {
     };
   }
 
-  private async loginWithOAuthIdentifier(channel: string, identifier: string, verified = false): Promise<TokenPairDto> {
+  private async loginWithOAuthIdentifier(
+    channel: string,
+    identifier: string | undefined,
+    verified = false,
+  ): Promise<TokenPairDto> {
+    // With no identifier the account lookup below has no condition left and
+    // would sign in as the first member of the table.
+    if (isMissing(identifier) || identifier === '') {
+      throw new BadRequestException('OAuth2 provider returned no account identifier');
+    }
+
+    const context = { channel, identity: { channel, identifier } };
+
     const qb = this.memberOAuthRecordRepo.createQueryBuilder('oauthRecords');
 
     qb.innerJoinAndSelect('oauthRecords.member', 'member');
@@ -194,7 +208,7 @@ export class OAuthService {
     const oauthRecord = await qb.getOne();
 
     if (oauthRecord) {
-      return this.memberBaseService.issueTokenPair(oauthRecord.member);
+      return this.memberBaseService.completeLogin(oauthRecord.member, context);
     } else {
       const existedUnbindMember = await this.baseMemberRepo.findOne({
         where: {
@@ -203,8 +217,15 @@ export class OAuthService {
       });
 
       if (existedUnbindMember) {
-        if (!this.linkExistingAccount || (this.linkExistingAccount === 'verified-only' && !verified)) {
-          throw new BadRequestException('External identity must be explicitly linked before login');
+        const mayLink = this.linkExistingAccount === true || (this.linkExistingAccount === 'verified-only' && verified);
+
+        // See AuthenticationGateway.linkToExistingAccount.
+        if (
+          !mayLink ||
+          (this.memberBaseService.loginGate &&
+            !(await this.memberBaseService.loginGate.allowsAutomaticLink(existedUnbindMember.id)))
+        ) {
+          throw new ExternalIdentityNotLinkedError();
         }
 
         await this.memberOAuthRecordRepo.save({
@@ -213,7 +234,7 @@ export class OAuthService {
           channelIdentifier: identifier,
         });
 
-        return this.memberBaseService.issueTokenPair(existedUnbindMember);
+        return this.memberBaseService.completeLogin(existedUnbindMember, context);
       }
 
       const [member] = await this.memberBaseService.registerWithoutPassword(identifier, {
@@ -226,7 +247,7 @@ export class OAuthService {
         channelIdentifier: identifier,
       });
 
-      return this.memberBaseService.issueTokenPair(member);
+      return this.memberBaseService.completeLogin(member, context);
     }
   }
 }

@@ -7,6 +7,8 @@ import {
 } from './typings';
 import { DateTime } from 'luxon';
 
+const TAIPEI_TIME_ZONE = 'Asia/Taipei';
+
 export class NewebPayBindCardRequest implements BindCardRequest {
   private readonly _gateway: NewebPayPayment;
   private readonly _id: string;
@@ -140,9 +142,11 @@ export class NewebPayBindCardRequest implements BindCardRequest {
     this._cardId = payload.TokenValue;
     this._cardNumberPrefix = payload.Card6No;
     this._cardNumberSuffix = payload.Card4No;
-    this._bindingDate = DateTime.fromFormat(payload.PayTime, 'yyyy-MM-dd HH:mm:ss').toJSDate();
+    this._bindingDate = DateTime.fromFormat(payload.PayTime, 'yyyy-MM-dd HH:mm:ss', {
+      zone: TAIPEI_TIME_ZONE,
+    }).toJSDate();
 
-    this._expireDate = DateTime.fromFormat(payload.Exp, 'yyMM').endOf('month').toJSDate();
+    this._expireDate = DateTime.fromFormat(payload.Exp, 'yyMM', { zone: TAIPEI_TIME_ZONE }).endOf('month').toJSDate();
 
     this._state = OrderState.COMMITTED;
 

@@ -3,6 +3,44 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.6.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fwms-base-nestjs-module%400.5.1...%40rytass%2Fwms-base-nestjs-module%400.6.0) (2026-12-24)
+
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+
+### BREAKING CHANGES
+
+- Node.js 20 is no longer supported.
+
+## [0.5.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fwms-base-nestjs-module%400.5.0...%40rytass%2Fwms-base-nestjs-module%400.5.1) (2026-12-24)
+
+### Bug Fixes
+
+- **wms-base-nestjs-module:** create locations without an explicit id and order transactions stably ([7e67028](https://github.com/Rytass/Utils/commit/7e67028baa3beccb50543dc4e4f485514ce4b6e8))
+- **wms-base-nestjs-module:** drop a type import @nestjs/typeorm 12 no longer exposes ([b906701](https://github.com/Rytass/Utils/commit/b906701ae5b32161131da909a1e2786cfdf0b59b))
+
+# [0.5.0](https://github.com/Rytass/Utils/compare/@rytass/wms-base-nestjs-module@0.4.1...@rytass/wms-base-nestjs-module@0.5.0) (2026-11-23)
+
+### Bug Fixes
+
+- **wms-base-nestjs-module:** store stocks.createdAt as timestamptz ([969683a](https://github.com/Rytass/Utils/commit/969683a4ba2b5a34cb071235bc9326331fcb9461)), closes [Rytass/WMS-Module#228](https://github.com/Rytass/WMS-Module/issues/228)
+
+### BREAKING CHANGES
+
+- `stocks.createdAt` changes from `timestamp` to `timestamptz`.
+  TypeORM applies the change as DROP COLUMN + ADD COLUMN, so `synchronize: true`
+  (or a generated migration) replaces every existing `createdAt` with the upgrade
+  time. Before upgrading, turn synchronize off and convert the column, using the
+  time zone your sessions had when they wrote the existing rows:
+  `ALTER TABLE <schema>.<prefix>stocks ALTER COLUMN "createdAt" TYPE timestamptz`
+  `USING "createdAt" AT TIME ZONE '<session time zone of past writes>';`
+  There is no universal value for that time zone. See the package README.
+
+## [0.4.1](https://github.com/Rytass/Utils/compare/@rytass/wms-base-nestjs-module@0.4.0...@rytass/wms-base-nestjs-module@0.4.1) (2026-11-23)
+
+### Bug Fixes
+
+- **wms-base-nestjs-module:** make the @nestjs/graphql peer optional ([1ce3a6a](https://github.com/Rytass/Utils/commit/1ce3a6aa7b0eea04d75a57d90d5f04fd901e4097)), closes [Rytass/WMS-Module#229](https://github.com/Rytass/WMS-Module/issues/229)
+
 # [0.4.0](https://github.com/Rytass/Utils/compare/@rytass/wms-base-nestjs-module@0.3.0...@rytass/wms-base-nestjs-module@0.4.0) (2026-08-27)
 
 ### Features

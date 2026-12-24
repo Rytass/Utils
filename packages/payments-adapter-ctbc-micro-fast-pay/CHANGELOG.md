@@ -3,6 +3,23 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.3.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fpayments-adapter-ctbc-micro-fast-pay%400.2.1...%40rytass%2Fpayments-adapter-ctbc-micro-fast-pay%400.3.0) (2026-12-24)
+
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+
+### BREAKING CHANGES
+
+- Node.js 20 is no longer supported.
+
+## [0.2.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fpayments-adapter-ctbc-micro-fast-pay%400.2.0...%40rytass%2Fpayments-adapter-ctbc-micro-fast-pay%400.2.1) (2026-12-24)
+
+### Bug Fixes
+
+- **payments-adapter-ctbc-micro-fast-pay:** accept any commit message when failing an order ([c09bf03](https://github.com/Rytass/Utils/commit/c09bf03e8c1f250efe13023a5794d6062c226358))
+- **payments-adapter-ctbc-micro-fast-pay:** escape POS API values and keep the MAC key out of debug logs ([c8a73ee](https://github.com/Rytass/Utils/commit/c8a73ee98451bbbb8292415129f21e5c218d765b))
+- **payments-adapter-ctbc-micro-fast-pay:** guard order state and concurrent refunds ([4cf64d6](https://github.com/Rytass/Utils/commit/4cf64d60959669efe04bd50ad406f4b8f03e62ac))
+- **payments-adapter-ctbc-micro-fast-pay:** harden the callback server and await the order cache ([d32e082](https://github.com/Rytass/Utils/commit/d32e082110ad0806e5f55829fe42320c866fad91))
+
 # [0.2.0](https://github.com/Rytass/Utils/compare/@rytass/payments-adapter-ctbc-micro-fast-pay@0.1.25...@rytass/payments-adapter-ctbc-micro-fast-pay@0.2.0) (2026-08-02)
 
 **Note:** Version bump only for package @rytass/payments-adapter-ctbc-micro-fast-pay

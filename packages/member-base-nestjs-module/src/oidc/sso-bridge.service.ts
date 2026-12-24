@@ -19,6 +19,9 @@ import { readCookies } from '../utils/read-cookie';
 import { MEMBER_BASE_OIDC_OPTIONS } from './oidc.tokens';
 import type { MemberBaseOidcProviderOptions } from './oidc-provider.options';
 import type { BaseMemberEntity } from '../models/base-member.entity';
+import type { TokenPairDto } from '../dto/token-pair.dto';
+import type { LoginAuthorization } from '../typings/login-gate';
+import { MultiFactorSessionRejectedError } from '../constants/errors/base.error';
 
 interface CookieCapableResponse {
   cookie?(name: string, value: string, options: Record<string, unknown>): unknown;
@@ -42,6 +45,8 @@ export interface LocalSessionClaims {
   authTime?: number;
   /** The member-base session the access token was issued for. */
   sid?: string;
+  /** How the member authenticated. Absent without multi-factor authentication. */
+  amr?: string[];
 }
 
 /**
@@ -111,30 +116,66 @@ export class OidcSsoBridge implements OnApplicationBootstrap {
   /**
    * Issue member-base cookies after a successful interaction login, so the
    * application's own API recognises the same browser.
+   *
+   * `amr` is what the login proved. Required once multi-factor authentication
+   * is on, like everywhere else a token pair is issued.
    */
-  issueSession(res: unknown, member: BaseMemberEntity): void {
-    if (!this.issueLocalSession || !this.cookieMode) return;
-
+  issueSession(res: unknown, member: BaseMemberEntity, options?: { amr?: readonly string[] }): void {
     const response = res as CookieCapableResponse;
 
-    if (typeof response.cookie !== 'function') return;
-
-    const common = this.cookieAttributes(response);
-    const userAgent = response.req?.headers?.['user-agent'];
+    if (!this.issuesCookiesOn(response)) return;
 
     // Synchronous on purpose: this method always was, and a caller that does
     // not await it must still find the cookies on the response.
     const tokenPair = this.memberBaseService.issueTokenPairDetached(member, {
-      ip: response.req?.ip,
-      ...(typeof userAgent === 'string' ? { userAgent } : {}),
+      ...this.sessionContextOf(response),
+      ...(options?.amr ? { amr: options.amr } : {}),
     });
 
-    response.cookie(this.accessTokenCookieName, tokenPair.accessToken, {
+    this.writeCookies(response, tokenPair);
+  }
+
+  /**
+   * `issueSession` for a login multi-factor authentication decided on. Waits for
+   * the session, and refuses it when the member's factors changed meanwhile.
+   */
+  async issueAuthorizedSession(
+    res: unknown,
+    member: BaseMemberEntity,
+    authorization: LoginAuthorization,
+  ): Promise<void> {
+    const response = res as CookieCapableResponse;
+
+    if (!this.issuesCookiesOn(response)) return;
+
+    const tokenPair = await this.memberBaseService.issueTokenPair(member, {
+      ...this.sessionContextOf(response),
+      amr: authorization.amr,
+      stillHolds: authorization.stillHolds,
+    });
+
+    this.writeCookies(response, tokenPair);
+  }
+
+  private issuesCookiesOn(response: CookieCapableResponse): boolean {
+    return this.issueLocalSession && this.cookieMode && typeof response.cookie === 'function';
+  }
+
+  private sessionContextOf(response: CookieCapableResponse): { ip?: string; userAgent?: string } {
+    const userAgent = response.req?.headers?.['user-agent'];
+
+    return { ip: response.req?.ip, ...(typeof userAgent === 'string' ? { userAgent } : {}) };
+  }
+
+  private writeCookies(response: CookieCapableResponse, tokenPair: TokenPairDto): void {
+    const common = this.cookieAttributes(response);
+
+    response.cookie?.(this.accessTokenCookieName, tokenPair.accessToken, {
       ...common,
       maxAge: this.accessTokenExpiration * 1000,
     });
 
-    response.cookie(this.refreshTokenCookieName, tokenPair.refreshToken, {
+    response.cookie?.(this.refreshTokenCookieName, tokenPair.refreshToken, {
       ...common,
       maxAge: this.refreshTokenExpiration * 1000,
     });
@@ -220,7 +261,7 @@ export class OidcSsoBridge implements OnApplicationBootstrap {
   async resolveSkippableLogin(
     req: unknown,
     params: Record<string, unknown>,
-  ): Promise<{ member: BaseMemberEntity; authTime?: number } | null> {
+  ): Promise<{ member: BaseMemberEntity; authTime?: number; amr?: string[] } | null> {
     if (!this.acceptLocalSession) return null;
 
     const prompt = typeof params.prompt === 'string' ? params.prompt.split(' ') : [];
@@ -248,7 +289,7 @@ export class OidcSsoBridge implements OnApplicationBootstrap {
 
     const member = await this.memberBaseService.findById(claims.id);
 
-    return member ? { member, authTime: claims.authTime } : null;
+    return member ? { member, authTime: claims.authTime, ...(claims.amr ? { amr: claims.amr } : {}) } : null;
   }
 
   /**
@@ -265,13 +306,22 @@ export class OidcSsoBridge implements OnApplicationBootstrap {
     if (!token) return null;
 
     try {
-      const payload = jwt.verify(token, this.accessTokenSecret) as { id?: string; authTime?: number; sid?: string };
+      const payload = jwt.verify(token, this.accessTokenSecret) as {
+        id?: string;
+        authTime?: number;
+        sid?: string;
+        amr?: unknown;
+      };
 
       return typeof payload.id === 'string'
         ? {
             id: payload.id,
             authTime: payload.authTime,
             ...(typeof payload.sid === 'string' ? { sid: payload.sid } : {}),
+            // Without a gate the claim, if any, is the application's own.
+            ...(this.memberBaseService.loginGate && Array.isArray(payload.amr)
+              ? { amr: payload.amr.filter((method): method is string => typeof method === 'string') }
+              : {}),
           }
         : null;
     } catch {
@@ -293,7 +343,30 @@ export class OidcSsoBridge implements OnApplicationBootstrap {
 
     if (!claims?.sid) return null;
 
-    return (await this.memberBaseService.isSessionActive(claims.id, claims.sid)) ? claims : null;
+    if (!(await this.memberBaseService.isSessionActive(claims.id, claims.sid))) return null;
+
+    return (await this.satisfiesPolicy(claims)) ? claims : null;
+  }
+
+  /** A session the policy would no longer refresh must not become a longer-lived one at the issuer. */
+  private async satisfiesPolicy(claims: LocalSessionClaims): Promise<boolean> {
+    const { loginGate } = this.memberBaseService;
+
+    if (!loginGate) return true;
+
+    const member = await this.memberBaseService.findByIdOnPrimary(claims.id);
+
+    if (!member) return false;
+
+    try {
+      await loginGate.authorizeRefresh(member, { amr: claims.amr });
+
+      return true;
+    } catch (error) {
+      if (error instanceof MultiFactorSessionRejectedError) return false;
+
+      throw error;
+    }
   }
 
   private extractToken(req: unknown): string | null {

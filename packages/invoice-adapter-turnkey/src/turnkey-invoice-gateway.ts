@@ -32,6 +32,9 @@ import {
   TurnkeySubmissionResponse,
 } from './typings';
 
+const INVOICE_VOID_MESSAGE_TYPES: readonly string[] = ['F0501', 'A0201'];
+const ALLOWANCE_VOID_MESSAGE_TYPES: readonly string[] = ['G0501', 'B0201'];
+
 /** 去掉結尾的 '/'；不用 regex，避免 /\/+$/ 在大量斜線時的多項式回溯 */
 const trimTrailingSlashes = (value: string): string => {
   let end = value.length;
@@ -82,6 +85,61 @@ export class TurnkeyInvoiceGateway implements InvoiceGateway<
     }
   }
 
+  /**
+   * 作廢用固定的 Idempotency-Key，重送會回放同一個結果；但平台退回作廢後要能重新作廢，
+   * 所以回放（或原因改了造成 key 衝突）且最近一次作廢已被退件時，改用帶該送件 id 的 key 再送一次。
+   */
+  private async postVoid<T>(
+    url: string,
+    reason: string,
+    documentNumber: string,
+    key: string,
+    messageTypes: readonly string[],
+  ): Promise<T> {
+    const post = (idempotencyKey: string): Promise<AxiosResponse<T>> =>
+      axios.post<T>(url, { reason }, this.requestConfig(idempotencyKey));
+
+    const resend = async (): Promise<T | null> => {
+      const failedId = await this.findRejectedVoid(documentNumber, messageTypes);
+
+      return failedId ? this.send(post(`${key}:${failedId}`)) : null;
+    };
+
+    try {
+      const response = await post(key);
+
+      if (response.headers?.['idempotent-replayed'] !== 'true') return response.data;
+
+      return (await resend()) ?? response.data;
+    } catch (error) {
+      const failure = toTurnkeyError(error);
+
+      if (!(failure instanceof TurnkeyInvoiceError) || failure.code !== 'IDEMPOTENCY_KEY_REUSED') throw failure;
+
+      const resent = await resend();
+
+      if (resent === null) throw failure;
+
+      return resent;
+    }
+  }
+
+  /** 最近一次作廢送件若是 REJECTED／FAILED 回傳其 id；查不到（例如沒有讀取送件的權限）視為沒有 */
+  private async findRejectedVoid(documentNumber: string, messageTypes: readonly string[]): Promise<string | null> {
+    try {
+      const { data } = await axios.get<TurnkeySubmissionResponse[]>(
+        `${this.companyUrl}/submissions`,
+        this.requestConfig(undefined, { documentNumber, limit: '20' }),
+      );
+
+      const latest = data.find(submission => messageTypes.includes(submission.messageType));
+
+      return latest?.status === 'REJECTED' || latest?.status === 'FAILED' ? latest.id : null;
+    } catch {
+      return null;
+    }
+  }
+
   async issue(options: TurnkeyInvoiceIssueOptions): Promise<TurnkeyInvoice> {
     const body = toIssueRequestBody(options, this.deliveryMode);
 
@@ -93,12 +151,12 @@ export class TurnkeyInvoiceGateway implements InvoiceGateway<
   }
 
   async void(invoice: TurnkeyInvoice, options: InvoiceVoidOptions): Promise<TurnkeyInvoice> {
-    const response = await this.send(
-      axios.post<TurnkeyInvoiceResponse>(
-        `${this.companyUrl}/invoices/${encodeURIComponent(invoice.invoiceNumber)}/void`,
-        { reason: options.reason },
-        this.requestConfig(`void:${invoice.invoiceNumber}`),
-      ),
+    const response = await this.postVoid<TurnkeyInvoiceResponse>(
+      `${this.companyUrl}/invoices/${encodeURIComponent(invoice.invoiceNumber)}/void`,
+      options.reason,
+      invoice.invoiceNumber,
+      `void:${invoice.invoiceNumber}`,
+      INVOICE_VOID_MESSAGE_TYPES,
     );
 
     invoice.turnkeyStatus = response.status;
@@ -152,12 +210,12 @@ export class TurnkeyInvoiceGateway implements InvoiceGateway<
     allowance: TurnkeyInvoiceAllowance,
     reason: string = TURNKEY_DEFAULT_ALLOWANCE_REASON,
   ): Promise<TurnkeyInvoice> {
-    const response = await this.send(
-      axios.post<TurnkeyAllowanceResponse>(
-        `${this.companyUrl}/allowances/${encodeURIComponent(allowance.allowanceNumber)}/void`,
-        { reason },
-        this.requestConfig(`void-allowance:${allowance.allowanceNumber}`),
-      ),
+    const response = await this.postVoid<TurnkeyAllowanceResponse>(
+      `${this.companyUrl}/allowances/${encodeURIComponent(allowance.allowanceNumber)}/void`,
+      reason,
+      allowance.allowanceNumber,
+      `void-allowance:${allowance.allowanceNumber}`,
+      ALLOWANCE_VOID_MESSAGE_TYPES,
     );
 
     allowance.turnkeyStatus = response.status;
@@ -208,7 +266,7 @@ export class TurnkeyInvoiceGateway implements InvoiceGateway<
   }
 
   /**
-   * 重送發票（或其作廢）最近一筆 REJECTED／FAILED 的送件，回傳重新查詢後的發票。
+   * 重送發票最近一筆 REJECTED／FAILED 的送件，回傳重新查詢後的發票。作廢被退件請重新呼叫 void()。
    * 修正平台拒收的原因（例如補上買方的交換設定）後再呼叫；最近一筆不是失敗狀態時丟出 NOTHING_TO_RETRY。
    */
   async retry(invoice: TurnkeyInvoice): Promise<TurnkeyInvoice> {
@@ -217,7 +275,7 @@ export class TurnkeyInvoiceGateway implements InvoiceGateway<
     return this.query({ invoiceNumber: invoice.invoiceNumber });
   }
 
-  /** 重送折讓（或其作廢）最近一筆 REJECTED／FAILED 的送件，回傳重新查詢後的發票。 */
+  /** 重送折讓（作廢被退件請重新呼叫 invalidAllowance()）最近一筆 REJECTED／FAILED 的送件，回傳重新查詢後的發票。 */
   async retryAllowance(allowance: TurnkeyInvoiceAllowance): Promise<TurnkeyInvoice> {
     await this.retryLatestSubmission(allowance.allowanceNumber);
 

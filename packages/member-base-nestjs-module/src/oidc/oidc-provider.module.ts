@@ -26,6 +26,18 @@ const DEFAULT_SCOPE_CLAIMS: Record<string, string[]> = {
   email: ['email'],
 };
 
+/**
+ * Release `amr` with `openid`, also where the application redefined that scope.
+ *
+ * Without it oidc-provider leaves the claim out of the id token, and a relying
+ * party has no way to tell a multi-factor login. Nothing is emitted for a login
+ * that recorded no methods.
+ */
+const withAmrClaim = (scopeClaims: Record<string, string[]>): Record<string, string[]> => ({
+  ...scopeClaims,
+  openid: [...new Set([...(scopeClaims.openid ?? []), 'amr'])],
+});
+
 const DEFAULT_TTL: Record<string, number> = {
   AccessToken: 3600,
   AuthorizationCode: 600,
@@ -90,7 +102,7 @@ const providerFactory: Provider = {
       cookieKeys: options.cookieKeys ?? [randomBytes(32).toString('hex')],
       routePrefix: options.routePrefix ?? 'oidc',
       scopes: [...DEFAULT_SCOPES, ...(options.claims?.additionalScopes ?? [])],
-      claims: { ...DEFAULT_SCOPE_CLAIMS, ...options.claims?.scopeClaims },
+      claims: withAmrClaim({ ...DEFAULT_SCOPE_CLAIMS, ...options.claims?.scopeClaims }),
       ttl: { ...DEFAULT_TTL, ...options.ttl },
       features: options.features,
       requirePkce: options.requirePkce,
@@ -122,6 +134,7 @@ const sharedExports = [
   MEMBER_BASE_OIDC_OPTIONS,
   OidcSsoBridge,
   OidcClientService,
+  OidcMaintenanceService,
 ];
 
 // Only the interaction routes are registered. Client administration is exported

@@ -147,6 +147,12 @@ payment.emitter.on(PaymentEvents.CARD_BINDING_FAILED, (request: ECPayBindCardReq
 });
 ```
 
+## Behavior Notes
+
+- Simulated payments (`SimulatePaid=1`) commit orders only when `baseUrl` is the stage endpoint (`https://payment-stage.ecpay.com.tw`). With any other base URL, including a proxy or mock, the notification is answered with `1|OK` and the order is not committed.
+- `order.refund()` without an amount refunds in full. `0`, negative numbers and `NaN` are rejected.
+- All dates sent to and read from the provider use `Asia/Taipei`, regardless of the host time zone.
+
 ## ECTicket (票券) APIs
 
 `ECPayTicketGateway` is an independent gateway for the ECPay ECTicket product line (issuing, querying, refund/redeem notifications for redemption and gift tickets). It uses a different base URL (`ecticket.ecpay.com.tw`) and wire format (AES-128-CBC encrypted JSON envelope with a `CheckMacValue`) than `ECPayPayment`, so it is exposed as a separate class. It shares the same HashKey / HashIV credentials with the payment gateway.

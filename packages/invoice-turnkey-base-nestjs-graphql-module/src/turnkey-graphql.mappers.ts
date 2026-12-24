@@ -14,6 +14,7 @@ import {
   TurnkeySubmissionStatus,
   TurnkeyTaxType,
   TurnkeyTrackSummary,
+  TurnkeyTrackSource,
   TurnkeyValidationCode,
   TurnkeyValidationError,
 } from '@rytass/invoice-turnkey-base-nestjs-module';
@@ -109,19 +110,17 @@ export const toAllowanceDto = (allowance: TurnkeyAllowanceEntity): TurnkeyAllowa
   voidReason: allowance.voidReason,
   items: [...(allowance.items ?? [])]
     .sort((a, b) => a.sequenceNumber - b.sequenceNumber)
-    .map(
-      (item): TurnkeyAllowanceItemDto => ({
-        id: item.id,
-        sequenceNumber: item.sequenceNumber,
-        originalSequenceNumber: item.originalSequenceNumber,
-        description: item.description,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        amount: item.amount,
-        tax: item.tax,
-        taxType: item.taxType,
-      }),
-    ),
+    .map((item): TurnkeyAllowanceItemDto => ({
+      id: item.id,
+      sequenceNumber: item.sequenceNumber,
+      originalSequenceNumber: item.originalSequenceNumber,
+      description: item.description,
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+      amount: item.amount,
+      tax: item.tax,
+      taxType: item.taxType,
+    })),
   createdAt: allowance.createdAt,
   updatedAt: allowance.updatedAt,
 });
@@ -139,6 +138,11 @@ export const toTrackDto = (
   endNumber: track.endNumber,
   remaining,
   trackRemaining,
+  // 冪等重送舊版回應時沒有來源欄位，視為手動登錄
+  source: track.source ?? TurnkeyTrackSource.MANUAL,
+  invoiceType: track.invoiceType ?? null,
+  sourceFileName: track.sourceFileName ?? null,
+  receivedAt: track.receivedAt ? new Date(track.receivedAt) : null,
   createdAt: track.createdAt,
 });
 
@@ -213,6 +217,7 @@ export const toSubmissionDto = (submission: TurnkeySubmissionEntity): TurnkeySub
   documentNumber: submission.documentNumber,
   status: submission.status,
   turnkeyUuid: submission.turnkeyUuid,
+  transport: submission.transport,
   resultCode: submission.resultCode,
   resultMessage: submission.resultMessage,
   previousSubmissionId: submission.previousSubmissionId,

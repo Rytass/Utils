@@ -46,7 +46,7 @@ const gateway = {
 };
 
 const memberBaseService = {
-  issueTokenPair: jest.fn(async () => ({ accessToken: 'access-token', refreshToken: 'refresh-token' })),
+  completeLogin: jest.fn(async () => ({ accessToken: 'access-token', refreshToken: 'refresh-token' })),
 };
 
 /**
@@ -195,7 +195,7 @@ describe('mounted redirect routes, over real HTTP', () => {
       expect.objectContaining({ ip: expect.any(String) }),
     );
 
-    expect(memberBaseService.issueTokenPair).toHaveBeenCalledWith(
+    expect(memberBaseService.completeLogin).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'member-1' }),
       expect.objectContaining({ ip: expect.any(String) }),
     );

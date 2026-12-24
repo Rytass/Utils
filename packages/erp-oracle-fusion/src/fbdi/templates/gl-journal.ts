@@ -102,7 +102,7 @@ export interface JournalImportParameterListConfig {
 export function buildJournalImportParameterList(config: JournalImportParameterListConfig): string {
   const dataAccessSetId = config.dataAccessSetId?.trim() || '#NULL';
 
-  return [
+  const parameters = [
     dataAccessSetId,
     config.journalSource,
     config.ledgerId,
@@ -110,7 +110,16 @@ export function buildJournalImportParameterList(config: JournalImportParameterLi
     config.postErrorsToSuspense ?? 'N',
     config.createSummaryJournals ?? 'N',
     config.importDescriptiveFlexfields ?? 'N',
-  ].join(',');
+  ];
+
+  // 此格式沒有跳脫機制：值裡的逗號會讓後面每個參數錯位。
+  const invalid = parameters.find(parameter => String(parameter).includes(','));
+
+  if (invalid !== undefined) {
+    throw new Error(`Journal Import parameter ${JSON.stringify(invalid)} must not contain a comma`);
+  }
+
+  return parameters.join(',');
 }
 
 /** Oracle GL_INTERFACE REFERENCE 欄位的長度上限。 */

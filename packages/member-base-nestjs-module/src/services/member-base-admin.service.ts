@@ -9,6 +9,7 @@ import { PASSWORD_HASH_OPTIONS } from '../typings/member-base.tokens';
 import type { PasswordHashOptions } from '../typings/password-hash-options';
 import { MemberNotFoundError, PasswordDoesNotMeetPolicyError } from '../constants/errors/base.error';
 import { MemberSessionService } from './member-session.service';
+import { isMissing } from '../utils/is-missing';
 
 @Injectable()
 export class MemberBaseAdminService<MemberEntity extends BaseMemberEntity = BaseMemberEntity> {
@@ -28,11 +29,7 @@ export class MemberBaseAdminService<MemberEntity extends BaseMemberEntity = Base
   ) {}
 
   async archiveMember(id: string): Promise<void> {
-    const member = await this.baseMemberRepo.findOne({
-      where: {
-        id,
-      },
-    });
+    const member = isMissing(id) ? null : await this.baseMemberRepo.findOne({ where: { id } });
 
     if (!member) {
       throw new MemberNotFoundError();
@@ -65,11 +62,7 @@ export class MemberBaseAdminService<MemberEntity extends BaseMemberEntity = Base
       throw new PasswordDoesNotMeetPolicyError();
     }
 
-    const member = await this.baseMemberRepo.findOne({
-      where: {
-        id,
-      },
-    });
+    const member = isMissing(id) ? null : await this.baseMemberRepo.findOne({ where: { id } });
 
     if (!member) {
       throw new MemberNotFoundError();

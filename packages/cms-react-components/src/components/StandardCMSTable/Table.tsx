@@ -7,6 +7,9 @@ import { LogsModal } from '../cms-modals/LogsModal';
 import { useTableActions } from './hooks/useTableActions';
 import { StandardCMSTableProps } from './typings';
 
+// A default of `[]` would be a new array every render and defeat the columns memo.
+const NO_CUSTOMIZED_ACTIONS: never[] = [];
+
 const Table = <T extends TableDataSourceWithId>({
   currentStage,
   userPermissions,
@@ -27,7 +30,7 @@ const Table = <T extends TableDataSourceWithId>({
   withVersionLogs = true,
   versionLogsData,
   actions,
-  customizedActions = [],
+  customizedActions = NO_CUSTOMIZED_ACTIONS,
 }: StandardCMSTableProps<T>): ReactElement => {
   const [logModalData, setLogModalData] = useState<T | null>(null);
   const tableActions = useTableActions<T>({

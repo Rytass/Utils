@@ -14,6 +14,10 @@ import {
 } from '@rytass/payments-adapter-ecpay';
 import { Channel, OrderState, PaymentPeriodType } from '@rytass/payments';
 import { App } from 'supertest/types';
+import { Settings } from 'luxon';
+
+// Expected values are Taipei time, which the adapter must use on any host.
+Settings.defaultZone = 'Asia/Taipei';
 
 const DEFAULT_MERCHANT_ID = '2000132';
 const DEFAULT_HASH_KEY = '5294y06JbISpM5x9';

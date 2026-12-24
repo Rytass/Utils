@@ -231,6 +231,13 @@ order.itemRecords;
 // ]
 ```
 
+## Behavior Notes
+
+- An item matched by several conditions of one policy is discounted once.
+- `logistics.freeConditions` and `logistics.threshold` only waive the shipping fee; they never discount goods.
+- Adding an item with an existing id keeps a separate line; item record ids are numbered across lines.
+- `itemRecords` of an order add up to `order.price`; any difference is handed to discounted items, none of which goes below zero. The total stays higher when a discount is worth more than the discounted items can absorb. This does not apply to sub-orders.
+
 ## Examples
 
 ### Custom OrderItem Dto

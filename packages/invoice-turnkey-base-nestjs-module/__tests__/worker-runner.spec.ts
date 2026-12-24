@@ -9,6 +9,7 @@ import type { TurnkeyReconciliationService } from '../src/services/turnkey-recon
 import type { TurnkeyBaseModuleOptions } from '../src/typings/turnkey-base-module-options';
 import type { TurnkeySubmissionWorker } from '../src/workers/turnkey-submission.worker';
 import { TurnkeyWorkerRunner } from '../src/workers/turnkey-worker.runner';
+import type { TurnkeyAssignmentService } from '../src/inbound/turnkey-assignment.service';
 
 interface Harness {
   readonly runner: TurnkeyWorkerRunner;
@@ -60,7 +61,7 @@ const createHarness = (options: {
 
   const moduleOptions = {
     dataPath: '/nonexistent-turnkey-data',
-    workers: { inbound: false },
+    workers: { inbound: false, assignmentFiles: false },
   } as unknown as TurnkeyBaseModuleOptions;
 
   const runner = new TurnkeyWorkerRunner(
@@ -68,6 +69,7 @@ const createHarness = (options: {
     dataSource,
     worker,
     {} as TurnkeyInboundService,
+    {} as TurnkeyAssignmentService,
     maintenance,
     reconciliation,
   );
@@ -99,6 +101,35 @@ describe('TurnkeyWorkerRunner tick', () => {
     await runner.tick();
 
     expect(released).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('TurnkeyWorkerRunner shutdown', () => {
+  it('waits for the running tick, releases the lock and does not start new steps', async (): Promise<void> => {
+    let grant: (rows: unknown) => void = () => undefined;
+    const { runner, calls, released } = createHarness({
+      lockQuery: (sql: string): Promise<unknown> =>
+        sql.includes('pg_try_advisory_lock')
+          ? new Promise(resolve => {
+              grant = resolve;
+            })
+          : Promise.resolve([]),
+    });
+
+    const tick = runner.tick();
+
+    await new Promise(resolve => setImmediate(resolve));
+
+    const shutdown = runner.onApplicationShutdown();
+
+    grant([{ locked: true }]);
+    await Promise.all([tick, shutdown]);
+
+    expect(released).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual([]);
+
+    await runner.tick();
     expect(calls).toEqual([]);
   });
 });

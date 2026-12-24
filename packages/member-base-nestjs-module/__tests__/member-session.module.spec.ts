@@ -46,7 +46,7 @@ const ENTITIES = [
 const boot = async (options: MemberBaseModuleOptionsDTO = {}): Promise<TestingModule> => {
   const moduleRef = await Test.createTestingModule({
     imports: [
-      TypeOrmModule.forRoot({ type: 'sqlite', database: ':memory:', entities: ENTITIES, synchronize: true }),
+      TypeOrmModule.forRoot({ type: 'better-sqlite3', database: ':memory:', entities: ENTITIES, synchronize: true }),
       MemberBaseModule.forRoot({
         refreshTokenSecret: REFRESH_TOKEN_SECRET,
         accessTokenSecret: 'access-secret',

@@ -13,7 +13,9 @@ import { useContextMenu } from '../../hooks/use-context-menu';
 import { useTextEditing } from '../../hooks/use-text-editing';
 import { createPathCopy } from '../../utils/node-operations';
 import { createHoverColor } from '../../utils/color-utils';
+import { PREVIEW_DIMMED_OPACITY, PREVIEW_HIGHLIGHT_STROKE_WIDTH } from '../../utils/preview-highlight';
 import ContextMenu from '../ui/context-menu';
+import { RangeLabel } from './range-label';
 import styles from './path-node.module.scss';
 
 interface PathNodeData {
@@ -21,6 +23,8 @@ interface PathNodeData {
   color?: string;
   strokeWidth?: number;
   label?: string;
+  previewHighlighted?: boolean;
+  previewDimmed?: boolean;
 }
 
 interface PathNodeProps extends NodeProps {
@@ -52,6 +56,8 @@ const PathNode: FC<PathNodeProps> = ({
     color = DEFAULT_RECTANGLE_COLOR,
     strokeWidth = 2,
     label = DEFAULT_PATH_LABEL,
+    previewHighlighted = false,
+    previewDimmed = false,
   } = data as unknown as PathNodeData;
 
   // Get React Flow instance for viewport and node operations
@@ -132,14 +138,6 @@ const PathNode: FC<PathNodeProps> = ({
 
   // Simple approach: show ALL points, including duplicate first/last in closed paths
   const displayPoints = points;
-
-  // Debug logging for path editing
-  console.log('🔍 PathNode render', {
-    id: id.slice(-4),
-    isClosedPath,
-    pointsCount: points.length,
-    points: points.map((p, i) => `${i}:(${p.x.toFixed(1)},${p.y.toFixed(1)})`).join(' '),
-  });
 
   // Performance-optimized drag handling - separate visual updates from data updates
   const handlePointMouseDown = useCallback(
@@ -378,17 +376,6 @@ const PathNode: FC<PathNodeProps> = ({
         })()
       : '';
 
-  console.log('🎨 SVG path generation (fixed bounds during drag)', {
-    id: id.slice(-4),
-    isClosedPath,
-    isDragging: isDraggingPoint,
-    draggedIndex: isDraggingPoint ? dragPointIndex : null,
-    pointsCount: displayPoints.length,
-    bounds: `(${bounds.minX}, ${bounds.minY}) to (${bounds.maxX}, ${bounds.maxY})`,
-    boundsSource: isDraggingPoint && originalPointsRef.current.length > 0 ? 'original (fixed)' : 'current',
-    pathPreview: pathString.substring(0, 50) + (pathString.length > 50 ? '...' : ''),
-  });
-
   // Handle copy and paste
   const handleCopyPaste = useCallback(() => {
     const currentNode = getNodesFromHook().find(node => node.id === id);
@@ -429,7 +416,7 @@ const PathNode: FC<PathNodeProps> = ({
         style={{
           width: `${width}px`,
           height: `${height}px`,
-          opacity: opacity,
+          opacity: previewDimmed ? PREVIEW_DIMMED_OPACITY : opacity,
           border: selected && isEditable ? '2px solid #3b82f6' : 'none',
           borderRadius: '4px',
           position: 'relative',
@@ -443,9 +430,9 @@ const PathNode: FC<PathNodeProps> = ({
           <path
             d={pathString}
             stroke={displayColor}
-            strokeWidth={strokeWidth}
+            strokeWidth={previewHighlighted ? Math.max(strokeWidth, PREVIEW_HIGHLIGHT_STROKE_WIDTH) : strokeWidth}
             fill={isClosedPath ? displayColor : 'none'}
-            fillOpacity={isClosedPath ? 0.2 : 0}
+            fillOpacity={isClosedPath ? (previewHighlighted ? 0.45 : 0.2) : 0}
             strokeLinecap="round"
             strokeLinejoin="round"
           />
@@ -529,53 +516,42 @@ const PathNode: FC<PathNodeProps> = ({
             })}
           </div>
         )}
-
-        {/* Text overlay */}
-        <div
-          style={{
-            position: 'absolute',
-            top: '50%',
-            left: '50%',
-            transform: 'translate(-50%, -50%)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: 'white',
-            fontSize: '12px',
-            fontWeight: 'bold',
-            textShadow: '1px 1px 2px rgba(0,0,0,0.8)',
-            pointerEvents: isEditing ? 'auto' : 'none',
-            width: '90%',
-            textAlign: 'center',
-          }}
-        >
-          {isEditing ? (
-            <input
-              ref={inputRef}
-              type="text"
-              value={editingText}
-              onChange={e => setEditingText(e.target.value)}
-              onKeyDown={handleKeyDown}
-              onBlur={handleBlur}
-              className="nodrag" // Prevent dragging when editing text
-              style={{
-                background: 'transparent',
-                border: 'none',
-                outline: 'none',
-                color: 'white',
-                fontSize: '12px',
-                fontWeight: 'bold',
-                textAlign: 'center',
-                width: '90%',
-                textShadow: '1px 1px 2px rgba(0,0,0,0.5)',
-              }}
-              onClick={e => e.stopPropagation()}
-            />
-          ) : (
-            <span style={{ cursor: 'default' }}>{label}</span>
-          )}
-        </div>
       </div>
+
+      {/* 標籤是外框的兄弟元素，範圍的 opacity 不會套到文字上 */}
+      <RangeLabel
+        id={id}
+        width={width}
+        height={height}
+        label={label}
+        opacity={previewDimmed ? PREVIEW_DIMMED_OPACITY : 1}
+        interactive={isEditing}
+      >
+        {isEditing ? (
+          <input
+            ref={inputRef}
+            type="text"
+            value={editingText}
+            onChange={e => setEditingText(e.target.value)}
+            onKeyDown={handleKeyDown}
+            onBlur={handleBlur}
+            className="nodrag" // Prevent dragging when editing text
+            style={{
+              background: 'transparent',
+              border: 'none',
+              outline: 'none',
+              color: 'inherit',
+              font: 'inherit',
+              textAlign: 'center',
+              width: '90%',
+              textShadow: 'inherit',
+            }}
+            onClick={e => e.stopPropagation()}
+          />
+        ) : (
+          <span style={{ cursor: 'default' }}>{label}</span>
+        )}
+      </RangeLabel>
 
       {/* Context Menu - Only show in edit mode */}
       {viewMode === ViewMode.EDIT && (

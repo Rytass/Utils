@@ -4,6 +4,7 @@ import { RedirectAuthController, createRedirectAuthController } from '../src/con
 import { MemberBaseModule } from '../src/member-base.module';
 import { OAuthCallbacksController } from '../src/controllers/oauth-callbacks.controller';
 import {
+  MultiFactorRequiredError,
   RedirectAuthDeniedError,
   RedirectAuthTransactionError,
   AuthProviderMisconfiguredError,
@@ -12,6 +13,7 @@ import {
 import { resolveRedirectAuthOptions } from '../src/typings/redirect-auth.options';
 import type { AuthenticationGateway } from '../src/services/authentication-gateway.service';
 import type { MemberBaseService } from '../src/services/member-base.service';
+import type { MultiFactorChallenge } from '../src/typings/login-gate';
 import type { AuthenticationProvider } from '../src/typings/authentication-provider.interface';
 import type { ResolvedRedirectAuthOptions } from '../src/typings/redirect-auth.options';
 import type { Request, Response } from 'express';
@@ -106,7 +108,7 @@ interface Harness {
   };
   provider: ReturnType<typeof redirectProvider>;
   options: ResolvedRedirectAuthOptions;
-  issueTokenPair: jest.Mock;
+  completeLogin: jest.Mock;
 }
 
 const buildController = (
@@ -123,7 +125,7 @@ const buildController = (
   };
 
   const memberBaseService = {
-    issueTokenPair: jest.fn(async () => ({ accessToken: 'access-token', refreshToken: 'refresh-token' })),
+    completeLogin: jest.fn(async () => ({ accessToken: 'access-token', refreshToken: 'refresh-token' })),
   };
 
   const options = resolveRedirectAuthOptions(
@@ -144,7 +146,7 @@ const buildController = (
     cookieMode,
   );
 
-  return { controller, gateway, provider, options, issueTokenPair: memberBaseService.issueTokenPair };
+  return { controller, gateway, provider, options, completeLogin: memberBaseService.completeLogin };
 };
 
 describe('RedirectAuthController start', () => {
@@ -270,7 +272,7 @@ describe('RedirectAuthController callback', () => {
   });
 
   it('should open the session with the client ip and user agent of the callback request', async () => {
-    const { controller, issueTokenPair } = buildController();
+    const { controller, completeLogin } = buildController();
     const res = createResponse();
 
     await controller.callback(
@@ -283,12 +285,21 @@ describe('RedirectAuthController callback', () => {
       res as unknown as Response,
     );
 
-    expect(issueTokenPair).toHaveBeenCalledTimes(1);
-    expect(issueTokenPair).toHaveBeenCalledWith({ id: 'member-1' }, { ip: '203.0.113.9', userAgent: 'jest-agent' });
+    expect(completeLogin).toHaveBeenCalledTimes(1);
+    expect(completeLogin).toHaveBeenCalledWith(
+      { id: 'member-1' },
+      {
+        channel: 'entra',
+        identity: { channel: 'entra' },
+        returnTo: 'https://app.example.com/reports',
+        ip: '203.0.113.9',
+        userAgent: 'jest-agent',
+      },
+    );
   });
 
   it('should complete the flow, write cookies and redirect', async () => {
-    const { controller, gateway, issueTokenPair } = buildController();
+    const { controller, gateway, completeLogin } = buildController();
     const res = createResponse();
 
     await controller.callback(
@@ -308,14 +319,88 @@ describe('RedirectAuthController callback', () => {
     );
 
     // One pair, on one session; no user agent header means none is passed on.
-    expect(issueTokenPair).toHaveBeenCalledTimes(1);
-    expect(issueTokenPair).toHaveBeenCalledWith({ id: 'member-1' }, { ip: '203.0.113.9' });
+    expect(completeLogin).toHaveBeenCalledTimes(1);
+    expect(completeLogin).toHaveBeenCalledWith(
+      { id: 'member-1' },
+      {
+        channel: 'entra',
+        identity: { channel: 'entra' },
+        returnTo: 'https://app.example.com/reports',
+        ip: '203.0.113.9',
+      },
+    );
 
     expect(res.cookies.map(cookie => cookie.name)).toEqual(['access_token', 'refresh_token']);
     expect(res.cookies.map(cookie => cookie.value)).toEqual(['access-token', 'refresh-token']);
     expect(res.cookies[0].options).toMatchObject({ httpOnly: true, maxAge: 900_000 });
     expect(res.cookies[1].options).toMatchObject({ maxAge: 7_776_000_000 });
     expect(res.redirectedTo).toBe('https://app.example.com/reports');
+  });
+
+  describe('when a second factor is needed', () => {
+    const challenge = {
+      mfaToken: 'mfa-token',
+      expiresIn: 300,
+      methods: ['totp' as const],
+      enrollmentRequired: false,
+      enrollableMethods: [],
+    };
+
+    const callbackTo = async (
+      overrides: Parameters<typeof buildController>[0],
+      returnTo: string,
+      demanded: MultiFactorChallenge = challenge,
+    ): Promise<FakeResponse> => {
+      const { controller, completeLogin } = buildController(overrides);
+      const res = createResponse();
+
+      completeLogin.mockRejectedValue(new MultiFactorRequiredError(demanded));
+
+      await controller.callback(
+        'entra',
+        'code-1',
+        'state-1',
+        undefined,
+        undefined,
+        createRequest({ ...BROWSER, cookies: transactionCookie({ returnTo }) }),
+        res as unknown as Response,
+      );
+
+      return res;
+    };
+
+    it('should go to the configured page, without cookies and without naming the destination', async () => {
+      const res = await callbackTo(
+        { multiFactorRedirect: 'https://app.example.com/verify' },
+        'https://app.example.com/reports',
+      );
+
+      expect(res.cookies).toEqual([]);
+      expect(res.redirectedTo).toBe(
+        'https://app.example.com/verify#mfaToken=mfa-token&mfaExpiresIn=300&mfaMethods=totp',
+      );
+    });
+
+    it('should hand the challenge to the destination when no page is configured', async () => {
+      const res = await callbackTo({}, 'https://app.example.com/reports');
+
+      expect(res.redirectedTo).toMatch(/^https:\/\/app\.example\.com\/reports#mfaToken=mfa-token/);
+    });
+
+    it('should not hand another origin a challenge that can enrol, unless told where to send it', async () => {
+      const enrolling: MultiFactorChallenge = {
+        ...challenge,
+        methods: [],
+        enrollmentRequired: true,
+        enrollableMethods: ['totp'],
+      };
+
+      await expect(callbackTo({}, 'https://app.example.com/reports', enrolling)).rejects.toThrow(/multiFactorRedirect/);
+
+      await expect(
+        callbackTo({ multiFactorRedirect: '/verify' }, 'https://app.example.com/reports', enrolling),
+      ).resolves.toMatchObject({ redirectedTo: expect.stringMatching(/^\/verify#mfaToken=.*mfaEnroll=/) });
+    });
   });
 
   it('should clear the transaction cookie with the attributes it was set with', async () => {

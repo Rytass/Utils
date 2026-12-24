@@ -1082,7 +1082,9 @@ export async function amexSmartCancelOrRefund(
 
   const action = getAmexNextActionFromInquiry(inquiry);
 
-  debugPayment(`Determined AMEX action: ${action}, parameters:`, params);
+  const { IN_MAC_KEY: _macKey, ...loggableParams } = params;
+
+  debugPayment(`Determined AMEX action: ${action}, parameters:`, loggableParams);
 
   let response: CTBCPosApiResponse;
 

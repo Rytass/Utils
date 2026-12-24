@@ -50,6 +50,15 @@ export interface RedirectAuthOptions {
    */
   successRedirect?: string;
   /**
+   * The page that asks for a second factor, when a redirect login needs one.
+   *
+   * The challenge is put in its fragment: `mfaToken`, `mfaExpiresIn`,
+   * `mfaMethods` and, when the member has to enrol first, `mfaEnroll`.
+   * default: wherever the login was headed. Not used for a destination with
+   * `delivery: 'fragment'`, which receives the challenge itself.
+   */
+  multiFactorRedirect?: string;
+  /**
    * Destinations `?returnTo=` may name.
    *
    * Empty by default, which means `returnTo` is ignored entirely. Anything not
@@ -110,6 +119,7 @@ export interface ResolvedRedirectAuthOptions {
   txCookieName: string;
   txCookieMaxAge: number;
   successRedirect: string;
+  multiFactorRedirect?: string;
   allowedReturnTo: readonly (string | AllowedReturnTo)[];
   accessTokenCookieName: string;
   refreshTokenCookieName: string;
@@ -147,6 +157,7 @@ export const resolveRedirectAuthOptions = (
   txCookieName: options?.txCookieName ?? 'oidc_tx',
   txCookieMaxAge: options?.txCookieMaxAge ?? 600,
   successRedirect: options?.successRedirect ?? '/',
+  ...(options?.multiFactorRedirect ? { multiFactorRedirect: options.multiFactorRedirect } : {}),
   allowedReturnTo: options?.allowedReturnTo ?? [],
   accessTokenCookieName: options?.accessTokenCookieName ?? defaults.accessTokenCookieName,
   refreshTokenCookieName: options?.refreshTokenCookieName ?? defaults.refreshTokenCookieName,

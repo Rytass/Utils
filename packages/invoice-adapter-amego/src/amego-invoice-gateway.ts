@@ -27,6 +27,8 @@ import {
   AMEGO_CONSTANTS,
 } from './typings';
 
+const TAIPEI_TIME_ZONE = 'Asia/Taipei';
+
 export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, AmegoInvoice> {
   private static readonly DEFAULT_ALLOWANCE_TYPE = 2;
   private static readonly COMMON_HEADERS = {
@@ -59,7 +61,7 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
     const thisAllowanceSeq = invoice.allowances.length + 1;
     const thisAllowanceNumber = `${invoice.invoiceNumber}AL${String(thisAllowanceSeq).padStart(4, '0')}`; // 使用`{訂單編號}:AL:{項次index}`作為 AllowanceNumber
 
-    const now = DateTime.now();
+    const now = DateTime.now().setZone(TAIPEI_TIME_ZONE);
 
     const totalTaxAmount = allowanceItems.reduce((acc, item) => {
       const itemTax =
@@ -94,7 +96,7 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
 
           return {
             OriginalInvoiceNumber: invoice.invoiceNumber, // 原發票號碼
-            OriginalInvoiceDate: DateTime.fromJSDate(invoice.issuedOn).toFormat('yyyyMMdd'), // 原發票日期
+            OriginalInvoiceDate: DateTime.fromJSDate(invoice.issuedOn, { zone: TAIPEI_TIME_ZONE }).toFormat('yyyyMMdd'), // 原發票日期
             OriginalDescription: item.name,
             Quantity: item.quantity, // 折讓數量
             UnitPrice: dutyFreeUnitPrice, // 折讓單價, 未稅
@@ -127,6 +129,8 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
         parentInvoice: invoice,
       }),
     );
+
+    invoice.nowAmount -= totalAllowanceAmount;
 
     return invoice;
   }
@@ -215,10 +219,9 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
     const thisInvoice = new AmegoInvoice({
       orderId: data.data.order_id,
       vatNumber: data.data.buyer_identifier,
-      issuedOn: DateTime.fromFormat(
-        `${data.data.invoice_date}${data.data.invoice_time}`,
-        'yyyyMMddHH:mm:ss',
-      ).toJSDate(),
+      issuedOn: DateTime.fromFormat(`${data.data.invoice_date}${data.data.invoice_time}`, 'yyyyMMddHH:mm:ss', {
+        zone: TAIPEI_TIME_ZONE,
+      }).toJSDate(),
       items: thisInvoiceItems,
       invoiceNumber: data.data.invoice_number || '',
       randomCode: data.data.random_number || '',
@@ -250,25 +253,22 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
           const isInvalid =
             this.getInvoiceAllowanceState(prevAllowanceData.invoice_type) === InvoiceAllowanceState.INVALID;
 
-          const prevAllowance = new AmegoAllowance({
+          return new AmegoAllowance({
             allowanceNumber: prevAllowanceData.allowance_number,
             invoiceType: prevAllowanceData.invoice_type,
-            allowancedOn: DateTime.fromFormat(String(prevAllowanceData.allowance_date), 'yyyyMMdd').toJSDate(),
+            allowancedOn: DateTime.fromFormat(String(prevAllowanceData.allowance_date), 'yyyyMMdd', {
+              zone: TAIPEI_TIME_ZONE,
+            }).toJSDate(),
             allowancePrice: prevAllowanceData.total_amount + prevAllowanceData.tax_amount,
             items: [], // Amego does not provide items in allowance query, so we set it to empty array
             status: this.getInvoiceAllowanceState(prevAllowanceData.invoice_type),
             invalidOn: isInvalid
-              ? DateTime.fromFormat(String(prevAllowanceData.allowance_date), 'yyyyMMdd').toJSDate()
+              ? DateTime.fromFormat(String(prevAllowanceData.allowance_date), 'yyyyMMdd', {
+                  zone: TAIPEI_TIME_ZONE,
+                }).toJSDate()
               : null,
             parentInvoice: parentInvoice,
           });
-
-          // 如果是無效類型但狀態還未更新，手動標記為無效
-          if (isInvalid) {
-            prevAllowance.invalid();
-          }
-
-          return prevAllowance;
         });
 
       // 將之前的 allowances 加入到 parent invoice 中
@@ -278,35 +278,29 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
       const isCurrentInvalid =
         this.getInvoiceAllowanceState(allowanceData.invoice_type) === InvoiceAllowanceState.INVALID;
 
-      // 創建當前的 allowance
-      const currentAllowance = new AmegoAllowance({
+      // 創建當前的 allowance。作廢的折讓從未自 nowAmount 扣除，因此不可再呼叫 invalid() 加回
+      return new AmegoAllowance({
         allowanceNumber: allowanceData.allowance_number,
         invoiceType: allowanceData.invoice_type,
-        allowancedOn: DateTime.fromFormat(String(allowanceData.allowance_date), 'yyyyMMdd').toJSDate(),
+        allowancedOn: DateTime.fromFormat(String(allowanceData.allowance_date), 'yyyyMMdd', {
+          zone: TAIPEI_TIME_ZONE,
+        }).toJSDate(),
         allowancePrice: allowanceData.total_amount + allowanceData.tax_amount,
         items: [], // Amego does not provide items in allowance query, so we set it to empty array
         status: this.getInvoiceAllowanceState(allowanceData.invoice_type),
         invalidOn: isCurrentInvalid
-          ? DateTime.fromFormat(String(allowanceData.allowance_date), 'yyyyMMdd').toJSDate()
+          ? DateTime.fromFormat(String(allowanceData.allowance_date), 'yyyyMMdd', { zone: TAIPEI_TIME_ZONE }).toJSDate()
           : null,
         parentInvoice: parentInvoice,
       });
-
-      // 如果是無效類型但狀態還未更新，手動標記為無效
-      if (isCurrentInvalid) {
-        currentAllowance.invalid();
-      }
-
-      return currentAllowance;
     });
 
     return new AmegoInvoice({
       orderId: data.data.order_id,
       vatNumber: data.data.buyer_identifier,
-      issuedOn: DateTime.fromFormat(
-        `${data.data.invoice_date}${data.data.invoice_time}`,
-        'yyyyMMddHH:mm:ss',
-      ).toJSDate(),
+      issuedOn: DateTime.fromFormat(`${data.data.invoice_date}${data.data.invoice_time}`, 'yyyyMMddHH:mm:ss', {
+        zone: TAIPEI_TIME_ZONE,
+      }).toJSDate(),
       invoiceNumber: data.data.invoice_number || '',
       randomCode: data.data.random_number || '',
       carrier: this.parseCarrierFromResponse(
@@ -640,7 +634,7 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
   }
 
   private generateEncodedPayload(apiData: string): string {
-    const nowMillisecond = Math.floor(DateTime.now().toSeconds());
+    const nowMillisecond = Math.floor(DateTime.now().setZone(TAIPEI_TIME_ZONE).toSeconds());
 
     const apiSign = `${apiData}${nowMillisecond}${this.appKey}`;
 

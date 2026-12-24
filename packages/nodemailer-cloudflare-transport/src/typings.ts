@@ -23,7 +23,7 @@ export interface CloudflareFetchResponse {
 
 /**
  * Minimal `fetch` surface this transport relies on. Structurally compatible
- * with the global `fetch` (Node.js 18+), but narrow enough to inject a mock in
+ * with the global `fetch` (built into Node.js), but narrow enough to inject a mock in
  * tests or to run on any runtime that exposes a `fetch`-like function.
  */
 export type FetchLike = (url: string, init: CloudflareFetchRequest) => Promise<CloudflareFetchResponse>;

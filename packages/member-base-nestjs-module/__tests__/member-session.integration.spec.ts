@@ -124,7 +124,7 @@ interface HarnessOptions {
 
 const createHarness = async (options: HarnessOptions = {}): Promise<Harness> => {
   const dataSource = new DataSource({
-    type: 'sqlite',
+    type: 'better-sqlite3',
     database: ':memory:',
     entities: [MemberSessionEntity],
     synchronize: true,

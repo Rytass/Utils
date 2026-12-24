@@ -5,7 +5,7 @@ import { EventEmitter } from 'events';
 import { createServer, IncomingMessage, Server, ServerResponse } from 'http';
 import { LRUCache } from 'lru-cache';
 import { DateTime } from 'luxon';
-import { computeTicketCheckMacValue } from './ecpay-utils';
+import { computeTicketCheckMacValue, isSameCheckMacValue, readCallbackBody } from './ecpay-utils';
 import {
   ECPAY_TICKET_RTN_CODE_SUCCESS,
   ECPAY_TICKET_TRANS_CODE_SUCCESS,
@@ -39,6 +39,8 @@ import {
   IssuedTicketsCache,
   parseTicketUseStatus,
 } from './ecpay-ticket-typings';
+
+const TAIPEI_TIME_ZONE = 'Asia/Taipei';
 
 const debugTicket = debug('Rytass:Payment:ECPay:Ticket');
 
@@ -77,6 +79,8 @@ export class ECPayTicketGateway {
 
   // 追蹤所有背景輪詢計時器，供 destroy() 清理，避免測試 / 程式結束後計時器殘留觸發 axios
   private readonly pollTimers = new Set<ReturnType<typeof setTimeout>>();
+  private readonly pendingPollSettlers = new Set<() => void>();
+  private destroyCount = 0;
 
   constructor(options?: ECPayTicketGatewayOptions) {
     this.merchantId = options?.merchantId ?? this.merchantId;
@@ -169,7 +173,7 @@ export class ECPayTicketGateway {
   }
 
   private verifyResponseEnvelope(plaintext: string, envelope: ECPayTicketResponseEnvelope): boolean {
-    return this.generateCheckMacValue(plaintext) === envelope.CheckMacValue;
+    return isSameCheckMacValue(this.generateCheckMacValue(plaintext), envelope.CheckMacValue);
   }
 
   private buildEnvelope(plaintext: string, encryptedData: string): ECPayTicketRequestEnvelope {
@@ -217,13 +221,13 @@ export class ECPayTicketGateway {
   private formatDate(date?: Date): string | undefined {
     if (!date) return undefined;
 
-    return DateTime.fromJSDate(date).toFormat('yyyyMMdd');
+    return DateTime.fromJSDate(date, { zone: TAIPEI_TIME_ZONE }).toFormat('yyyyMMdd');
   }
 
   private parseDateYMD(s?: string): Date | undefined {
     if (!s) return undefined;
 
-    const dt = DateTime.fromFormat(s, 'yyyyMMdd');
+    const dt = DateTime.fromFormat(s, 'yyyyMMdd', { zone: TAIPEI_TIME_ZONE });
 
     return dt.isValid ? dt.toJSDate() : undefined;
   }
@@ -231,7 +235,7 @@ export class ECPayTicketGateway {
   private parseTimestamp(s?: string): Date | undefined {
     if (!s) return undefined;
 
-    const dt = DateTime.fromFormat(s, 'yyyy/MM/dd HH:mm:ss');
+    const dt = DateTime.fromFormat(s, 'yyyy/MM/dd HH:mm:ss', { zone: TAIPEI_TIME_ZONE });
 
     return dt.isValid ? dt.toJSDate() : undefined;
   }
@@ -315,6 +319,14 @@ export class ECPayTicketGateway {
     }
 
     this.pollTimers.clear();
+    this.destroyCount += 1;
+
+    // 讓 waitForIssuance 的呼叫端不會永遠等待
+    for (const settle of this.pendingPollSettlers) {
+      settle();
+    }
+
+    this.pendingPollSettlers.clear();
 
     this.emitter.removeAllListeners();
 
@@ -340,13 +352,39 @@ export class ECPayTicketGateway {
     this.pollTimers.add(timer);
   }
 
-  private startBackgroundPolling(merchantTradeNo?: string, freeTradeNo?: string): Promise<ECPayTicketIssueOutcome> {
+  private startBackgroundPolling(
+    destroyCount: number,
+    merchantTradeNo?: string,
+    freeTradeNo?: string,
+  ): Promise<ECPayTicketIssueOutcome> {
     const deadline = Date.now() + this.pollTimeoutMs;
 
-    return new Promise(resolve => {
+    return new Promise(settle => {
+      const settleAsProcessing = (): void =>
+        settle({
+          status: 'processing',
+          ...(merchantTradeNo ? { merchantTradeNo } : {}),
+          ...(freeTradeNo ? { freeTradeNo } : {}),
+        });
+
+      if (destroyCount !== this.destroyCount) {
+        settleAsProcessing();
+
+        return;
+      }
+
+      this.pendingPollSettlers.add(settleAsProcessing);
+
+      const resolve = (outcome: ECPayTicketIssueOutcome): void => {
+        this.pendingPollSettlers.delete(settleAsProcessing);
+        settle(outcome);
+      };
+
       const poll = async (): Promise<void> => {
         try {
           const outcome = await this.queryIssueResult({ merchantTradeNo, freeTradeNo });
+
+          if (destroyCount !== this.destroyCount) return;
 
           if (outcome.status === 'success') {
             this.emitter.emit(ECPayTicketEvents.TICKET_ISSUED, outcome);
@@ -378,6 +416,8 @@ export class ECPayTicketGateway {
 
           this.schedulePoll(poll);
         } catch (error) {
+          if (destroyCount !== this.destroyCount) return;
+
           const errorOutcome: ECPayTicketIssueOutcome = {
             status: 'failed',
             remark: error instanceof Error ? error.message : 'Polling error',
@@ -396,6 +436,8 @@ export class ECPayTicketGateway {
 
   async issue(input: ECPayTicketIssueInput): Promise<ECPayTicketIssueReceipt | ECPayTicketIssueOutcome> {
     this.validateIssueInput(input);
+
+    const destroyCount = this.destroyCount;
 
     const body = this.buildIssueRequestBody(input);
     const decrypted = await this.postEnvelope<ECPayTicketIssueRequestBody, ECPayTicketIssueResponseDecrypted>(
@@ -432,11 +474,11 @@ export class ECPayTicketGateway {
     }
 
     if (input.waitForIssuance) {
-      return this.startBackgroundPolling(receipt.merchantTradeNo, receipt.freeTradeNo);
+      return this.startBackgroundPolling(destroyCount, receipt.merchantTradeNo, receipt.freeTradeNo);
     }
 
     if (this.backgroundPollingEnabled) {
-      void this.startBackgroundPolling(receipt.merchantTradeNo, receipt.freeTradeNo);
+      void this.startBackgroundPolling(destroyCount, receipt.merchantTradeNo, receipt.freeTradeNo);
     }
 
     return receipt;
@@ -767,17 +809,11 @@ export class ECPayTicketGateway {
       return;
     }
 
-    const bufferArray: Buffer[] = [];
-
-    req.on('data', (chunk: Buffer) => {
-      bufferArray.push(chunk);
-    });
-
-    req.on('end', () => {
+    readCallbackBody(req, res, body => {
       let envelope: ECPayTicketResponseEnvelope;
 
       try {
-        envelope = JSON.parse(Buffer.concat(bufferArray).toString('utf8')) as ECPayTicketResponseEnvelope;
+        envelope = JSON.parse(body.toString('utf8')) as ECPayTicketResponseEnvelope;
       } catch {
         res.writeHead(400);
         res.end('0|InvalidPayload');

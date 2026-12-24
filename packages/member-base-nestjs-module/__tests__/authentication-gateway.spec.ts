@@ -31,7 +31,7 @@ interface Harness {
   readonly recordRepo: { findOne: jest.Mock; save: jest.Mock };
   readonly memberRepo: { findOne: jest.Mock };
   readonly registerWithoutPassword: jest.Mock;
-  readonly issueTokenPair: jest.Mock;
+  readonly completeLogin: jest.Mock;
 }
 
 const buildGateway = (options?: {
@@ -72,7 +72,7 @@ const buildGateway = (options?: {
     return [member, 'generated'];
   });
 
-  const issueTokenPair = jest.fn(async (member: BaseMemberEntity) => ({
+  const completeLogin = jest.fn(async (member: BaseMemberEntity) => ({
     accessToken: `access-${member.id}`,
     refreshToken: `refresh-${member.id}`,
   }));
@@ -80,7 +80,7 @@ const buildGateway = (options?: {
   const memberBaseService = {
     findById: jest.fn(async (id: string) => members.get(id) ?? null),
     registerWithoutPassword,
-    issueTokenPair,
+    completeLogin,
   };
 
   const gateway = new AuthenticationGateway(
@@ -93,7 +93,7 @@ const buildGateway = (options?: {
     options?.syncOnAuthenticate ?? null,
   );
 
-  return { gateway, members, bindings, recordRepo, memberRepo, registerWithoutPassword, issueTokenPair };
+  return { gateway, members, bindings, recordRepo, memberRepo, registerWithoutPassword, completeLogin };
 };
 
 describe('AuthenticationGateway provider dispatch', () => {
@@ -319,14 +319,20 @@ describe('AuthenticationGateway login', () => {
     };
 
     const member = asMember('m-7', 'alice');
-    const { gateway, issueTokenPair } = buildGateway({ providers: [provider], seedMembers: [member] });
+    const { gateway, completeLogin } = buildGateway({ providers: [provider], seedMembers: [member] });
 
     const pair = await gateway.login(PASSWORD_CHANNEL, { account: 'alice', password: 'x' });
 
     expect(pair.accessToken).toBe('access-m-7');
     expect(pair.refreshToken).toBe('refresh-m-7');
-    expect(issueTokenPair).toHaveBeenCalledTimes(1);
-    expect(issueTokenPair).toHaveBeenCalledWith(member, { domain: undefined, ip: undefined, userAgent: undefined });
+    expect(completeLogin).toHaveBeenCalledTimes(1);
+    expect(completeLogin).toHaveBeenCalledWith(member, {
+      channel: PASSWORD_CHANNEL,
+      identity: expect.objectContaining({ memberId: 'm-7' }),
+      domain: undefined,
+      ip: undefined,
+      userAgent: undefined,
+    });
   });
 
   it('should hand the request context to the session the login opens', async () => {
@@ -341,7 +347,7 @@ describe('AuthenticationGateway login', () => {
     };
 
     const member = asMember('m-7', 'alice');
-    const { gateway, issueTokenPair } = buildGateway({ providers: [provider], seedMembers: [member] });
+    const { gateway, completeLogin } = buildGateway({ providers: [provider], seedMembers: [member] });
 
     await gateway.login(
       PASSWORD_CHANNEL,
@@ -349,7 +355,9 @@ describe('AuthenticationGateway login', () => {
       { domain: 'tenant-a', ip: '10.0.0.7', userAgent: 'jest-agent' },
     );
 
-    expect(issueTokenPair).toHaveBeenCalledWith(member, {
+    expect(completeLogin).toHaveBeenCalledWith(member, {
+      channel: PASSWORD_CHANNEL,
+      identity: expect.objectContaining({ memberId: 'm-7' }),
       domain: 'tenant-a',
       ip: '10.0.0.7',
       userAgent: 'jest-agent',

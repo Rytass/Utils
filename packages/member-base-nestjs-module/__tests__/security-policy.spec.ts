@@ -54,7 +54,9 @@ describe('password policy security regressions', () => {
   });
 
   it('defaults external account linking to false', () => {
-    const provider = OptionProviders.find(value => value.provide === LINK_EXISTING_ACCOUNT) as {
+    const provider = OptionProviders.find(
+      value => typeof value === 'object' && 'provide' in value && value.provide === LINK_EXISTING_ACCOUNT,
+    ) as {
       useFactory: (options?: object) => unknown;
     };
 

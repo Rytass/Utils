@@ -29,6 +29,10 @@ export class TurnkeySubmissionDto {
   @Field(() => String, { nullable: true })
   turnkeyUuid: string | null;
 
+  /** 送件所用的傳輸方式；null 為舊資料（等同 turnkey） */
+  @Field(() => String, { nullable: true })
+  transport: string | null;
+
   @Field(() => String, { nullable: true })
   resultCode: string | null;
 

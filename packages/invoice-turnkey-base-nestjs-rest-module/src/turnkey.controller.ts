@@ -119,6 +119,9 @@ const parseDate = (value: string | undefined, field: string): Date | undefined =
   return date;
 };
 
+/** 36 個 '-' 之類的字串查 uuid 欄位會讓資料庫報錯 */
+const SUBMISSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const assertObject = (body: unknown): void => {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BadRequestException('JSON body is required');
 };
@@ -361,7 +364,8 @@ export const createTurnkeyController = (routePrefix: string, access: TurnkeyRout
       @Param('companyTaxId') companyTaxId: string,
       @Query('externalId') externalId: string | undefined,
     ): Promise<BaseTurnkeyInvoiceEntity> {
-      if (!externalId) throw new BadRequestException('externalId is required');
+      // 重複參數或 externalId[x] 會解析成陣列／物件，不可直接當查詢條件
+      if (!externalId || typeof externalId !== 'string') throw new BadRequestException('externalId is required');
 
       const invoice = await this.invoiceService.findByExternalId(companyTaxId, externalId);
 
@@ -775,7 +779,7 @@ export const createTurnkeyController = (routePrefix: string, access: TurnkeyRout
     ): Promise<TurnkeySubmissionEntity> {
       const key = requireIdempotencyKey(idempotencyKey);
 
-      if (!/^[0-9a-f-]{36}$/i.test(submissionId)) throw new NotFoundException('Submission not found');
+      if (!SUBMISSION_ID_PATTERN.test(submissionId)) throw new NotFoundException('Submission not found');
 
       const result = await this.idempotencyService.run(
         companyTaxId,
@@ -807,7 +811,7 @@ export const createTurnkeyController = (routePrefix: string, access: TurnkeyRout
 
       assertObject(body);
 
-      if (!/^[0-9a-f-]{36}$/i.test(submissionId)) throw new NotFoundException('Submission not found');
+      if (!SUBMISSION_ID_PATTERN.test(submissionId)) throw new NotFoundException('Submission not found');
 
       const result = await this.idempotencyService.run(
         companyTaxId,
@@ -831,7 +835,7 @@ export const createTurnkeyController = (routePrefix: string, access: TurnkeyRout
       @Param('companyTaxId') companyTaxId: string,
       @Param('submissionId') submissionId: string,
     ): Promise<TurnkeySubmissionEntity> {
-      if (!/^[0-9a-f-]{36}$/i.test(submissionId)) throw new NotFoundException('Submission not found');
+      if (!SUBMISSION_ID_PATTERN.test(submissionId)) throw new NotFoundException('Submission not found');
 
       const submission = await this.submissionService.findById(companyTaxId, submissionId);
 

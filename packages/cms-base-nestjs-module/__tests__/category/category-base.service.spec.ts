@@ -196,7 +196,7 @@ describe('CategoryBaseService.getParentCategoryIdSet', () => {
         {
           provide: CATEGORY_DATA_LOADER,
           useValue: {
-            withParentsLoader: { load: loadMock },
+            withParentsLoader: { load: loadMock, clear: jest.fn().mockReturnThis() },
           },
         },
         { provide: DataSource, useValue: {} },
@@ -274,6 +274,7 @@ describe('CategoryBaseService.checkCircularCategories', () => {
           provide: CATEGORY_DATA_LOADER,
           useValue: {
             withParentsLoader: {
+              clear: jest.fn().mockReturnThis(),
               load: jest.fn((id: string) => {
                 const mockData: Record<string, { id: string; parents: { id: string }[] }> = {
                   p1: { id: 'p1', parents: [{ id: 'c1' }] }, // introduces a circular ref
@@ -313,6 +314,7 @@ describe('CategoryBaseService.checkCircularCategories', () => {
           provide: CATEGORY_DATA_LOADER,
           useValue: {
             withParentsLoader: {
+              clear: jest.fn().mockReturnThis(),
               load: jest.fn((id: string) => {
                 const mockData: Record<string, BaseCategoryEntity> = {
                   p1: { id: 'p1', parents: [] },

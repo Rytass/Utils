@@ -1,4 +1,4 @@
-import type { FusionSoapInput, FusionSoapOutput, FusionSoapRecord } from './soap';
+import type { FusionSoapInput, FusionSoapNestedInput, FusionSoapOutput } from './soap';
 
 /**
  * `CustomerAccount` SDO 的純量欄位載體（欄位名取自 pod 的 `CustomerAccount.xsd`）。
@@ -72,7 +72,10 @@ export interface CustomerAccountSiteFields {
   /** 對應的 TCA Party Site；建立站點時必填。 */
   PartySiteId: string;
   Status: string;
-  /** `Y`／`N`，是否為帳單地址。 */
+  /**
+   * 是否為帳單地址（bill-to）：`P` 主要、`Y` 一般、`N` 不是。
+   * 主要的 bill-to 地點回 `P` 而不是 `Y`，只比對 `Y` 會漏掉它。
+   */
   BillToIndicator: string;
   /** `Y`／`N`，是否為送貨地址。 */
   ShipToIndicator: string;
@@ -99,11 +102,11 @@ export interface CustomerAccountSiteFields {
 
 /** 建立／更新客戶帳戶站點的輸入。 */
 export interface CustomerAccountSiteInput extends FusionSoapInput<CustomerAccountSiteFields> {
-  readonly CustomerAccountSiteUse?: readonly FusionSoapRecord[];
-  readonly CustomerAccountContact?: readonly FusionSoapRecord[];
-  readonly OriginalSystemReference?: readonly FusionSoapRecord[];
-  readonly CustAcctSiteInformation?: FusionSoapRecord;
-  readonly CustAccountSiteGdf?: FusionSoapRecord;
+  readonly CustomerAccountSiteUse?: readonly FusionSoapNestedInput[];
+  readonly CustomerAccountContact?: readonly FusionSoapNestedInput[];
+  readonly OriginalSystemReference?: readonly FusionSoapNestedInput[];
+  readonly CustAcctSiteInformation?: FusionSoapNestedInput;
+  readonly CustAccountSiteGdf?: FusionSoapNestedInput;
 }
 
 /**
@@ -114,11 +117,11 @@ export interface CustomerAccountSiteInput extends FusionSoapInput<CustomerAccoun
  */
 export interface CustomerAccountInput extends FusionSoapInput<CustomerAccountFields> {
   readonly CustomerAccountSite?: readonly CustomerAccountSiteInput[];
-  readonly CustomerAccountContact?: readonly FusionSoapRecord[];
-  readonly CustomerAccountRelationship?: readonly FusionSoapRecord[];
-  readonly OriginalSystemReference?: readonly FusionSoapRecord[];
-  readonly CustAcctInformation?: FusionSoapRecord;
-  readonly CustAccountGdf?: FusionSoapRecord;
+  readonly CustomerAccountContact?: readonly FusionSoapNestedInput[];
+  readonly CustomerAccountRelationship?: readonly FusionSoapNestedInput[];
+  readonly OriginalSystemReference?: readonly FusionSoapNestedInput[];
+  readonly CustAcctInformation?: FusionSoapNestedInput;
+  readonly CustAccountGdf?: FusionSoapNestedInput;
 }
 
 /** Fusion 回傳的客戶帳戶站點。 */

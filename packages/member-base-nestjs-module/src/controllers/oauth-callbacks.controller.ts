@@ -1,24 +1,43 @@
-import { BadRequestException, Controller, Get, Inject, NotFoundException, Param, Query, Res } from '@nestjs/common';
-import { createHmac, randomBytes } from 'node:crypto';
-import jwt from 'jsonwebtoken';
-import { readCookie } from '../utils/read-cookie';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  Inject,
+  NotFoundException,
+  Optional,
+  Param,
+  Query,
+  Res,
+} from '@nestjs/common';
 import { IsPublic } from '../decorators/is-public.decorator';
 import { OAuth2Provider } from '../typings/oauth2-provider.interface';
 import {
   ACCESS_TOKEN_EXPIRATION,
-  ACCESS_TOKEN_SECRET,
   COOKIE_MODE,
   COOKIE_OPTIONS,
   OAUTH2_CLIENT_DEST_URL,
+  OAUTH2_MULTI_FACTOR_URL,
   OAUTH2_PROVIDERS,
   ACCESS_TOKEN_COOKIE_NAME,
   REFRESH_TOKEN_COOKIE_NAME,
   REFRESH_TOKEN_EXPIRATION,
 } from '../typings/member-base.tokens';
 import { OAuthService } from '../services/oauth.service';
-import { resolveCookieOptions, type CookieOptionsConfig } from '../utils/resolve-cookie-options';
+import type { CookieOptionsConfig } from '../utils/resolve-cookie-options';
+import { writeTokenCookies } from '../utils/write-token-cookies';
+import { multiFactorFragment, withFragmentParams } from '../utils/fragment-params';
+import { MultiFactorRequiredError, RedirectAuthTransactionError } from '../constants/errors/base.error';
+import { readCookie } from '../utils/read-cookie';
+import { resolveCookieOptions, type ResolvedCookieOptions } from '../utils/resolve-cookie-options';
+import { RELATIVE_BASE } from '../utils/fragment-params';
 import type { Response } from 'express';
 import type { TokenPairDto } from '../dto/token-pair.dto';
+
+const STATE_COOKIE_NAME = 'member_oauth_state';
+const STATE_COOKIE_MAX_AGE_MS = 10 * 60 * 1000;
+/** 32 random bytes in base64url. */
+const NONCE_LENGTH = 43;
 
 @Controller('/auth')
 export class OAuthCallbacksController {
@@ -41,25 +60,10 @@ export class OAuthCallbacksController {
     private readonly refreshTokenExpiration: number,
     @Inject(OAuthService)
     private readonly oauthService: OAuthService,
-    @Inject(ACCESS_TOKEN_SECRET)
-    private readonly transactionSecret: string = randomBytes(32).toString('hex'),
+    @Optional()
+    @Inject(OAUTH2_MULTI_FACTOR_URL)
+    private readonly multiFactorUrl: string | null = null,
   ) {}
-
-  private get transactionKey(): Buffer {
-    // A public pre-login transaction must never verify as an access token.
-    return createHmac('sha256', this.transactionSecret).update('member-oauth-transaction:v1').digest();
-  }
-
-  private transactionOptions(res: Response): ReturnType<typeof resolveCookieOptions> {
-    const options = resolveCookieOptions(res.req, this.cookieOptions);
-
-    return { ...options, sameSite: options.sameSite === 'strict' ? 'lax' : options.sameSite };
-  }
-
-  private requireCookieMode(): void {
-    if (!this.cookieMode)
-      throw new BadRequestException('Browser OAuth login requires cookieMode; URL bearer tokens are disabled');
-  }
 
   /**
    * Write the pair as cookies.
@@ -76,17 +80,72 @@ export class OAuthCallbacksController {
    * that clearing uses the same value.
    */
   private setTokenCookies(res: Response, tokenPair: TokenPairDto): void {
-    const common = resolveCookieOptions(res.req, this.cookieOptions);
+    writeTokenCookies(res.req, res, tokenPair, {
+      accessTokenCookieName: this.accessTokenCookieName,
+      refreshTokenCookieName: this.refreshTokenCookieName,
+      cookieOptions: this.cookieOptions,
+      accessTokenExpiration: this.accessTokenExpiration,
+      refreshTokenExpiration: this.refreshTokenExpiration,
+    });
+  }
 
-    res.cookie(this.accessTokenCookieName, tokenPair.accessToken, {
-      ...common,
-      maxAge: this.accessTokenExpiration * 1000,
+  /**
+   * Not `cookiePath`, which scopes the token cookies and may exclude `/auth`,
+   * and never `strict`, which is not sent on the way back from the provider.
+   */
+  private stateCookieOptions(res: Response): ResolvedCookieOptions {
+    return { ...resolveCookieOptions(res.req, this.cookieOptions), path: '/', sameSite: 'lax' };
+  }
+
+  /**
+   * Tie the authorization request to this browser: a nonce goes both into a
+   * cookie and onto the end of `state`. Appended rather than replacing, so an
+   * application's own `getState` value, constant or not, survives. The cookie
+   * names the channel too, so one provider cannot complete another's flow.
+   */
+  private redirectWithState(res: Response, channel: string, loginUrl: string): void {
+    const nonce = randomBytes(32).toString('base64url');
+    const url = new URL(loginUrl, RELATIVE_BASE);
+    const appState = url.searchParams.get('state');
+
+    url.searchParams.set('state', appState ? `${appState}.${nonce}` : nonce);
+
+    res.cookie(STATE_COOKIE_NAME, `${nonce}.${channel}`, {
+      ...this.stateCookieOptions(res),
+      maxAge: STATE_COOKIE_MAX_AGE_MS,
     });
 
-    res.cookie(this.refreshTokenCookieName, tokenPair.refreshToken, {
-      ...common,
-      maxAge: this.refreshTokenExpiration * 1000,
-    });
+    res.redirect(url.origin === RELATIVE_BASE ? `${url.pathname}${url.search}${url.hash}` : url.href);
+  }
+
+  /** Verify the callback's `state` and hand back the application's part of it. */
+  private consumeState(res: Response, channel: string, state: unknown): string | undefined {
+    const bound = readCookie(res.req, STATE_COOKIE_NAME);
+
+    res.clearCookie(STATE_COOKIE_NAME, this.stateCookieOptions(res));
+
+    const received = typeof state === 'string' ? state : '';
+    const boundary = received.length - NONCE_LENGTH;
+    const expected = Buffer.from(bound ?? '');
+    const actual = Buffer.from(`${received.slice(Math.max(boundary, 0))}.${channel}`);
+
+    if (
+      boundary < 0 ||
+      actual.length !== expected.length ||
+      !timingSafeEqual(actual, expected) ||
+      (boundary > 0 && received[boundary - 1] !== '.')
+    ) {
+      throw new RedirectAuthTransactionError('OAuth2 state is missing or does not match this browser');
+    }
+
+    return boundary > 0 ? received.slice(0, boundary - 1) : undefined;
+  }
+
+  /** Without cookies the pair could only travel in the URL, into logs and history. */
+  private requireCookieMode(): void {
+    if (!this.cookieMode) {
+      throw new BadRequestException('Browser OAuth2 login requires cookieMode');
+    }
   }
 
   @Get('/login/:channel')
@@ -100,39 +159,21 @@ export class OAuthCallbacksController {
 
     this.requireCookieMode();
 
-    const state = randomBytes(32).toString('base64url');
-    const transaction = jwt.sign({ state, channel }, this.transactionKey, {
-      algorithm: 'HS256',
-      audience: 'member-oauth-transaction',
-      expiresIn: 600,
-    });
-
-    res.cookie('member_oauth_tx', transaction, { ...this.transactionOptions(res), maxAge: 600_000 });
-
     switch (provider.channel) {
-      case 'google': {
-        const url = await this.oauthService.getGoogleOAuthLoginUrl(state);
-
-        res.redirect(url);
+      case 'google':
+        this.redirectWithState(res, channel, await this.oauthService.getGoogleOAuthLoginUrl());
 
         break;
-      }
 
-      case 'facebook': {
-        const url = await this.oauthService.getFacebookOAuthLoginUrl(state);
-
-        res.redirect(url);
+      case 'facebook':
+        this.redirectWithState(res, channel, await this.oauthService.getFacebookOAuthLoginUrl());
 
         break;
-      }
 
-      default: {
-        const url = await this.oauthService.getCustomOAuthLoginUrl(channel, state);
-
-        res.redirect(url);
+      default:
+        this.redirectWithState(res, channel, await this.oauthService.getCustomOAuthLoginUrl(channel));
 
         break;
-      }
     }
   }
 
@@ -144,44 +185,42 @@ export class OAuthCallbacksController {
     @Param('channel') channel: string,
     @Res() res: Response,
   ): Promise<void> {
-    this.requireCookieMode();
-
-    const transaction = res.req ? readCookie(res.req, 'member_oauth_tx') : undefined;
-
-    res.clearCookie('member_oauth_tx', this.transactionOptions(res));
-
-    try {
-      const claims = jwt.verify(transaction ?? '', this.transactionKey, {
-        algorithms: ['HS256'],
-        audience: 'member-oauth-transaction',
-      }) as { state?: string; channel?: string };
-
-      if (
-        typeof code !== 'string' ||
-        !code ||
-        typeof state !== 'string' ||
-        !state ||
-        claims.state !== state ||
-        claims.channel !== channel
-      ) {
-        throw new Error('Invalid transaction');
-      }
-    } catch {
-      throw new BadRequestException('Invalid OAuth transaction');
-    }
-
     const provider = this.providers.find(p => p.channel === channel);
 
     if (!provider) {
       throw new NotFoundException();
     }
 
+    this.requireCookieMode();
+
+    const appState = this.consumeState(res, channel, state);
+
+    try {
+      await this.completeCallback(code, appState, provider, res);
+    } catch (failure) {
+      if (!(failure instanceof MultiFactorRequiredError)) throw failure;
+
+      res.redirect(
+        withFragmentParams(this.multiFactorUrl ?? this.clientDestUrl, {
+          ...multiFactorFragment(failure.challenge),
+          ...(appState ? { state: appState } : {}),
+        }),
+      );
+    }
+  }
+
+  private async completeCallback(
+    code: string,
+    state: string | undefined,
+    provider: OAuth2Provider,
+    res: Response,
+  ): Promise<void> {
     const tokenPair =
       provider.channel === 'google'
         ? await this.oauthService.loginWithGoogleOAuth2Code(code, state)
         : provider.channel === 'facebook'
           ? await this.oauthService.loginWithFacebookOAuth2Code(code, state)
-          : await this.oauthService.loginWithCustomOAuth2Code(channel, code, state);
+          : await this.oauthService.loginWithCustomOAuth2Code(provider.channel, code, state);
 
     this.setTokenCookies(res, tokenPair);
     res.redirect(this.clientDestUrl);

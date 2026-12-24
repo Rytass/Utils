@@ -23,7 +23,8 @@ class MemberBaseService<T extends BaseMemberEntity = BaseMemberEntity> {
   login(account: string, password: string, ip?: string): Promise<TokenPairDto>;
   login(account: string, password: string, options?: LoginOptions): Promise<TokenPairDto>;
   refreshToken(refreshToken: string, options?: RefreshOptions): Promise<TokenPairDto>; // 每次輪替
-  issueTokenPair(member: T, options?: IssueTokenPairOptions): Promise<TokenPairDto>;
+  completeLogin(member: T, context: LoginContext): Promise<TokenPairDto>; // 自行驗證後登入；需要第二因子時丟 133
+  issueTokenPair(member: T, options?: IssueTokenPairOptions): Promise<TokenPairDto>; // 不是登入的 token
   issueTokenPairDetached(member: T, options?: IssueTokenPairOptions): TokenPairDto; // 同步版，寫入不等待
 
   // 登入工作階段

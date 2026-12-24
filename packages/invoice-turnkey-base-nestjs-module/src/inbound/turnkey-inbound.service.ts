@@ -128,8 +128,9 @@ export class TurnkeyInboundService {
       [numberField]: message.documentNumber,
     };
 
-    const current = (await manager.findOne(entity, { where, select: { status: true } })) as {
+    const current = (await manager.findOne(entity, { where, select: { status: true, voidedAt: true } })) as {
       readonly status: string;
+      readonly voidedAt?: Date | null;
     } | null;
 
     if (!current) return { outcome: 'UNMATCHED', events: [] };
@@ -159,6 +160,16 @@ export class TurnkeyInboundService {
       if (current.status === TurnkeyInvoiceStatus.SUBMITTED) {
         throw new Error(
           `${message.messageType} ${message.documentNumber} arrived before the local status left SUBMITTED`,
+        );
+      }
+
+      // 作廢確認可能比本地輪詢到作廢的 ProcessResult 還早：作廢仍在進行中就留到下一輪
+      const isVoidConfirmation =
+        message.messageType === TurnkeyMigMessageType.A0202 || message.messageType === TurnkeyMigMessageType.B0202;
+
+      if (isVoidConfirmation && current.voidedAt && current.status !== TurnkeyInvoiceStatus.FAILED) {
+        throw new Error(
+          `${message.messageType} ${message.documentNumber} arrived before the local status reached VOID_PENDING`,
         );
       }
 

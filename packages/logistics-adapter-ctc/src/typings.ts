@@ -59,9 +59,9 @@ export const CtcLogisticsStatusMap: { [key: string]: CtcLogisticsStatus } = {
   取消: 'CANCELLED',
 };
 
-export const CtcLogistics: CtcLogisticsInterface<CtcLogisticsStatus> = {
+/** Shared defaults; every merchant has to add its own `apiToken`. */
+export const CtcLogistics: Omit<CtcLogisticsInterface<CtcLogisticsStatus>, 'apiToken'> = {
   url: 'https://tms2.ctc-express.cloud/api/v1/customer/orders',
-  apiToken: 'c5a41fd4ab87598f47eda26c7c54f512',
   ignoreNotFound: true,
 };
 

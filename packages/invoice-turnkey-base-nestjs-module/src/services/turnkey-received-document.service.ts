@@ -6,6 +6,7 @@ import {
   TurnkeyReceivedDocumentStatus,
 } from '../models/turnkey-received-document.entity';
 import { TurnkeyMigMessageType } from '../typings/turnkey-enums';
+import { isScalarText } from '../utils/scalar-text';
 import { parseMigDateTime } from '../utils/taipei-time';
 import { TurnkeyValidationCode, TurnkeyValidationError } from '../validation/turnkey-validation-error';
 import { REPLIES, TurnkeyReplyAction } from './received-reply-specs';
@@ -72,7 +73,11 @@ export class TurnkeyReceivedDocumentService {
       throw fail(TurnkeyValidationCode.INVALID_STATE, '文件日期格式須為 yyyyMMdd', 'documentDate');
     }
 
-    if (action === 'rejectInvoice' && !options.reason?.trim()) {
+    const structured = (['reason', 'remark'] as const).find(field => !isScalarText(options[field]));
+
+    if (structured) throw fail(TurnkeyValidationCode.INVALID_STATE, '欄位需為字串', structured);
+
+    if (action === 'rejectInvoice' && !(typeof options.reason === 'string' && options.reason.trim())) {
       throw fail(TurnkeyValidationCode.INVALID_STATE, '退回原因必填', 'reason');
     }
 

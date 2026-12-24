@@ -29,10 +29,4 @@ type JPEGOptions = {
 } & JpegOptions;
 
 export type ImageTranscoderOptions =
-  | AVIFOptions
-  | HEIFOptions
-  | GIFOptions
-  | TIFFOptions
-  | PNGOptions
-  | WEBPOptions
-  | JPEGOptions;
+  AVIFOptions | HEIFOptions | GIFOptions | TIFFOptions | PNGOptions | WEBPOptions | JPEGOptions;

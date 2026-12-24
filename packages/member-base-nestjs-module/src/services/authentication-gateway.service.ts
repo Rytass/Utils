@@ -24,6 +24,7 @@ import {
   ExternalIdentityNotLinkedError,
 } from '../constants/errors/base.error';
 import { TokenPairDto } from '../dto/token-pair.dto';
+import { isMissing } from '../utils/is-missing';
 
 export { PASSWORD_CHANNEL } from '../constants/password-channel';
 
@@ -89,6 +90,18 @@ export class AuthenticationGateway<
     return provider;
   }
 
+  /**
+   * Add a provider after the module was configured, as the passkey login does.
+   * A channel can be registered once.
+   */
+  registerProvider(provider: AuthenticationProvider): void {
+    if (this.providers.some(({ channel }) => channel === provider.channel)) {
+      throw new AuthProviderMisconfiguredError(`Provider "${provider.channel}" is already registered`);
+    }
+
+    this.providers.push(provider);
+  }
+
   listProviders(): readonly AuthenticationProvider[] {
     return this.providers;
   }
@@ -143,11 +156,15 @@ export class AuthenticationGateway<
 
   /**
    * Authenticate and issue a member-base token pair.
+   *
+   * Throws `MultiFactorRequiredError` when the policy wants a second factor.
    */
   async login(channel: string, credentials: unknown, context?: AuthContext): Promise<TokenPairDto> {
-    const { member } = await this.authenticate(channel, credentials, context);
+    const { member, identity } = await this.authenticate(channel, credentials, context);
 
-    return this.memberBaseService.issueTokenPair(member, {
+    return this.memberBaseService.completeLogin(member, {
+      channel,
+      identity,
       domain: context?.domain,
       ip: context?.ip,
       userAgent: context?.userAgent,
@@ -166,6 +183,17 @@ export class AuthenticationGateway<
     await this.syncOnAuthenticate?.({ identity, member, provisioned: !before });
 
     return { member, identity };
+  }
+
+  /**
+   * Attach an external identity to a member deliberately.
+   *
+   * For a signed-in member linking another way to sign in. The caller has to
+   * have established both halves: who the member is, and — through
+   * `getProvider(channel).handleCallback()` — that the identity is theirs.
+   */
+  async linkIdentity(memberId: string, identity: AuthenticatedIdentity): Promise<void> {
+    await this.bind(memberId, identity);
   }
 
   /** Whether this identity already mapped to a member before resolution. */
@@ -192,6 +220,12 @@ export class AuthenticationGateway<
       }
 
       return member;
+    }
+
+    // A provider that could not tell who this is must not match anyone: an
+    // undefined identifier drops the condition from every lookup below.
+    if (isMissing(identity.identifier) || identity.identifier === '') {
+      throw new ExternalIdentityNotLinkedError();
     }
 
     const bound = await this.findBoundMember(identity);
@@ -231,6 +265,16 @@ export class AuthenticationGateway<
     const existing = await this.baseMemberRepo.findOne({ where: { account: identity.identifier } });
 
     if (!existing) return null;
+
+    // Matching an account name must not be a way around a second factor the
+    // member set up. Refused before the binding is written: written first, an
+    // abandoned attempt would leave the next one already linked.
+    if (
+      this.memberBaseService.loginGate &&
+      !(await this.memberBaseService.loginGate.allowsAutomaticLink(existing.id))
+    ) {
+      throw new ExternalIdentityNotLinkedError();
+    }
 
     await this.bind(existing.id, identity);
 

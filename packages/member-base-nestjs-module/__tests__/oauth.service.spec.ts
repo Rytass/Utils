@@ -4,6 +4,7 @@ import { OAuthService } from '../src/services/oauth.service';
 import { MemberBaseService } from '../src/services/member-base.service';
 import { BaseMemberEntity } from '../src/models/base-member.entity';
 import { MemberOAuthRecordEntity } from '../src/models/member-oauth-record.entity';
+import { ExternalIdentityNotLinkedError } from '../src/constants/errors/base.error';
 import type { OAuth2Provider } from '../src/typings/oauth2-provider.interface';
 
 jest.mock('axios', () => ({
@@ -55,7 +56,7 @@ interface Harness {
   readonly memberRepo: { findOne: jest.Mock };
   readonly recordRepo: { save: jest.Mock; createQueryBuilder: jest.Mock };
   readonly memberBaseService: {
-    issueTokenPair: jest.Mock;
+    completeLogin: jest.Mock;
     registerWithoutPassword: jest.Mock;
   };
   readonly setBoundRecord: (record: unknown) => void;
@@ -80,7 +81,7 @@ const buildHarness = (providers: OAuth2Provider[] = [GOOGLE_PROVIDER, FACEBOOK_P
   };
 
   const memberBaseService = {
-    issueTokenPair: jest.fn(async (member: BaseMemberEntity) => ({
+    completeLogin: jest.fn(async (member: BaseMemberEntity) => ({
       accessToken: `access-${member.id}`,
       refreshToken: `refresh-${member.id}`,
     })),
@@ -240,8 +241,12 @@ describe('OAuthService identity resolution', () => {
 
     expect(result.accessToken).toBe('access-bound-member');
     expect(result.refreshToken).toBe('refresh-bound-member');
-    expect(memberBaseService.issueTokenPair).toHaveBeenCalledTimes(1);
-    expect(memberBaseService.issueTokenPair).toHaveBeenCalledWith(boundMember);
+    expect(memberBaseService.completeLogin).toHaveBeenCalledTimes(1);
+    expect(memberBaseService.completeLogin).toHaveBeenCalledWith(boundMember, {
+      channel: 'google',
+      identity: { channel: 'google', identifier: 'user@example.com' },
+    });
+
     expect(recordRepo.save).not.toHaveBeenCalled();
     expect(memberBaseService.registerWithoutPassword).not.toHaveBeenCalled();
   });
@@ -252,9 +257,10 @@ describe('OAuthService identity resolution', () => {
     memberRepo.findOne.mockResolvedValue({ id: 'existing-member', account: 'user@example.com' });
     mockedAxios.post.mockResolvedValue({ data: { access_token: 'google-at' } });
     mockedAxios.get.mockResolvedValue({ data: { email: 'user@example.com', email_verified: true } });
-    await expect(service.loginWithGoogleOAuth2Code('code')).rejects.toBeInstanceOf(BadRequestException);
+
+    await expect(service.loginWithGoogleOAuth2Code('code')).rejects.toBeInstanceOf(ExternalIdentityNotLinkedError);
     expect(recordRepo.save).not.toHaveBeenCalled();
-    expect(memberBaseService.issueTokenPair).not.toHaveBeenCalled();
+    expect(memberBaseService.completeLogin).not.toHaveBeenCalled();
   });
 
   it('should provision a new passwordless member when nothing matches', async () => {
@@ -277,11 +283,11 @@ describe('OAuthService identity resolution', () => {
 
     expect(result.accessToken).toBe('access-new-fresh@example.com');
     expect(result.refreshToken).toBe('refresh-new-fresh@example.com');
-    expect(memberBaseService.issueTokenPair).toHaveBeenCalledTimes(1);
-    expect(memberBaseService.issueTokenPair).toHaveBeenCalledWith({
-      id: 'new-fresh@example.com',
-      account: 'fresh@example.com',
-    });
+    expect(memberBaseService.completeLogin).toHaveBeenCalledTimes(1);
+    expect(memberBaseService.completeLogin).toHaveBeenCalledWith(
+      { id: 'new-fresh@example.com', account: 'fresh@example.com' },
+      { channel: 'google', identity: { channel: 'google', identifier: 'fresh@example.com' } },
+    );
   });
 
   it('should never pass a casbin domain when signing oauth tokens', async () => {
@@ -292,10 +298,9 @@ describe('OAuthService identity resolution', () => {
 
     await service.loginWithGoogleOAuth2Code('code');
 
-    // The domain travels in issueTokenPair's second argument; oauth logins
-    // pass the member alone.
-    expect(memberBaseService.issueTokenPair).toHaveBeenCalledTimes(1);
-    expect(memberBaseService.issueTokenPair).toHaveBeenCalledWith(expect.objectContaining({ id: expect.any(String) }));
-    expect(memberBaseService.issueTokenPair.mock.calls[0]).toHaveLength(1);
+    // The domain travels in completeLogin's second argument; oauth logins name
+    // the channel and the identity there and nothing else.
+    expect(memberBaseService.completeLogin).toHaveBeenCalledTimes(1);
+    expect(memberBaseService.completeLogin.mock.calls[0][1]).not.toHaveProperty('domain');
   });
 });

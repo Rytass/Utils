@@ -1,5 +1,6 @@
 import { ModuleMetadata, Type } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import type { TurnkeySubmissionTransportOptions } from './turnkey-submission-transport';
 
 export interface TurnkeyBaseModuleOptions {
   /** Turnkey 的 /data（與 Turnkey 共用的 volume），必填 */
@@ -15,9 +16,16 @@ export interface TurnkeyBaseModuleOptions {
     readonly inbound?: boolean;
     /** 處理完的 RecvTarget 檔搬到哪裡，預設 `<dataPath>/sidecar/inbound` */
     readonly inboundArchivePath?: string;
+    /** 是否匯入 Unpack/BAK/E0501 的配號檔建立字軌，預設 true */
+    readonly assignmentFiles?: boolean;
     /** WRITTEN 超過幾分鐘仍無結果就發出 submission.stalled（不改狀態），預設 120 */
     readonly stalledAfterMinutes?: number;
   };
+  /**
+   * 是否允許 register() 手動登錄字軌，預設 true。設 false 時字軌只能由 E0501 配號檔匯入，
+   * register() 丟出 MANUAL_TRACK_REGISTRATION_DISABLED
+   */
+  readonly allowManualTrackRegistration?: boolean;
   readonly validation?: {
     /** B2C，預設 48 */
     readonly issueDeadlineHours?: number;
@@ -39,6 +47,8 @@ export interface TurnkeyBaseModuleOptions {
     /** 熱感紙寬度（mm），預設 57 */
     readonly paperWidthMm?: number;
   };
+  /** 送件傳輸層的抽換點；未設定時所有送件走內建的 `turnkey`（寫進 UpCast），行為與未提供此選項相同 */
+  readonly transports?: TurnkeySubmissionTransportOptions;
   /** 加密 turnkey_companies 的 QR Code 金鑰等欄位 */
   readonly secretEncryptionKey: string;
 }

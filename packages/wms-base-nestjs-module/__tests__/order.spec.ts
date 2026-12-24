@@ -1,3 +1,4 @@
+import '../__mocks__/sqlite-column-types';
 import { Test, TestingModule } from '@nestjs/testing';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ChildEntity, Column, Repository } from 'typeorm';
@@ -48,7 +49,7 @@ describe('order', () => {
     module = await Test.createTestingModule({
       imports: [
         TypeOrmModule.forRoot({
-          type: 'sqlite',
+          type: 'better-sqlite3',
           database: ':memory:',
           autoLoadEntities: true,
           synchronize: true,
@@ -218,7 +219,7 @@ describe('order with allowNegativeStock', () => {
     module = await Test.createTestingModule({
       imports: [
         TypeOrmModule.forRoot({
-          type: 'sqlite',
+          type: 'better-sqlite3',
           database: ':memory:',
           autoLoadEntities: true,
           synchronize: true,

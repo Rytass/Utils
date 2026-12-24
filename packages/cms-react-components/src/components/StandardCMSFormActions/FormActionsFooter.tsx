@@ -104,13 +104,15 @@ const FormActionsFooter = <T extends FieldValues>({
   const onAction = useCallback(async () => {
     setActing(true);
 
-    if (onActionProps) {
-      await onActionProps(values);
-    } else {
-      await actionButton.onAction?.();
+    try {
+      if (onActionProps) {
+        await onActionProps(values);
+      } else {
+        await actionButton.onAction?.();
+      }
+    } finally {
+      setActing(false);
     }
-
-    setActing(false);
   }, [actionButton, onActionProps, values]);
 
   return (

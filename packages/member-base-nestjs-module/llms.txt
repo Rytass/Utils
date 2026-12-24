@@ -17,9 +17,36 @@ Nothing is pulled in by importing the package root: an entry point you never imp
 | `@rytass/member-base-nestjs-module/ldap` | `LdapAuthProvider` | `ldapts` |
 | `@rytass/member-base-nestjs-module/entra` | `EntraAuthProvider`, `EntraDirectoryProvider` | — (built-in `fetch`) |
 | `@rytass/member-base-nestjs-module/oidc-provider` | `MemberBaseOidcProviderModule` (issuer) | `oidc-provider` |
+| `@rytass/member-base-nestjs-module/mfa` | `MemberBaseMultiFactorModule` (TOTP, recovery codes, passkeys) | `@simplewebauthn/server` 13 or 14, for passkeys only |
 
 Required peers: `@nestjs/common`, `@nestjs/core`, `@nestjs/typeorm`, `typeorm`, `argon2`, `jsonwebtoken`.
-Optional peers: `typeorm-adapter` (when `casbinAdapterOptions` is set), `@nestjs/graphql` + `graphql`, `ldapts`, `oidc-provider`.
+Optional peers: `typeorm-adapter` (when `casbinAdapterOptions` is set), `@nestjs/graphql` + `graphql`, `ldapts`, `oidc-provider`, `@simplewebauthn/server`.
+
+## Multi-Factor Authentication and Passkeys
+
+```typescript
+import { MemberBaseMultiFactorModule, MultiFactorService, MultiFactorEnrollmentService, RequireMultiFactor } from '@rytass/member-base-nestjs-module/mfa';
+
+MemberBaseMultiFactorModule.forRoot({           // forRootAsync too; import next to MemberBaseModule
+  encryptionKey: process.env.MFA_ENCRYPTION_KEY, // required with totp; >= 32 random characters
+  totp: { issuer: 'Acme' },                      // omit to turn off
+  passkey: { rpId: 'example.com', rpName: 'Acme', origins: ['https://app.example.com'] }, // omit to turn off
+  policy: { channels: { password: 'enrolled' }, otherChannels: 'never', resolve, existingSessions: 'allow' },
+});
+// MemberBaseModule.forRoot({ requireLoginGate: true }) refuses to boot when the import above is missing
+```
+
+- Every login path throws `MultiFactorRequiredError` (400, code 133) in place of returning tokens when a second factor is due. Its body (GraphQL: `extensions.originalError`) is `{ mfaToken, expiresIn, methods, enrollmentRequired, enrollableMethods }`.
+- `multiFactorService.completeMultiFactor(mfaToken, proof)` returns the token pair. `proof`: `{ method: 'totp' | 'recovery_code', code }`, `{ method: 'passkey', challengeToken, response }`, `{ method: 'enrollment', proofToken }`.
+- Passkey as the second factor: `beginPasskeyAssertion(mfaToken)` first. Passkey alone: `beginPasskeyLogin()`, then `authenticationGateway.login('passkey', { challengeToken, response })`.
+- Enrol: `beginTotpEnrollment(actor)` / `confirmTotpEnrollment(enrollmentToken, code)`; `beginPasskeyEnrollment(actor)` / `confirmPasskeyEnrollment(enrollmentToken, response)`. `actor` is `{ payload, password? }` or, when a login demands enrolment, `{ mfaToken }`. The first factor needs the password; later changes need a recent second factor.
+- Manage: `listFactors`, `renameFactor`, `removeFactor`, `regenerateRecoveryCodes`, `resetMember` (administrative).
+- Step-up: `@RequireMultiFactor({ maxAge? })`, `beginStepUp(payload)`, `completeStepUp(payload, mfaToken, proof)`.
+- External channels (LDAP, Entra, OIDC, OAuth2) are NOT asked for a second factor unless `policy.otherChannels` or `policy.channels` says so.
+- With `/mfa` in use, `issueTokenPair(member)` throws code 142. Use `completeLogin(member, { channel })` (plus `identity` from the gateway for an external channel; without it the password policy applies), or `{ multiFactor: 'bypass' }` for tokens that are not a login.
+- Without `autoLoadEntities`, add `...MULTI_FACTOR_ENTITIES` to the DataSource.
+- OIDC interaction API additions: `POST /mfa`, `/mfa/begin`, `/passkey/begin`; `/login` answers 401 with the challenge. List `'passkey'` in `interaction.allowedChannels` if that is set.
+- Codes: 133 required, 134 wrong answer, 135 locked (`retryAt`), 136 token invalid (start again), 137 step-up needed (403), 138 method unavailable, 139 limit reached, 140 not found, 141 session refused, 142 application error (500).
 
 ## Module Configuration
 
@@ -145,7 +172,8 @@ await memberBaseService.registerWithoutPassword(account, memberOptions?);
 // Authentication — returns { accessToken, refreshToken }
 await memberBaseService.login(account, password, { ip, domain, userAgent });
 await memberBaseService.refreshToken(refreshToken, { domain }); // rotates: the token presented stops working
-await memberBaseService.issueTokenPair(member, { domain, ip, userAgent }); // issue outside of login()
+await memberBaseService.completeLogin(member, { channel, domain, ip, userAgent }); // sign in outside of login(); applies multi-factor
+await memberBaseService.issueTokenPair(member, { domain, ip, userAgent }); // tokens that are not a login
 memberBaseService.issueTokenPairDetached(member, { domain, ip, userAgent }); // same, for code that cannot await
 
 // Sessions — every login opens a row in member_sessions
@@ -595,6 +623,7 @@ Note: `oidc-provider` is ESM-only and is loaded through an opaque dynamic import
 | `member_oauth_records` | package root, always |
 | `casbin_rule`, or `casbinRuleEntity`'s table | `casbinAdapterOptions` |
 | `oidc_payloads`, `oidc_clients` | importing `/oidc-provider` only |
+| `member_totp_credentials`, `member_passkeys`, `member_recovery_codes`, `member_multi_factor_states`, `member_multi_factor_consumed_tokens` | importing `/mfa` only |
 
 Entities: `BaseMemberEntity`, `MemberLoginLogEntity`, `MemberPasswordHistoryEntity`, `MemberOAuthRecordEntity`, `OidcPayloadEntity`, `OidcClientEntity`.
 
