@@ -249,3 +249,16 @@ describe('resolveReturnTo', () => {
     });
   });
 });
+
+describe('resolveReturnTo dot segments', () => {
+  it.each(['/..//evil.example', '/.//evil.example/path', '/.\\\\evil.example', '/a/%2e%2e//evil.example'])(
+    'should not turn %s into another host',
+    returnTo => {
+      expect(resolveReturnTo(returnTo, ['/'], '/home')).toBe('/home');
+    },
+  );
+
+  it('should still follow dot segments that stay on this origin', () => {
+    expect(resolveReturnTo('/a/../dashboard', ['/'], '/home')).toBe('/dashboard');
+  });
+});
