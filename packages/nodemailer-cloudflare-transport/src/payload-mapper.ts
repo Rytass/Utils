@@ -90,7 +90,10 @@ const mapAttachment = async (mail: MailMessage, attachment: Mail.Attachment): Pr
     content: content.toString('base64'),
     filename: typeof attachment.filename === 'string' ? attachment.filename : (attachment.cid ?? 'attachment'),
     type: attachment.contentType,
-    disposition: attachment.contentDisposition ?? (attachment.cid ? 'inline' : 'attachment'),
+    // Nodemailer types this as a plain string; Cloudflare validates the value itself.
+    disposition:
+      (attachment.contentDisposition as CloudflareAttachment['disposition']) ??
+      (attachment.cid ? 'inline' : 'attachment'),
   };
 };
 

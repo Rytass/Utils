@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   ErrorCode,
   InputFile,
@@ -19,7 +20,6 @@ import { Upload } from '@aws-sdk/lib-storage';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { PassThrough, Readable } from 'stream';
 import { pipeline } from 'stream/promises';
-import { v4 as uuid } from 'uuid';
 import { StorageS3Options } from './typings';
 
 export class StorageS3Service extends Storage<StorageS3Options> {
@@ -110,7 +110,7 @@ export class StorageS3Service extends Storage<StorageS3Options> {
       return { key: givenFilename };
     }
 
-    const tempFilename = uuid();
+    const tempFilename = randomUUID();
     const uploadStream = new PassThrough();
 
     const getFilenamePromise = this.getStreamFilename(stream);

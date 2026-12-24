@@ -27,7 +27,7 @@
     "url": "https://github.com/Rytass/Utils/issues"
   },
   "dependencies": {
-    "@xyflow/react": "^12.10.1"
+    "@xyflow/react": "^12.12.1"
   },
   "peerDependencies": {
     "@mezzanine-ui/react": "*",
@@ -36,8 +36,8 @@
     "react-hook-form": "*"
   },
   "devDependencies": {
-    "@storybook/addon-docs": "^10.3.5",
-    "@storybook/react-vite": "^10.3.5",
-    "storybook": "^10.3.5"
+    "@storybook/addon-docs": "^11.1.0",
+    "@storybook/react-vite": "^11.1.0",
+    "storybook": "^11.1.0"
   }
 }

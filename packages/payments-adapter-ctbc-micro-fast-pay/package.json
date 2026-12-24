@@ -26,18 +26,18 @@
   },
   "dependencies": {
     "@rytass/payments": "^0.3.0",
-    "axios": "^1.16.1",
+    "axios": "^1.23.0",
     "debug": "^4.4.3",
-    "iconv-lite": "^0.7.2",
-    "lru-cache": "^11.2.6",
+    "iconv-lite": "^0.7.3",
+    "lru-cache": "^11.6.6",
     "luxon": "^3.7.2",
-    "soap": "^1.7.1"
+    "soap": "^1.15.0"
   },
   "peerDependencies": {
     "@ngrok/ngrok": ">=1"
   },
   "devDependencies": {
-    "@types/debug": "^4.1.12"
+    "@types/debug": "^4.1.13"
   },
   "peerDependenciesMeta": {
     "@ngrok/ngrok": {

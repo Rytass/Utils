@@ -1,6 +1,6 @@
 import { BadRequestException, Inject, Injectable, InternalServerErrorException } from '@nestjs/common';
 import { BaseCategoryEntity } from '../models/base-category.entity';
-import { DataSource, DeepPartial, FindOneOptions, FindOptionsWhere, In, Repository, SelectQueryBuilder } from 'typeorm';
+import { DataSource, DeepPartial, FindOneOptions, FindOptionsRelations, FindOptionsWhere, In, Repository, SelectQueryBuilder } from 'typeorm';
 import {
   CATEGORY_DATA_LOADER,
   CIRCULAR_CATEGORY_MODE,
@@ -249,7 +249,7 @@ export class CategoryBaseService<
         where: {
           id: In(options.parentIds?.length ? options.parentIds : [options.parentId]),
         } as FindOptionsWhere<C>,
-        relations: ['parents'],
+        relations: { parents: true } as FindOptionsRelations<C>,
       })) as C[];
 
       if (parentCategories.length !== (options.parentIds?.length ?? 1)) {
@@ -262,7 +262,7 @@ export class CategoryBaseService<
         where: {
           id: options.parentId,
         } as FindOptionsWhere<C>,
-        relations: ['parents'],
+        relations: { parents: true } as FindOptionsRelations<C>,
       })) as C;
 
       if (!parentCategory) {

@@ -27,6 +27,6 @@
   },
   "dependencies": {
     "@rytass/storages": "^0.3.1",
-    "@vercel/blob": "^2.4.0"
+    "@vercel/blob": "^2.9.0"
   }
 }

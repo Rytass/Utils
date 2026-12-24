@@ -1234,7 +1234,7 @@ export class ArticleBaseService<
 
     const article = await this.baseArticleRepo.findOne({
       where: { id },
-      relations: ['categories'],
+      relations: { categories: true },
     });
 
     if (!article) {

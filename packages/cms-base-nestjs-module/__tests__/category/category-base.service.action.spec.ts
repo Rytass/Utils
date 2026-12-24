@@ -472,7 +472,7 @@ describe('CategoryBaseService - update', () => {
 
     expect(baseCategoryRepo.find).toHaveBeenCalledWith({
       where: { id: In(['p1']) },
-      relations: ['parents'],
+      relations: { parents: true },
     });
 
     expect(queryRunner.commitTransaction).toHaveBeenCalled();
@@ -537,7 +537,7 @@ describe('CategoryBaseService - update', () => {
 
     expect(baseCategoryRepo.find).toHaveBeenCalledWith({
       where: { id: In(['p1']) },
-      relations: ['parents'],
+      relations: { parents: true },
     });
 
     expect(result).toEqual({ id: 'cat-id' });
