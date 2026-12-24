@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.2.2](https://github.com/Rytass/Utils/compare/%40rytass%2Fstorages-adapter-azure-blob%400.2.1...%40rytass%2Fstorages-adapter-azure-blob%400.2.2) (2026-12-24)
+
+### Bug Fixes
+
+- **storages-adapter-azure-blob:** read buffers from the node response stream ([f3a1272](https://github.com/Rytass/Utils/commit/f3a1272d493975efe7c30ffbb8e24992a1083fa1))
+
 ## [0.2.1](https://github.com/Rytass/Utils/compare/@rytass/storages-adapter-azure-blob@0.2.0...@rytass/storages-adapter-azure-blob@0.2.1) (2026-10-19)
 
 ### Bug Fixes

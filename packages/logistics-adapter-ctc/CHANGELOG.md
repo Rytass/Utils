@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.4.1](https://github.com/Rytass/Utils/compare/%40rytass%2Flogistics-adapter-ctc%400.4.0...%40rytass%2Flogistics-adapter-ctc%400.4.1) (2026-12-24)
+
+### Bug Fixes
+
+- **logistics-adapter-ctc:** keep tracking numbers inside their path segment ([6aa4a47](https://github.com/Rytass/Utils/commit/6aa4a479d8ba25347f854999ec35dd0da3d4172b))
+
 # [0.4.0](https://github.com/Rytass/Utils/compare/@rytass/logistics-adapter-ctc@0.3.9...@rytass/logistics-adapter-ctc@0.4.0) (2026-08-02)
 
 ### Bug Fixes

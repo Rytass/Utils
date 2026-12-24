@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.17.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fmember-base-nestjs-module%400.17.0...%40rytass%2Fmember-base-nestjs-module%400.17.1) (2026-12-24)
+
+### Bug Fixes
+
+- **member-base-nestjs-module:** bind userinfo to the verified id token and match issuers exactly ([8c233a9](https://github.com/Rytass/Utils/commit/8c233a97c55a414ec65db52519d781fc44e2b452))
+- **member-base-nestjs-module:** close an open redirect through dot segments in returnTo ([e995c53](https://github.com/Rytass/Utils/commit/e995c5348f7384bd30d8d5e35f5953b6b510ea88))
+- **member-base-nestjs-module:** do not treat a graph collection as a user ([ce7d915](https://github.com/Rytass/Utils/commit/ce7d91569f094b127229d00d699e82414b607750))
+- **member-base-nestjs-module:** drop a type import Nest 12 no longer exposes ([084fc8e](https://github.com/Rytass/Utils/commit/084fc8e69a87b631815f3c9ea4942a815908e5cc))
+- **member-base-nestjs-module:** encode the oauth state placed on the redirect url ([7db5d13](https://github.com/Rytass/Utils/commit/7db5d139b781055a635f893e64663d7337988f66))
+- **member-base-nestjs-module:** refuse lookups with a missing key and make reset links single use ([66c429d](https://github.com/Rytass/Utils/commit/66c429dfbdbded9e8306c0ba34c3ce5797cc6455))
+- **member-base-nestjs-module:** reset a stateful password policy expression before testing ([96276df](https://github.com/Rytass/Utils/commit/96276dfa19e4b3b2dcdfccf6531e913d279d12c3))
+
 # [0.17.0](https://github.com/Rytass/Utils/compare/@rytass/member-base-nestjs-module@0.16.0...@rytass/member-base-nestjs-module@0.17.0) (2026-12-17)
 
 ### Bug Fixes

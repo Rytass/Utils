@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.3.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fpayments-adapter-happy-card%400.3.0...%40rytass%2Fpayments-adapter-happy-card%400.3.1) (2026-12-24)
+
+### Bug Fixes
+
+- **payments-adapter-happy-card:** block overlapping requests and stale error codes ([c4c11a6](https://github.com/Rytass/Utils/commit/c4c11a6d1e948f14811c85be7ea7e4298dd24e5f))
+
 # [0.3.0](https://github.com/Rytass/Utils/compare/@rytass/payments-adapter-happy-card@0.2.11...@rytass/payments-adapter-happy-card@0.3.0) (2026-08-02)
 
 ### Bug Fixes

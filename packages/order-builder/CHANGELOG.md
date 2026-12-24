@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.1.1](https://github.com/Rytass/Utils/compare/%40rytass%2Forder-builder%400.1.0...%40rytass%2Forder-builder%400.1.1) (2026-12-24)
+
+### Bug Fixes
+
+- **order-builder:** do not mutate the configured free shipping conditions ([7099dbf](https://github.com/Rytass/Utils/commit/7099dbfd701de975109691300246441c731c766c))
+
 # [0.1.0](https://github.com/Rytass/Utils/compare/@rytass/order-builder@0.0.25...@rytass/order-builder@0.1.0) (2026-08-02)
 
 **Note:** Version bump only for package @rytass/order-builder

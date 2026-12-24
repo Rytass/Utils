@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.2.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fpayments-adapter-icash-pay%400.2.0...%40rytass%2Fpayments-adapter-icash-pay%400.2.1) (2026-12-24)
+
+### Bug Fixes
+
+- **payments-adapter-icash-pay:** block overlapping commits and stale error codes ([fc04875](https://github.com/Rytass/Utils/commit/fc048756a7130080ffcc1f739ae48e664e759b6e))
+- **payments-adapter-icash-pay:** preserve the debug namespaces of the host application ([5fcc9c2](https://github.com/Rytass/Utils/commit/5fcc9c2cfbffbcabdde8969038743107e13b27eb))
+
 # [0.2.0](https://github.com/Rytass/Utils/compare/@rytass/payments-adapter-icash-pay@0.1.11...@rytass/payments-adapter-icash-pay@0.2.0) (2026-08-02)
 
 ### Bug Fixes

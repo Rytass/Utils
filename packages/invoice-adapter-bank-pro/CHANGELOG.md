@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.3.1](https://github.com/Rytass/Utils/compare/%40rytass%2Finvoice-adapter-bank-pro%400.3.0...%40rytass%2Finvoice-adapter-bank-pro%400.3.1) (2026-12-24)
+
+### Bug Fixes
+
+- **invoice-adapter-bank-pro:** report nillified invoices as void and implement allowance invalid ([196111d](https://github.com/Rytass/Utils/commit/196111d86d6d1914703f6b113bbffe3c604245a5))
+
 # [0.3.0](https://github.com/Rytass/Utils/compare/@rytass/invoice-adapter-bank-pro@0.2.19...@rytass/invoice-adapter-bank-pro@0.3.0) (2026-08-02)
 
 ### Bug Fixes

@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.6.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fsecret-adapter-vault-nestjs%400.6.0...%40rytass%2Fsecret-adapter-vault-nestjs%400.6.1) (2026-12-24)
+
+### Bug Fixes
+
+- **secret-adapter-vault-nestjs:** keep using vault after a runtime error ([1bfb0fe](https://github.com/Rytass/Utils/commit/1bfb0fe539aaabf58d82ba559c6aac061c59b944))
+
 # [0.6.0](https://github.com/Rytass/Utils/compare/@rytass/secret-adapter-vault-nestjs@0.5.2...@rytass/secret-adapter-vault-nestjs@0.6.0) (2026-08-02)
 
 ### Bug Fixes

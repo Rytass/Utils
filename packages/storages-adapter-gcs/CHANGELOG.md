@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.4.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fstorages-adapter-gcs%400.4.0...%40rytass%2Fstorages-adapter-gcs%400.4.1) (2026-12-24)
+
+**Note:** Version bump only for package @rytass/storages-adapter-gcs
+
 # [0.4.0](https://github.com/Rytass/Utils/compare/@rytass/storages-adapter-gcs@0.3.0...@rytass/storages-adapter-gcs@0.4.0) (2026-10-19)
 
 ### Bug Fixes

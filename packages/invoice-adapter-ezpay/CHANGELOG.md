@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.5.1](https://github.com/Rytass/Utils/compare/%40rytass%2Finvoice-adapter-ezpay%400.5.0...%40rytass%2Finvoice-adapter-ezpay%400.5.1) (2026-12-24)
+
+### Bug Fixes
+
+- **invoice-adapter-ezpay:** strip the full padding from validation results ([1273ade](https://github.com/Rytass/Utils/commit/1273adeee09e4c4dbb2806e94005c6a94f582ac6))
+
 # [0.5.0](https://github.com/Rytass/Utils/compare/@rytass/invoice-adapter-ezpay@0.4.13...@rytass/invoice-adapter-ezpay@0.5.0) (2026-08-02)
 
 ### Bug Fixes

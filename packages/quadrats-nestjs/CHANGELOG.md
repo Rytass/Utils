@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.2.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fquadrats-nestjs%400.2.0...%40rytass%2Fquadrats-nestjs%400.2.1) (2026-12-24)
+
+### Bug Fixes
+
+- **quadrats-nestjs:** send only credentials as auth and honour imports in forRootAsync ([5325f3a](https://github.com/Rytass/Utils/commit/5325f3a8217c604705a8063464c33be059b98439))
+
 # [0.2.0](https://github.com/Rytass/Utils/compare/@rytass/quadrats-nestjs@0.1.16...@rytass/quadrats-nestjs@0.2.0) (2026-08-02)
 
 ### Bug Fixes

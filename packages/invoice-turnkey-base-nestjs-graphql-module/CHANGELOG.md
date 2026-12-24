@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.1.7](https://github.com/Rytass/Utils/compare/%40rytass%2Finvoice-turnkey-base-nestjs-graphql-module%400.1.6...%40rytass%2Finvoice-turnkey-base-nestjs-graphql-module%400.1.7) (2026-12-24)
+
+### Bug Fixes
+
+- **invoice-turnkey-base-nestjs-graphql-module:** require a well-formed submission id ([68baca1](https://github.com/Rytass/Utils/commit/68baca18f5ec1b2997c08d9a6504dd6574ca42b6))
+
 ## [0.1.6](https://github.com/Rytass/Utils/compare/@rytass/invoice-turnkey-base-nestjs-graphql-module@0.1.5...@rytass/invoice-turnkey-base-nestjs-graphql-module@0.1.6) (2026-12-02)
 
 ### Features

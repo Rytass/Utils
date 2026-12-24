@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.5.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fpayments-adapter-ecpay%400.5.0...%40rytass%2Fpayments-adapter-ecpay%400.5.1) (2026-12-24)
+
+### Bug Fixes
+
+- **payments-adapter-ecpay:** escape form values and guard order state and concurrent refunds ([b2945ff](https://github.com/Rytass/Utils/commit/b2945ff19885b7febcaeec32cbe2c57725e0dd3d))
+- **payments-adapter-ecpay:** parse DoAction responses and harden the callback server ([2463b4f](https://github.com/Rytass/Utils/commit/2463b4fdf32489afdab49e83c08df2aa3a7ba325))
+- **payments-adapter-ecpay:** settle pending issuance polls when the ticket gateway is destroyed ([cb814a9](https://github.com/Rytass/Utils/commit/cb814a93e01dacb0a94244c6c16d7338b304253d))
+
 # [0.5.0](https://github.com/Rytass/Utils/compare/@rytass/payments-adapter-ecpay@0.4.16...@rytass/payments-adapter-ecpay@0.5.0) (2026-08-02)
 
 ### Bug Fixes

@@ -1,6 +1,6 @@
 {
   "name": "@rytass/invoice-turnkey-base-nestjs-module",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Rytass Invoice NestJS Base Module for the MOF e-Invoice Turnkey",
   "keywords": [
     "rytass",

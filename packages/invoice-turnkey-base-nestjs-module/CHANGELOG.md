@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.1.7](https://github.com/Rytass/Utils/compare/%40rytass%2Finvoice-turnkey-base-nestjs-module%400.1.6...%40rytass%2Finvoice-turnkey-base-nestjs-module%400.1.7) (2026-12-24)
+
+### Bug Fixes
+
+- **invoice-turnkey-base-nestjs-module:** finish the running tick on shutdown and stop stuck submissions starving others ([5e1a058](https://github.com/Rytass/Utils/commit/5e1a05894c9f055bf5eb4113f15f57fb9888f3a2))
+- **invoice-turnkey-base-nestjs-module:** tighten allowance limits, void confirmations and text fields ([78db6d7](https://github.com/Rytass/Utils/commit/78db6d75a626d127fb9b904a55761de3088daefc))
+
+### Performance Improvements
+
+- **invoice-turnkey-base-nestjs-module:** cache parsed print fonts ([f26538c](https://github.com/Rytass/Utils/commit/f26538c3b4e613a9ed5890106e2204f28f5b1c6d))
+
 ## [0.1.6](https://github.com/Rytass/Utils/compare/@rytass/invoice-turnkey-base-nestjs-module@0.1.5...@rytass/invoice-turnkey-base-nestjs-module@0.1.6) (2026-12-02)
 
 ### Bug Fixes

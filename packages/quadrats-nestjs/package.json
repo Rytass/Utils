@@ -1,6 +1,6 @@
 {
   "name": "@rytass/quadrats-nestjs",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Quadrats CMS Nestjs Module",
   "keywords": [
     "quadrats",

@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.6.1](https://github.com/Rytass/Utils/compare/%40rytass%2Finvoice-adapter-ecpay%400.6.0...%40rytass%2Finvoice-adapter-ecpay%400.6.1) (2026-12-24)
+
+### Bug Fixes
+
+- **invoice-adapter-ecpay:** decrypt invoice list data when it arrives encrypted ([d093581](https://github.com/Rytass/Utils/commit/d093581fdc87d57993a3e9951dc21e46580a4240))
+
 # [0.6.0](https://github.com/Rytass/Utils/compare/@rytass/invoice-adapter-ecpay@0.5.13...@rytass/invoice-adapter-ecpay@0.6.0) (2026-08-02)
 
 ### Bug Fixes

@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.5.1](https://github.com/Rytass/Utils/compare/%40rytass%2Finvoice%400.5.0...%40rytass%2Finvoice%400.5.1) (2026-12-24)
+
+**Note:** Version bump only for package @rytass/invoice
+
 # [0.5.0](https://github.com/Rytass/Utils/compare/@rytass/invoice@0.4.10...@rytass/invoice@0.5.0) (2026-08-02)
 
 ### Bug Fixes

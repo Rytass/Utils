@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.4.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fwms-map-react-components%400.4.0...%40rytass%2Fwms-map-react-components%400.4.1) (2026-12-24)
+
+### Bug Fixes
+
+- **wms-map-react-components:** bound the background sample cache ([d3e02a8](https://github.com/Rytass/Utils/commit/d3e02a8bdf86da22bfdec7da8bfe90079f50c9cc))
+- **wms-map-react-components:** give copies unique ids and record them in history ([a3baf43](https://github.com/Rytass/Utils/commit/a3baf439c237a5c1b9cd7728534140c3f29dc13b))
+
+### Performance Improvements
+
+- **wms-map-react-components:** drop console output from hot paths ([6ac0acd](https://github.com/Rytass/Utils/commit/6ac0acd7543c84093fad9fd2817bfa6412f84e35))
+
 # [0.4.0](https://github.com/Rytass/Utils/compare/@rytass/wms-map-react-components@0.3.0...@rytass/wms-map-react-components@0.4.0) (2026-11-18)
 
 ### Features

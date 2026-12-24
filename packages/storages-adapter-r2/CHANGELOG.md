@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.5.2](https://github.com/Rytass/Utils/compare/%40rytass%2Fstorages-adapter-r2%400.5.1...%40rytass%2Fstorages-adapter-r2%400.5.2) (2026-12-24)
+
+### Bug Fixes
+
+- **storages-adapter-r2:** apply the detected content type when copying ([4173202](https://github.com/Rytass/Utils/commit/41732026dfdb7a001cdccc5c3429e31cf7a52e79))
+
 ## [0.5.1](https://github.com/Rytass/Utils/compare/@rytass/storages-adapter-r2@0.5.0...@rytass/storages-adapter-r2@0.5.1) (2026-10-19)
 
 ### Bug Fixes

@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.3.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fcms-base-nestjs-graphql-module%400.3.0...%40rytass%2Fcms-base-nestjs-graphql-module%400.3.1) (2026-12-24)
+
+### Bug Fixes
+
+- **cms-base-nestjs-graphql-module:** record the signer and default the category name language ([8c92e94](https://github.com/Rytass/Utils/commit/8c92e94860df28c658d5319b9cab81367761e41e))
+
 # [0.3.0](https://github.com/Rytass/Utils/compare/@rytass/cms-base-nestjs-graphql-module@0.2.0...@rytass/cms-base-nestjs-graphql-module@0.3.0) (2026-11-05)
 
 - fix(cms-base-nestjs-graphql-module)!: stop exposing member account on public Article.releasedBy ([00befe1](https://github.com/Rytass/Utils/commit/00befe1ce1f08fe9cbd55a6663b9b89ee839b774))

@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.2.2](https://github.com/Rytass/Utils/compare/%40rytass%2Fstorages-adapter-vercel-blob%400.2.1...%40rytass%2Fstorages-adapter-vercel-blob%400.2.2) (2026-12-24)
+
+### Bug Fixes
+
+- **storages-adapter-vercel-blob:** match blob urls by whole path segments and bound the url caches ([f5e87f5](https://github.com/Rytass/Utils/commit/f5e87f5700570d52ac32186e8ab69e19faf1d0c7))
+
 ## [0.2.1](https://github.com/Rytass/Utils/compare/@rytass/storages-adapter-vercel-blob@0.2.0...@rytass/storages-adapter-vercel-blob@0.2.1) (2026-10-19)
 
 ### Bug Fixes

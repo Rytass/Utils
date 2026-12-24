@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.3.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fpayments-adapter-newebpay%400.3.0...%40rytass%2Fpayments-adapter-newebpay%400.3.1) (2026-12-24)
+
+### Bug Fixes
+
+- **payments-adapter-newebpay:** guard order state and concurrent refunds ([8a44680](https://github.com/Rytass/Utils/commit/8a44680386fd22802096f8a7ac5434130d25048e))
+- **payments-adapter-newebpay:** harden the callback server and hash checks ([845e180](https://github.com/Rytass/Utils/commit/845e180da0d9007aa0d68ebf91b3a992423ea738))
+
 # [0.3.0](https://github.com/Rytass/Utils/compare/@rytass/payments-adapter-newebpay@0.2.18...@rytass/payments-adapter-newebpay@0.3.0) (2026-08-02)
 
 ### Bug Fixes

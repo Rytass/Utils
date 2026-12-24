@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.3.2](https://github.com/Rytass/Utils/compare/%40rytass%2Ffile-converter-adapter-image-transcoder%400.3.1...%40rytass%2Ffile-converter-adapter-image-transcoder%400.3.2) (2026-12-24)
+
+### Bug Fixes
+
+- **file-converter-adapter-image-transcoder:** forward source stream errors ([072546e](https://github.com/Rytass/Utils/commit/072546e6763a596ab8d7029764f6ea69c396793f))
+
 ## [0.3.1](https://github.com/Rytass/Utils/compare/@rytass/file-converter-adapter-image-transcoder@0.3.0...@rytass/file-converter-adapter-image-transcoder@0.3.1) (2026-10-21)
 
 ### Bug Fixes

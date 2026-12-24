@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.1.3](https://github.com/Rytass/Utils/compare/%40rytass%2Finvoice-adapter-turnkey%400.1.2...%40rytass%2Finvoice-adapter-turnkey%400.1.3) (2026-12-24)
+
+### Bug Fixes
+
+- **invoice-adapter-turnkey:** send a new void after the previous one was rejected ([fcf6ec0](https://github.com/Rytass/Utils/commit/fcf6ec0d2b63587784a914495f14173ad56391d3))
+
 ## [0.1.2](https://github.com/Rytass/Utils/compare/@rytass/invoice-adapter-turnkey@0.1.1...@rytass/invoice-adapter-turnkey@0.1.2) (2026-10-23)
 
 **Note:** Version bump only for package @rytass/invoice-adapter-turnkey
