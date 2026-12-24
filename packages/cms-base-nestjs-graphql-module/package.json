@@ -36,6 +36,6 @@
   },
   "dependencies": {
     "dataloader": "^2.2.3",
-    "lru-cache": "^11.2.6"
+    "lru-cache": "^11.6.6"
   }
 }

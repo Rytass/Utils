@@ -39,7 +39,7 @@
     "typeorm": "*"
   },
   "dependencies": {
-    "fast-xml-parser": "^5.10.0",
+    "fast-xml-parser": "^5.12.2",
     "luxon": "^3.7.2"
   },
   "peerDependenciesMeta": {
