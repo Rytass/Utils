@@ -5,11 +5,17 @@ import { CategoryMutations } from '../src/mutations/category.mutations';
 describe('article signature mutations', () => {
   const approveVersion = jest.fn();
   const rejectVersion = jest.fn();
-  const mutations = new ArticleMutations(false, async () => ({}), {
-    findById: jest.fn().mockResolvedValue({ version: 3 }),
-    approveVersion,
-    rejectVersion,
-  } as unknown as ArticleBaseService);
+  const mutations = new ArticleMutations(
+    false,
+    async () => ({}),
+    {
+      findById: jest.fn().mockResolvedValue({ version: 3 }),
+      approveVersion,
+      rejectVersion,
+    } as unknown as ArticleBaseService,
+    true,
+    [],
+  );
 
   it('should record the approver', async () => {
     await mutations.approveArticle('member-1', 'article-1');
