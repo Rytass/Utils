@@ -64,10 +64,18 @@ export class StorageAzureBlobService extends Storage<AzureBlobOptions> {
       const response = await file.download();
 
       if (options?.format === 'buffer') {
+        // `blobBody` only exists in browsers; in Node.js the content arrives as `readableStreamBody`
         const blob = await response.blobBody;
-        const arrayBuffer = (await blob?.arrayBuffer()) as ArrayBuffer;
 
-        return Buffer.from(arrayBuffer);
+        if (blob) return Buffer.from(await blob.arrayBuffer());
+
+        const chunks: Buffer[] = [];
+
+        for await (const chunk of response.readableStreamBody as Readable) {
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        }
+
+        return Buffer.concat(chunks);
       }
 
       return response.readableStreamBody as Readable;
