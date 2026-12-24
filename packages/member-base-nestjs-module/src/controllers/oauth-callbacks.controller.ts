@@ -27,7 +27,11 @@ import { OAuthService } from '../services/oauth.service';
 import type { CookieOptionsConfig } from '../utils/resolve-cookie-options';
 import { writeTokenCookies } from '../utils/write-token-cookies';
 import { multiFactorFragment, withFragmentParams } from '../utils/fragment-params';
-import { MultiFactorRequiredError, RedirectAuthTransactionError } from '../constants/errors/base.error';
+import {
+  MultiFactorRequiredError,
+  RedirectAuthDeniedError,
+  RedirectAuthTransactionError,
+} from '../constants/errors/base.error';
 import { readCookie } from '../utils/read-cookie';
 import { resolveCookieOptions, type ResolvedCookieOptions } from '../utils/resolve-cookie-options';
 import { RELATIVE_BASE } from '../utils/fragment-params';
@@ -184,6 +188,8 @@ export class OAuthCallbacksController {
     @Query('state') state: string,
     @Param('channel') channel: string,
     @Res() res: Response,
+    @Query('error') error?: string,
+    @Query('error_description') errorDescription?: string,
   ): Promise<void> {
     const provider = this.providers.find(p => p.channel === channel);
 
@@ -194,6 +200,15 @@ export class OAuthCallbacksController {
     this.requireCookieMode();
 
     const appState = this.consumeState(res, channel, state);
+
+    // Read only once the state matches, as in RedirectAuthController.
+    if (typeof error === 'string' && error) {
+      throw new RedirectAuthDeniedError(error, errorDescription);
+    }
+
+    if (typeof code !== 'string' || !code) {
+      throw new RedirectAuthTransactionError('Callback carried no authorization code');
+    }
 
     try {
       await this.completeCallback(code, appState, provider, res);

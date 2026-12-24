@@ -1,6 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
 import { OAuthCallbacksController } from '../src/controllers/oauth-callbacks.controller';
-import { MultiFactorRequiredError, RedirectAuthTransactionError } from '../src/constants/errors/base.error';
+import {
+  MultiFactorRequiredError,
+  RedirectAuthDeniedError,
+  RedirectAuthTransactionError,
+} from '../src/constants/errors/base.error';
 
 interface Response {
   req: { hostname: string; headers: Record<string, string> };
@@ -115,14 +119,27 @@ describe('OAuth2 callback state', () => {
     expect(login).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['a refusal by the provider', undefined, 'access_denied', RedirectAuthDeniedError],
+    ['a missing code', undefined, undefined, RedirectAuthTransactionError],
+  ])('should not exchange anything after %s', async (_name, code, error, expected) => {
+    const controller = createController();
+    const { state, cookie } = await start(controller);
+
+    await expect(
+      controller.callback(code as never, state, 'custom', response(cookie) as never, error),
+    ).rejects.toBeInstanceOf(expected);
+
+    expect(login).not.toHaveBeenCalled();
+  });
+
   it('should refuse both routes without cookieMode instead of putting tokens in the url', async () => {
+    const { state, cookie } = await start(createController());
     const controller = createController(undefined, false);
-    const res = response();
+    const res = response(cookie);
 
     await expect(controller.redirectURL('custom', res as never)).rejects.toBeInstanceOf(BadRequestException);
-    await expect(controller.callback('code', 'state', 'custom', res as never)).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
+    await expect(controller.callback('code', state, 'custom', res as never)).rejects.toThrow('cookieMode');
 
     expect(res.redirect).not.toHaveBeenCalled();
     expect(login).not.toHaveBeenCalled();
