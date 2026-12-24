@@ -145,7 +145,7 @@ export class OAuthCallbacksController {
           res.redirect(this.clientDestUrl);
         } else {
           res.redirect(
-            `${this.clientDestUrl}?accessToken=${tokenPair.accessToken}&refreshToken=${tokenPair.refreshToken}${tokenPair.state ? `&state=${tokenPair.state}` : ''}`,
+            `${this.clientDestUrl}?accessToken=${tokenPair.accessToken}&refreshToken=${tokenPair.refreshToken}${tokenPair.state ? `&state=${encodeURIComponent(tokenPair.state)}` : ''}`,
           );
         }
 
@@ -161,7 +161,7 @@ export class OAuthCallbacksController {
           res.redirect(this.clientDestUrl);
         } else {
           res.redirect(
-            `${this.clientDestUrl}?accessToken=${tokenPair.accessToken}&refreshToken=${tokenPair.refreshToken}${tokenPair.state ? `&state=${tokenPair.state}` : ''}`,
+            `${this.clientDestUrl}?accessToken=${tokenPair.accessToken}&refreshToken=${tokenPair.refreshToken}${tokenPair.state ? `&state=${encodeURIComponent(tokenPair.state)}` : ''}`,
           );
         }
 
@@ -177,7 +177,7 @@ export class OAuthCallbacksController {
           res.redirect(this.clientDestUrl);
         } else {
           res.redirect(
-            `${this.clientDestUrl}?accessToken=${tokenPair.accessToken}&refreshToken=${tokenPair.refreshToken}${tokenPair.state ? `&state=${tokenPair.state}` : ''}`,
+            `${this.clientDestUrl}?accessToken=${tokenPair.accessToken}&refreshToken=${tokenPair.refreshToken}${tokenPair.state ? `&state=${encodeURIComponent(tokenPair.state)}` : ''}`,
           );
         }
 
