@@ -82,24 +82,27 @@ const mockList = jest
     return Promise.resolve({ blobs });
   });
 
-const mockIssueSignedToken = jest.fn().mockImplementation(
-  (options: {
-    pathname: string;
-    validUntil: number;
-  }): Promise<{ delegationToken: string; clientSigningToken: string; validUntil: number }> =>
-    Promise.resolve({
-      delegationToken: `delegation-${options.pathname}`,
-      clientSigningToken: `signing-${options.pathname}`,
-      validUntil: options.validUntil,
-    }),
-);
+const mockIssueSignedToken = jest
+  .fn()
+  .mockImplementation(
+    (options: {
+      pathname: string;
+      validUntil: number;
+    }): Promise<{ delegationToken: string; clientSigningToken: string; validUntil: number }> =>
+      Promise.resolve({
+        delegationToken: `delegation-${options.pathname}`,
+        clientSigningToken: `signing-${options.pathname}`,
+        validUntil: options.validUntil,
+      }),
+  );
 
-const mockPresignUrl = jest.fn().mockImplementation(
-  (_signedToken: unknown, options: { pathname: string }): Promise<{ presignedUrl: string }> =>
+const mockPresignUrl = jest
+  .fn()
+  .mockImplementation((_signedToken: unknown, options: { pathname: string }): Promise<{ presignedUrl: string }> =>
     Promise.resolve({
       presignedUrl: `${FAKE_BLOB_BASE}/${options.pathname}?signed=true`,
     }),
-);
+  );
 
 jest.mock('@vercel/blob', () => ({
   put: mockPut,

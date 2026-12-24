@@ -1,6 +1,15 @@
 import { BadRequestException, Inject, Injectable, InternalServerErrorException } from '@nestjs/common';
 import { BaseCategoryEntity } from '../models/base-category.entity';
-import { DataSource, DeepPartial, FindOneOptions, FindOptionsRelations, FindOptionsWhere, In, Repository, SelectQueryBuilder } from 'typeorm';
+import {
+  DataSource,
+  DeepPartial,
+  FindOneOptions,
+  FindOptionsRelations,
+  FindOptionsWhere,
+  In,
+  Repository,
+  SelectQueryBuilder,
+} from 'typeorm';
 import {
   CATEGORY_DATA_LOADER,
   CIRCULAR_CATEGORY_MODE,
@@ -277,7 +286,7 @@ export class CategoryBaseService<
     }
 
     let willRemoveLanguages: U[] = [];
-    let willCreateOrUpdateLanguages: U[] = [];
+    let willCreateOrUpdateLanguages: U[];
 
     if ('multiLanguageNames' in options) {
       if (!this.multipleLanguageMode) throw new InternalServerErrorException('Multiple language mode is not enabled');

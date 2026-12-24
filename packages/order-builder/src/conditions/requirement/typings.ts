@@ -33,8 +33,7 @@ export type ItemSpecifiedResolvedFnInput<Item extends OrderItem> = ItemSpecified
 };
 
 export type ItemSpecifiedInput<Item extends OrderItem> =
-  | ItemSpecifiedScopeInput<Item>
-  | ItemSpecifiedResolvedFnInput<Item>;
+  ItemSpecifiedScopeInput<Item> | ItemSpecifiedResolvedFnInput<Item>;
 
 export type QuantityRequiredInput = {
   id: string;

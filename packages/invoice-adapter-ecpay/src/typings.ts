@@ -73,8 +73,7 @@ export interface ECPayQueryListInvoiceResponseDecrypted {
 }
 
 export type ECPayInvoiceQueryOptions =
-  | ECPayInvoiceQueryWithOrderIdOptions
-  | ECPayInvoiceQueryWithInvoiceNumberAndDateOptions;
+  ECPayInvoiceQueryWithOrderIdOptions | ECPayInvoiceQueryWithInvoiceNumberAndDateOptions;
 
 export interface ECPayInvoiceQueryWithOrderIdOptions {
   orderId: string;
@@ -89,8 +88,7 @@ interface ECPayInvoiceQueryBasePayload {
 }
 
 export type ECPayInvoiceQueryRequestBody =
-  | ECPayInvoiceQueryWithOrderIdRequestBody
-  | ECPayInvoiceQueryWithInvoiceNumberAndDateRequestBody;
+  ECPayInvoiceQueryWithOrderIdRequestBody | ECPayInvoiceQueryWithInvoiceNumberAndDateRequestBody;
 
 interface ECPayInvoiceQueryWithOrderIdRequestBody extends ECPayInvoiceQueryBasePayload {
   RelateNumber: string;

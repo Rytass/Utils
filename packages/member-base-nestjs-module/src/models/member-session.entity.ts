@@ -10,12 +10,7 @@ export const MemberSessionRepo = Symbol('MemberSessionRepo');
  * is only ever seen by `purgeExpiredSessions`.
  */
 export type MemberSessionRevokedReason =
-  | 'logout'
-  | 'reuse_detected'
-  | 'password_changed'
-  | 'multi_factor_changed'
-  | 'admin'
-  | 'expired';
+  'logout' | 'reuse_detected' | 'password_changed' | 'multi_factor_changed' | 'admin' | 'expired';
 
 export const MEMBER_SESSION_REVOKED_REASONS: readonly MemberSessionRevokedReason[] = [
   'logout',

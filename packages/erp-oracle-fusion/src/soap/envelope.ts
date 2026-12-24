@@ -9,14 +9,7 @@
 
 /** SOAP payload 可序列化的值。`undefined` 與 `null` 語意不同，詳見 `serializeElement`。 */
 export type SoapValue =
-  | string
-  | number
-  | boolean
-  | null
-  | undefined
-  | SoapObject
-  | SoapNamespacedObject
-  | readonly SoapValue[];
+  string | number | boolean | null | undefined | SoapObject | SoapNamespacedObject | readonly SoapValue[];
 
 export interface SoapObject {
   readonly [key: string]: SoapValue;

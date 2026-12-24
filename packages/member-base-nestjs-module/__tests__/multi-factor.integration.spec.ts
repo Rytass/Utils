@@ -1144,7 +1144,12 @@ describe('wiring', () => {
   it('should refuse to boot when a gate is required and none is there', async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [
-        TypeOrmModule.forRoot({ type: 'better-sqlite3', database: ':memory:', entities: CORE_ENTITIES, synchronize: true }),
+        TypeOrmModule.forRoot({
+          type: 'better-sqlite3',
+          database: ':memory:',
+          entities: CORE_ENTITIES,
+          synchronize: true,
+        }),
         MemberBaseModule.forRoot({ enableGlobalGuard: false, requireLoginGate: true }),
       ],
     }).compile();
@@ -1159,7 +1164,12 @@ describe('wiring', () => {
 
     const moduleRef = await Test.createTestingModule({
       imports: [
-        TypeOrmModule.forRoot({ type: 'better-sqlite3', database: ':memory:', entities: CORE_ENTITIES, synchronize: true }),
+        TypeOrmModule.forRoot({
+          type: 'better-sqlite3',
+          database: ':memory:',
+          entities: CORE_ENTITIES,
+          synchronize: true,
+        }),
         MemberBaseModule.forRoot({
           accessTokenSecret: ACCESS_TOKEN_SECRET,
           enableGlobalGuard: false,
@@ -1186,7 +1196,12 @@ describe('wiring', () => {
   it('should change nothing for an application that does not import it', async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [
-        TypeOrmModule.forRoot({ type: 'better-sqlite3', database: ':memory:', entities: CORE_ENTITIES, synchronize: true }),
+        TypeOrmModule.forRoot({
+          type: 'better-sqlite3',
+          database: ':memory:',
+          entities: CORE_ENTITIES,
+          synchronize: true,
+        }),
         MemberBaseModule.forRoot({ accessTokenSecret: ACCESS_TOKEN_SECRET, enableGlobalGuard: false }),
       ],
     }).compile();

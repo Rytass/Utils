@@ -132,14 +132,7 @@ export interface MultiFactorSecretCipher {
 
 export interface MultiFactorEvent {
   type:
-    | 'challenged'
-    | 'verified'
-    | 'failed'
-    | 'locked'
-    | 'enrolled'
-    | 'removed'
-    | 'recovery_codes_regenerated'
-    | 'reset';
+    'challenged' | 'verified' | 'failed' | 'locked' | 'enrolled' | 'removed' | 'recovery_codes_regenerated' | 'reset';
   memberId: string;
   method?: MultiFactorMethodName;
   purpose?: MultiFactorPurpose;

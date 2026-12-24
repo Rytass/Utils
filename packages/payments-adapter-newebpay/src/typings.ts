@@ -182,17 +182,7 @@ export interface NewebPayInfoRetrieveEncryptedPayload {
 }
 
 export type NewebPayAuthBank =
-  | 'Esun'
-  | 'Taishin'
-  | 'CTBC'
-  | 'NCCC'
-  | 'CathayBk'
-  | 'Citibank'
-  | 'UBOT'
-  | 'SFBank'
-  | 'Fubon'
-  | 'FirstBank'
-  | 'KGI';
+  'Esun' | 'Taishin' | 'CTBC' | 'NCCC' | 'CathayBk' | 'Citibank' | 'UBOT' | 'SFBank' | 'Fubon' | 'FirstBank' | 'KGI';
 export type NewebPayThirdPartyAuthBank = 'Esun' | 'Linepay';
 export type NewebPayCreditCardSubChannel = 'CREDIT' | 'FOREIGN' | 'UNIONPAY' | 'GOOGLEPAY' | 'SAMSUNGPAY' | 'DCC';
 export type NewebPayThirdPartySubChannel = 'LINEPAY' | 'ESUNWALLET' | 'TAIWANPAY';

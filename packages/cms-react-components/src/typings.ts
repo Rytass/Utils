@@ -20,22 +20,13 @@ export enum ArticleTableActions {
 
 export interface ArticleTableActionsType {
   [ArticleStage.DRAFT]?: (
-    | ArticleTableActions.Update
-    | ArticleTableActions.Submit
-    | ArticleTableActions.Release
-    | ArticleTableActions.Delete
+    ArticleTableActions.Update | ArticleTableActions.Submit | ArticleTableActions.Release | ArticleTableActions.Delete
   )[];
   [ArticleStage.REVIEWING]?: (
-    | ArticleTableActions.Update
-    | ArticleTableActions.Review
-    | ArticleTableActions.Delete
-    | ArticleTableActions.PutBack
+    ArticleTableActions.Update | ArticleTableActions.Review | ArticleTableActions.Delete | ArticleTableActions.PutBack
   )[];
   [ArticleStage.VERIFIED]?: (
-    | ArticleTableActions.View
-    | ArticleTableActions.Update
-    | ArticleTableActions.Release
-    | ArticleTableActions.Delete
+    ArticleTableActions.View | ArticleTableActions.Update | ArticleTableActions.Release | ArticleTableActions.Delete
   )[];
   [ArticleStage.SCHEDULED]?: (ArticleTableActions.View | ArticleTableActions.Update | ArticleTableActions.Withdraw)[];
   [ArticleStage.RELEASED]?: (ArticleTableActions.Update | ArticleTableActions.Delete)[];

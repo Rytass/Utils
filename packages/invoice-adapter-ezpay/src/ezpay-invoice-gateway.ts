@@ -745,8 +745,8 @@ export class EZPayInvoiceGateway implements InvoiceGateway<EZPayPaymentItem, EZP
           }
         })(responsePayload.TaxType),
       });
-    } catch (_ex) {
-      throw new Error('Item Parse Failed');
+    } catch (ex) {
+      throw new Error('Item Parse Failed', { cause: ex });
     }
   }
 }

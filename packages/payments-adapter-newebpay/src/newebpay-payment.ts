@@ -549,7 +549,7 @@ export class NewebPayPayment<CM extends NewebPayCommitMessage = NewebPayCommitMe
     } catch (ex) {
       debugPayment(ex);
 
-      throw new Error('Invalid response format');
+      throw new Error('Invalid response format', { cause: ex });
     }
   }
 

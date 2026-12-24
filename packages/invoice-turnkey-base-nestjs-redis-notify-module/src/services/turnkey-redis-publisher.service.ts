@@ -142,7 +142,7 @@ export class TurnkeyRedisPublisherService implements OnApplicationBootstrap, OnA
   /** 從游標一批批往後送，直到沒有新事件或開始關閉（剩下的下次啟動由游標接續） */
   private async drain(transport: RedisTransport): Promise<void> {
     // 用迴圈而非遞迴：積壓很多時遞迴會讓每一批事件都留在記憶體
-    for (let cursor = await this.events.getCursor(this.channel); !this.stopped; ) {
+    for (let cursor = await this.events.getCursor(this.channel); !this.stopped;) {
       const { events } = await this.events.listAfter(cursor, BATCH_SIZE);
 
       if (events.length === 0) return;
