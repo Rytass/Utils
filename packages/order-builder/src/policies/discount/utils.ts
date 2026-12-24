@@ -36,13 +36,14 @@ export function getOnlyMatchedItems(order: Order, conditions: Condition[]): Flat
   const filteredItems = conditions.reduce((items, condition) => {
     if (typeof condition?.matchedItems === 'function') {
       hasSubConstrain = true;
-      condition.matchedItems(order).forEach(item => items.add(item));
+      // Keyed by uuid: every call returns new objects, so an item matched by two conditions must not count twice.
+      condition.matchedItems(order).forEach(item => items.set(item.uuid, item));
 
       return items;
     }
 
     return items;
-  }, new Set<FlattenOrderItem>());
+  }, new Map<string, FlattenOrderItem>());
 
   return hasSubConstrain && filteredItems.size ? Array.from(filteredItems.values()) : getOrderItems(order);
 }
