@@ -53,6 +53,7 @@ export interface OrderCreateInit<OCM extends CTBCOrderCommitMessage = CTBCOrderC
   form?: CTBCPayOrderForm;
   committedAt?: Date | null;
   refundedAt?: Date | null;
+  failure?: { code: string; message: string }; // 查詢結果為失敗交易時帶入
   additionalInfo?: AdditionalInfo<OCM>;
   gateway: CTBCPayment<OCM>;
   clientBackUrl?: string | null;

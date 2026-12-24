@@ -46,3 +46,11 @@ export class CTBCPosQueryFailedError extends Error {
     this.errDesc = resolvedErrDesc;
   }
 }
+
+// 尚未向銀行送出任何取消／退款請求就中止時拋出，訂單仍維持原狀態（已付款）
+export class CTBCRefundNotExecutedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'CTBCRefundNotExecutedError';
+  }
+}

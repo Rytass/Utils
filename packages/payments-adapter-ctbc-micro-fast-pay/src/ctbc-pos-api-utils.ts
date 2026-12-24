@@ -12,7 +12,9 @@ import {
   CTBCPosApiCapRevParams,
 } from './typings';
 import { debugPayment } from './ctbc-payment';
-import { CTBCHtmlErrorResponseError } from './errors';
+import { redactCardData } from './ctbc-redact';
+import { assertFullCancellation } from './ctbc-refund-guard';
+import { CTBCHtmlErrorResponseError, CTBCRefundNotExecutedError } from './errors';
 
 function checkMerid(input: string): true | number {
   if (!input) {
@@ -724,6 +726,7 @@ export function getPosNextActionFromInquiry(inquiry: CTBCPosApiResponse): PosAct
 export type PosAction = 'Reversal' | 'CapRev' | 'Refund' | 'None' | 'Pending' | 'Failed' | 'Forbidden';
 
 // 智慧取消/退款（POS 版）：查詢 → 決策 → 執行
+// @throws {CTBCRefundNotExecutedError} 請款完成前的部分退款，或查詢結果無法判斷交易狀態時拋出（未送出任何退款請求）
 // @throws {CTBCHtmlErrorResponseError} CTBC 回傳 HTML 錯誤／維護公告頁時拋出；其餘錯誤以錯誤碼回傳
 export async function posApiSmartCancelOrRefund(
   config: CTBCPosApiConfig,
@@ -742,6 +745,10 @@ export async function posApiSmartCancelOrRefund(
 
   let response: CTBCPosApiResponse | number;
 
+  if (action === 'Reversal' || action === 'CapRev') {
+    assertFullCancellation(Number(params.PurchAmt), Number(params.OrgAmt));
+  }
+
   if (action === 'Reversal') {
     response = await posApiReversal(config, {
       MERID: params.MERID,
@@ -754,7 +761,7 @@ export async function posApiSmartCancelOrRefund(
       exponent: params.exponent,
     });
 
-    debugPayment('posApiSmartCancelOrRefund Reversal response:', response);
+    debugPayment('posApiSmartCancelOrRefund Reversal response:', redactCardData(response));
   } else if (action === 'CapRev') {
     response = await posApiCapRev(config, {
       MERID: params.MERID,
@@ -767,7 +774,7 @@ export async function posApiSmartCancelOrRefund(
       exponent: params.exponent,
     });
 
-    debugPayment('posApiSmartCancelOrRefund CapRev response:', response);
+    debugPayment('posApiSmartCancelOrRefund CapRev response:', redactCardData(response));
 
     response = await posApiReversal(config, {
       MERID: params.MERID,
@@ -780,18 +787,25 @@ export async function posApiSmartCancelOrRefund(
       exponent: params.exponent,
     });
 
-    debugPayment('posApiSmartCancelOrRefund Reversal after CapRev response:', response);
+    debugPayment('posApiSmartCancelOrRefund Reversal after CapRev response:', redactCardData(response));
   } else if (action === 'Refund') {
     response = await posApiRefund(config, params);
 
-    debugPayment('posApiSmartCancelOrRefund Refund response:', response);
+    debugPayment('posApiSmartCancelOrRefund Refund response:', redactCardData(response));
   } else if (action === 'Pending') {
-    throw new Error('Transaction is still pending, cannot proceed with cancellation or refund.');
+    throw new CTBCRefundNotExecutedError('Transaction is still pending, cannot proceed with cancellation or refund.');
   } else if (action === 'Forbidden') {
-    throw new Error('Transaction is in a forbidden state for cancellation or refund.');
+    throw new CTBCRefundNotExecutedError('Transaction is in a forbidden state for cancellation or refund.');
   } else if (action === 'Failed') {
-    throw new Error('Transaction has failed, cannot proceed with cancellation or refund.');
+    throw new CTBCRefundNotExecutedError('Transaction has failed, cannot proceed with cancellation or refund.');
   } else {
+    // 查詢成功時，只有 CurrentState 0（訂單已取消）能證明款項已取消
+    if (typeof inq !== 'number' && inq.RespCode === '0' && Number(inq.CurrentState?.trim() || NaN) !== 0) {
+      throw new CTBCRefundNotExecutedError(
+        `Cannot determine the transaction state (CurrentState: ${inq.CurrentState}), no refund was requested.`,
+      );
+    }
+
     response = inq; // 無需處理，回傳查詢結果
   }
 

@@ -783,6 +783,7 @@ describe('CTBCPayment core behaviours', () => {
         ECI: '05',
         xid: 'XID123',
         txnType: 'AU',
+        status: 'AP',
         Txn_date: '2024-08-28',
         Txn_time: '12:00:00',
       });
@@ -880,6 +881,7 @@ describe('CTBCPayment core behaviours', () => {
         ECI: '06',
         XID: 'XID123',
         txnType: 'AU',
+        status: 'AP',
       });
 
       const order = await payment.query('AMEX_PAN');
