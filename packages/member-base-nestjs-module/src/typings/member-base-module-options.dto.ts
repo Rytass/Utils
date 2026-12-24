@@ -233,7 +233,7 @@ export interface MemberBaseModuleOptionsDTO<
 
   // Default Admin
   defaultAdminAccount?: string; // default: undefined, if set, will auto-create this account with super-admin permissions on startup
-  defaultAdminPassword?: string; // default: undefined, if omitted (and defaultAdminAccount set), a policy-compliant random password is generated and logged once
+  defaultAdminPassword?: string; // default: undefined, required to create defaultAdminAccount; if omitted the account is not created and an error is logged
 }
 
 // Non-breaking alias with community-preferred naming
