@@ -1,0 +1,226 @@
+/**
+ * @jest-environment node
+ */
+
+/**
+ * 金額以光貿 API 文件「打統編(含稅價)」「打統編(未稅價)」範例為準：兩者皆為 160 / 8 / 168
+ */
+
+import axios from 'axios';
+import { AmegoInvoiceGateway, AmegoInvoiceIssueOptions, AmegoPaymentItem, TaxType } from '../src';
+
+jest.mock('axios');
+
+const mockedAxios = axios as jest.Mocked<typeof axios>;
+
+const taxed = (unitPrice: number, quantity = 1): AmegoPaymentItem => ({
+  name: '測試商品',
+  unitPrice,
+  quantity,
+  taxType: TaxType.TAXED,
+});
+
+describe('Amego invoice amounts', () => {
+  const gateway = new AmegoInvoiceGateway({ appKey: 'key', vatNumber: '12345678' });
+
+  const issue = async (
+    options: Partial<AmegoInvoiceIssueOptions>,
+  ): Promise<{ payload: Record<string, unknown>; invoice: Awaited<ReturnType<typeof gateway.issue>> }> => {
+    mockedAxios.post.mockResolvedValueOnce({
+      data: { code: 0, msg: '', invoice_number: 'AA00000001', invoice_time: 1700000000, random_number: '1234' },
+    });
+
+    const invoice = await gateway.issue({
+      orderId: 'A1',
+      vatNumber: '28080623',
+      taxType: TaxType.TAXED,
+      ...options,
+    } as AmegoInvoiceIssueOptions);
+
+    const body = mockedAxios.post.mock.calls[mockedAxios.post.mock.calls.length - 1][1] as string;
+
+    return { payload: JSON.parse(new URLSearchParams(body).get('data') as string), invoice };
+  };
+
+  afterEach(() => jest.clearAllMocks());
+
+  it('should add the tax on top of untaxed prices', async () => {
+    const { payload, invoice } = await issue({ detailVat: false, items: [taxed(161.9), taxed(-1.9)] });
+
+    expect(payload).toMatchObject({ SalesAmount: 160, TaxAmount: 8, TotalAmount: 168, DetailVat: 0 });
+    expect(invoice.issuedAmount).toBe(168);
+    expect(invoice.nowAmount).toBe(168);
+    expect(invoice.taxAmount).toBe(8);
+  });
+
+  it('should split the tax out of tax-included prices', async () => {
+    const { payload, invoice } = await issue({ detailVat: true, items: [taxed(170), taxed(-2)] });
+
+    expect(payload).toMatchObject({ SalesAmount: 160, TaxAmount: 8, TotalAmount: 168, DetailVat: 1 });
+    expect(invoice.issuedAmount).toBe(168);
+  });
+
+  it('should treat prices as tax-included when detailVat is omitted', async () => {
+    const { payload } = await issue({ vatNumber: undefined, items: [taxed(168)] });
+
+    expect(payload).toMatchObject({ SalesAmount: 168, TaxAmount: 0, TotalAmount: 168, DetailVat: 1 });
+  });
+
+  it('should only tax the taxed items of an untaxed-price invoice', async () => {
+    const { payload, invoice } = await issue({
+      detailVat: false,
+      taxType: TaxType.MIXED,
+      items: [taxed(100), { ...taxed(50), taxType: TaxType.TAX_FREE }],
+    });
+
+    expect(payload).toMatchObject({ SalesAmount: 100, FreeTaxSalesAmount: 50, TaxAmount: 5, TotalAmount: 155 });
+    expect(invoice.issuedAmount).toBe(155);
+  });
+
+  it('should round fractional prices to whole dollars', async () => {
+    const items = [{ ...taxed(33.3), quantity: 3 }];
+    const { payload, invoice } = await issue({ detailVat: true, items });
+
+    expect([payload.SalesAmount, payload.TaxAmount, payload.TotalAmount]).toEqual([95, 5, 100]);
+    expect(invoice.issuedAmount).toBe(100);
+
+    mockedAxios.post.mockResolvedValueOnce({ data: { code: 0, msg: '' } });
+    await gateway.allowance(invoice, items);
+
+    expect(invoice.nowAmount).toBe(0);
+  });
+
+  it.each([
+    ['untaxed prices', false, [1000], 1050],
+    ['several untaxed prices', false, [10.5, 10.5, 3.3], 25],
+    ['fractional prices rounding up', true, [10.5, 10.5], 21],
+    ['fractional prices rounding down', true, [33.3, 33.3], 67],
+  ])('should be cleared by a full allowance with %s', async (_label, detailVat, prices, total) => {
+    const items = prices.map(price => taxed(price));
+    const { invoice } = await issue({ detailVat, items });
+
+    expect(invoice.issuedAmount).toBe(total);
+
+    mockedAxios.post.mockResolvedValueOnce({ data: { code: 0, msg: '' } });
+    await gateway.allowance(invoice, items);
+
+    const body = mockedAxios.post.mock.calls[mockedAxios.post.mock.calls.length - 1][1] as string;
+    const [payload] = JSON.parse(new URLSearchParams(body).get('data') as string);
+    const sum = (key: string): number =>
+      payload.ProductItem.reduce((acc: number, item: Record<string, number>) => acc + item[key], 0);
+
+    expect(invoice.nowAmount).toBe(0);
+    expect(payload.TaxAmount + payload.TotalAmount).toBe(total);
+    expect([sum('Tax'), sum('Amount')]).toEqual([payload.TaxAmount, payload.TotalAmount]);
+  });
+
+  it('should split the tax out of the rounded total', async () => {
+    const { payload } = await issue({ detailVat: true, items: [taxed(33.3), taxed(33.3)] });
+
+    expect([payload.SalesAmount, payload.TaxAmount, payload.TotalAmount]).toEqual([64, 3, 67]);
+  });
+
+  it('should reject an invoice remark Amego does not accept', async () => {
+    await expect(
+      gateway.issue({
+        orderId: 'A1',
+        taxType: TaxType.TAXED,
+        items: [taxed(105)],
+        remark: '備'.repeat(201),
+      } as AmegoInvoiceIssueOptions),
+    ).rejects.toThrow('Invoice remark must be less than or equal to 200 characters');
+
+    expect(mockedAxios.post).not.toHaveBeenCalled();
+  });
+
+  it('should send the invoice remark', async () => {
+    const { payload } = await issue({ detailVat: true, items: [taxed(105)], remark: '月結訂單' });
+
+    expect(payload.MainRemark).toBe('月結訂單');
+  });
+
+  it.each([
+    ['tax-free items carry no tax', [{ ...taxed(100), taxType: TaxType.TAX_FREE }], [[100, 100, 0]], 0, 100],
+    ['lines add up to the totals', [taxed(10), taxed(10), taxed(10)], Array(3).fill([9.5238095, 9, 1]), 3, 27],
+    [
+      'mixed items are taxed separately',
+      [taxed(105), { ...taxed(100), taxType: TaxType.TAX_FREE }],
+      [
+        [100, 100, 5],
+        [100, 100, 0],
+      ],
+      5,
+      200,
+    ],
+  ] as [string, AmegoPaymentItem[], number[][], number, number][])(
+    'should build allowances whose %s',
+    async (_label, items, lines, tax, total) => {
+      const { invoice } = await issue({ detailVat: true, taxType: TaxType.MIXED, items });
+
+      mockedAxios.post.mockResolvedValueOnce({ data: { code: 0, msg: '' } });
+      await gateway.allowance(invoice, items);
+
+      const body = mockedAxios.post.mock.calls[mockedAxios.post.mock.calls.length - 1][1] as string;
+      const [payload] = JSON.parse(new URLSearchParams(body).get('data') as string);
+
+      expect(
+        payload.ProductItem.map((item: Record<string, number>) => [item.UnitPrice, item.Amount, item.Tax]),
+      ).toEqual(lines);
+
+      expect([payload.TaxAmount, payload.TotalAmount]).toEqual([tax, total]);
+      expect(invoice.nowAmount).toBe(0);
+    },
+  );
+
+  it.each([9000111, 9000112, 9000113])('should report barcode error %s as an invalid barcode', async code => {
+    mockedAxios.post.mockResolvedValueOnce({ data: { code, msg: '' } });
+
+    await expect(gateway.isMobileBarcodeValid('/ABC')).resolves.toBe(false);
+  });
+
+  it('should not report a barcode as invalid when the query itself failed', async () => {
+    mockedAxios.post.mockResolvedValueOnce({ data: { code: 16, msg: 'sign(簽名)驗證錯誤' } });
+
+    await expect(gateway.isMobileBarcodeValid('/TRM+O+P')).rejects.toThrow('sign(簽名)驗證錯誤');
+  });
+
+  it('should keep the full amount when an untaxed-price invoice is queried back', async () => {
+    mockedAxios.post.mockResolvedValueOnce({
+      data: {
+        code: 0,
+        msg: '',
+        data: {
+          order_id: 'A1',
+          invoice_number: 'AA00000001',
+          random_number: '1234',
+          invoice_type: 'F0401',
+          invoice_date: '20260101',
+          invoice_time: '12:00:00',
+          buyer_identifier: '28080623',
+          tax_rate: '0.05',
+          tax_type: 1,
+          detail_vat: 0,
+          cancel_date: 0,
+          product_item: [{ tax_type: 1, description: '測試商品', unit_price: 160, quantity: 1, amount: 160 }],
+          allowance: [
+            {
+              invoice_type: 'G0401',
+              invoice_status: 99,
+              allowance_type: '2',
+              allowance_number: 'AL1',
+              allowance_date: '20260102',
+              tax_amount: 1,
+              total_amount: 20,
+            },
+          ],
+        },
+      },
+    });
+
+    const invoice = await gateway.query({ orderId: 'A1' });
+
+    expect(invoice.issuedAmount).toBe(168);
+    expect(invoice.nowAmount).toBe(147);
+    expect(invoice.allowances[0].parentInvoice.issuedAmount).toBe(168);
+  });
+});

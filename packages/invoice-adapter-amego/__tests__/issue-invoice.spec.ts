@@ -22,7 +22,7 @@ describe('AmegoInvoiceGateway Issue Invoice', () => {
 
   describe('constructor', () => {
     it('should create gateway with default options', () => {
-      const gateway = new AmegoInvoiceGateway();
+      const gateway = new AmegoInvoiceGateway({ appKey: 'sHeq7t8G1wiQvhAuIM27', vatNumber: '12345678' });
 
       expect(gateway).toBeInstanceOf(AmegoInvoiceGateway);
     });
@@ -40,7 +40,7 @@ describe('AmegoInvoiceGateway Issue Invoice', () => {
 
   describe('issue invoice', () => {
     beforeEach(() => {
-      invoiceGateway = new AmegoInvoiceGateway();
+      invoiceGateway = new AmegoInvoiceGateway({ appKey: 'sHeq7t8G1wiQvhAuIM27', vatNumber: '12345678' });
     });
 
     describe('with valid data', () => {
@@ -593,7 +593,7 @@ describe('AmegoInvoiceGateway Issue Invoice', () => {
 
   describe('getCarrierInfo', () => {
     beforeEach(() => {
-      invoiceGateway = new AmegoInvoiceGateway();
+      invoiceGateway = new AmegoInvoiceGateway({ appKey: 'sHeq7t8G1wiQvhAuIM27', vatNumber: '12345678' });
     });
 
     it('should return platform carrier info', () => {

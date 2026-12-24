@@ -53,6 +53,7 @@ export interface AmegoInvoiceOptions {
   state?: InvoiceState;
   allowances?: AmegoAllowance[];
   taxRate?: number; // 稅率, 預設含稅 0.05 (5%)
+  detailVat?: boolean; // 明細單價是否含稅, 預設為 true (含稅)
   carrier?: {
     type: string;
     code: string;
@@ -87,6 +88,8 @@ export const ReverseAmegoTaxType = {
   1: TaxType.TAXED,
   2: TaxType.ZERO_TAX,
   3: TaxType.TAX_FREE,
+  4: TaxType.SPECIAL,
+  9: TaxType.MIXED,
 } as Record<number, TaxType>;
 
 export interface AmegoIssueInvoicePayload {}
@@ -139,7 +142,9 @@ export const AMEGO_CONSTANTS = {
   MAX_ITEM_NAME_LENGTH: 256,
   MAX_ITEM_UNIT_LENGTH: 6,
   MAX_ITEM_REMARK_LENGTH: 40,
+  MAX_MAIN_REMARK_LENGTH: 200,
   DEFAULT_TAX_RATE: 0.05,
   LOVE_CODE_MIN_LENGTH: 3,
   LOVE_CODE_MAX_LENGTH: 7,
+  INVALID_BARCODE_CODES: [9000111, 9000112, 9000113] as readonly number[], // 不可為空、格式錯誤、不存在
 } as const;

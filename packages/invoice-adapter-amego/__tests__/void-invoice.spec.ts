@@ -14,7 +14,7 @@ describe('AmegoInvoiceGateway Void Invoice', () => {
   let invoiceGateway: AmegoInvoiceGateway;
 
   beforeEach(() => {
-    invoiceGateway = new AmegoInvoiceGateway();
+    invoiceGateway = new AmegoInvoiceGateway({ appKey: 'sHeq7t8G1wiQvhAuIM27', vatNumber: '12345678' });
     jest.clearAllMocks();
   });
 
