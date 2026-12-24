@@ -1,6 +1,9 @@
 import axios from 'axios';
 import { ErrorCode, LogisticsError } from '@rytass/logistics';
-import { CtcLogisticsService, CtcLogistics, CreateOrUpdateCtcLogisticsOptions } from '../src';
+import { CtcLogisticsService, CtcLogistics as defaults, CreateOrUpdateCtcLogisticsOptions } from '../src';
+import { CtcLogisticsInterface, CtcLogisticsStatus } from '../src/typings';
+
+const CtcLogistics: CtcLogisticsInterface<CtcLogisticsStatus> = { ...defaults, apiToken: 'test-token' };
 
 // Mock axios module
 jest.mock('axios', () => {
@@ -686,5 +689,17 @@ describe('delivery-adapter-ctc', () => {
 
       expect(mockedAxios.get).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('CTC api token', () => {
+  it('should not ship a token in the shared defaults', () => {
+    expect(defaults).not.toHaveProperty('apiToken');
+  });
+
+  it('should refuse to start without a token', () => {
+    expect(() => new CtcLogisticsService(defaults as CtcLogisticsInterface<CtcLogisticsStatus>)).toThrow(
+      'apiToken is required.',
+    );
   });
 });

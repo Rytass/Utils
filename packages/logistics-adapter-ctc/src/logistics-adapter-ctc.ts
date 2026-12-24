@@ -26,6 +26,11 @@ export class CtcLogisticsService<T extends CtcLogisticsInterface<LogisticsStatus
   private readonly configuration: T;
 
   constructor(configuration: T extends CtcLogisticsInterface<LogisticsStatus<T>> ? T : never) {
+    // With `ignoreNotFound` a rejected token looks like an empty history, so a missing one has to fail here.
+    if (!configuration.apiToken) {
+      throw new LogisticsError(ErrorCode.INVALID_PARAMETER, 'apiToken is required.');
+    }
+
     this.configuration = configuration;
   }
 
