@@ -29,7 +29,7 @@
     "node": ">=22.15.0"
   },
   "dependencies": {
-    "@azure/storage-blob": "^12.32.0",
+    "@azure/storage-blob": "^12.34.0",
     "@rytass/storages": "^0.3.2"
   }
 }
