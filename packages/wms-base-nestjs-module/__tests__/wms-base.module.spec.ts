@@ -83,7 +83,7 @@ describe('WMSBaseModule', () => {
       const module: TestingModule = await Test.createTestingModule({
         imports: [
           TypeOrmModule.forRoot({
-            type: 'sqlite',
+            type: 'better-sqlite3',
             database: ':memory:',
             autoLoadEntities: true,
             synchronize: true,
@@ -119,7 +119,7 @@ describe('WMSBaseModule', () => {
       const module: TestingModule = await Test.createTestingModule({
         imports: [
           TypeOrmModule.forRoot({
-            type: 'sqlite',
+            type: 'better-sqlite3',
             database: ':memory:',
             autoLoadEntities: true,
             synchronize: true,
@@ -150,7 +150,7 @@ describe('WMSBaseModule', () => {
       const module: TestingModule = await Test.createTestingModule({
         imports: [
           TypeOrmModule.forRoot({
-            type: 'sqlite',
+            type: 'better-sqlite3',
             database: ':memory:',
             autoLoadEntities: true,
             synchronize: true,
@@ -191,7 +191,7 @@ describe('WMSBaseModule', () => {
       const module: TestingModule = await Test.createTestingModule({
         imports: [
           TypeOrmModule.forRoot({
-            type: 'sqlite',
+            type: 'better-sqlite3',
             database: ':memory:',
             autoLoadEntities: true,
             synchronize: true,
@@ -219,7 +219,7 @@ describe('WMSBaseModule', () => {
       const module: TestingModule = await Test.createTestingModule({
         imports: [
           TypeOrmModule.forRoot({
-            type: 'sqlite',
+            type: 'better-sqlite3',
             database: ':memory:',
             autoLoadEntities: true,
             synchronize: true,
@@ -259,7 +259,7 @@ describe('WMSBaseModule', () => {
       const module: TestingModule = await Test.createTestingModule({
         imports: [
           TypeOrmModule.forRoot({
-            type: 'sqlite',
+            type: 'better-sqlite3',
             database: ':memory:',
             autoLoadEntities: true,
             synchronize: true,
@@ -303,7 +303,7 @@ describe('WMSBaseModule', () => {
       const module: TestingModule = await Test.createTestingModule({
         imports: [
           TypeOrmModule.forRoot({
-            type: 'sqlite',
+            type: 'better-sqlite3',
             database: ':memory:',
             autoLoadEntities: true,
             synchronize: true,
@@ -330,7 +330,7 @@ describe('WMSBaseModule', () => {
       const module: TestingModule = await Test.createTestingModule({
         imports: [
           TypeOrmModule.forRoot({
-            type: 'sqlite',
+            type: 'better-sqlite3',
             database: ':memory:',
             autoLoadEntities: true,
             synchronize: true,
@@ -365,7 +365,7 @@ describe('WMSBaseModule', () => {
       const module: TestingModule = await Test.createTestingModule({
         imports: [
           TypeOrmModule.forRoot({
-            type: 'sqlite',
+            type: 'better-sqlite3',
             database: ':memory:',
             autoLoadEntities: true,
             synchronize: true,
@@ -403,7 +403,7 @@ describe('WMSBaseModule', () => {
       const module: TestingModule = await Test.createTestingModule({
         imports: [
           TypeOrmModule.forRoot({
-            type: 'sqlite',
+            type: 'better-sqlite3',
             database: ':memory:',
             autoLoadEntities: true,
             synchronize: true,
@@ -435,7 +435,7 @@ describe('WMSBaseModule', () => {
       const module: TestingModule = await Test.createTestingModule({
         imports: [
           TypeOrmModule.forRoot({
-            type: 'sqlite',
+            type: 'better-sqlite3',
             database: ':memory:',
             autoLoadEntities: true,
             synchronize: true,
@@ -497,7 +497,7 @@ describe('WMSBaseModule', () => {
       Test.createTestingModule({
         imports: [
           TypeOrmModule.forRoot({
-            type: 'sqlite',
+            type: 'better-sqlite3',
             database: ':memory:',
             autoLoadEntities: true,
             synchronize: true,
@@ -551,7 +551,7 @@ describe('WMSBaseModule', () => {
       const module: TestingModule = await Test.createTestingModule({
         imports: [
           TypeOrmModule.forRoot({
-            type: 'sqlite',
+            type: 'better-sqlite3',
             database: ':memory:',
             autoLoadEntities: true,
             synchronize: true,

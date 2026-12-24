@@ -39,6 +39,6 @@
     "uuid": "^14.0.3"
   },
   "devDependencies": {
-    "sqlite3": "^6.0.1"
+    "better-sqlite3": "^13.2.0"
   }
 }
