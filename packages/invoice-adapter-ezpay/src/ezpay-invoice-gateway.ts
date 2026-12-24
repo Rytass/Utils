@@ -72,7 +72,11 @@ export class EZPayInvoiceGateway implements InvoiceGateway<EZPayPaymentItem, EZP
 
     decipher.setAutoPadding(false);
 
-    return [decipher.update(secret, 'hex', 'utf8'), decipher.final('utf8')].join('').replace(/\x1b/g, '') as T;
+    // ezPay pads with 1-32 bytes (PKCS7, 32-byte block); all of them are control characters or spaces
+    return [decipher.update(secret, 'hex', 'utf8'), decipher.final('utf8')]
+      .join('')
+      .replace(/\x1b/g, '')
+      .replace(/[\x00-\x20]+$/, '') as T;
   }
 
   private getResponseCheckCode<T extends Record<string, unknown>>(response: T): string {
