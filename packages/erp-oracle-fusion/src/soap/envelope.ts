@@ -115,6 +115,19 @@ export interface BuildSoapEnvelopeOptions {
 // eslint-disable-next-line no-control-regex
 const XML_ILLEGAL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g;
 
+/** 出現任一字元就不可能是合法的 XML 元素名稱，且能藉此在 envelope 中插入額外的標記。 */
+const XML_NAME_FORBIDDEN_CHARS = /[\s<>&"'/=]/;
+
+/**
+ * 元素名稱來自物件的 key，無法跳脫。呼叫端若把外部 JSON 直接展開進 SOAP 輸入，key 就是
+ * 使用者可控的字串，因此在寫入前拒絕。
+ */
+function assertElementName(name: string): void {
+  if (name === '' || XML_NAME_FORBIDDEN_CHARS.test(name)) {
+    throw new TypeError(`Invalid XML element name in SOAP payload: ${JSON.stringify(name)}`);
+  }
+}
+
 /** XML 文字節點與屬性值的跳脫。五個字元全跳脫，避免客戶名稱含 `&`／`<` 時產生無效 XML。 */
 export function escapeXml(value: string): string {
   return value
@@ -164,6 +177,8 @@ const ROOT_CONTEXT: SerializeContext = { attributes: '', namespaceDepth: 0 };
 
 function serializeNode(name: string, value: SoapValue, prefix: string, context: SerializeContext): string {
   if (value === undefined) return '';
+
+  assertElementName(name);
 
   const tag = `${prefix}:${name}`;
   const openTag = `${tag}${context.attributes}`;
@@ -226,6 +241,8 @@ function serializeParameter(parameter: SoapParameter): string {
 
   if (value === undefined) return '';
 
+  assertElementName(name);
+
   if (value === null) return `<typ:${name} xsi:nil="true"/>`;
 
   if (Array.isArray(value)) {
@@ -243,6 +260,8 @@ function serializeParameter(parameter: SoapParameter): string {
 /** 組出完整的 SOAP envelope 字串。 */
 export function buildSoapEnvelope(options: BuildSoapEnvelopeOptions): string {
   const { operation, typesNamespace, serviceNamespace, parameters } = options;
+
+  assertElementName(operation);
 
   const body = parameters.map(parameter => serializeParameter(parameter)).join('');
 
