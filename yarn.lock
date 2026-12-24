@@ -8381,6 +8381,7 @@ __metadata:
   dependencies:
     "@rytass/payments": "npm:^0.4.0"
     axios: "npm:^1.23.0"
+    debug: "npm:^4.4.3"
     lru-cache: "npm:^11.6.6"
   peerDependencies:
     "@ngrok/ngrok": ">=1"
@@ -8408,6 +8409,7 @@ __metadata:
   dependencies:
     "@rytass/payments": "npm:^0.4.0"
     axios: "npm:^1.23.0"
+    debug: "npm:^4.4.3"
     lru-cache: "npm:^11.6.6"
     luxon: "npm:^3.7.2"
   peerDependencies:
@@ -8479,6 +8481,7 @@ __metadata:
   resolution: "@rytass/sms-adapter-every8d@workspace:packages/sms-adapter-every8d"
   dependencies:
     "@rytass/sms": "npm:^0.3.0"
+    axios: "npm:^1.23.0"
   languageName: unknown
   linkType: soft
 
