@@ -654,4 +654,37 @@ describe('delivery-adapter-ctc', () => {
       }
     });
   });
+
+  describe('tracking number in the request path', () => {
+    const URL_BASE = 'https://tms2.ctc-express.cloud/api/v1/customer/orders';
+    const found = { status: 200, data: { success: true, shipment_history: [], images: [] } };
+
+    it('should keep the number inside its own path segment', async () => {
+      mockedAxios.get.mockResolvedValueOnce(found);
+
+      await new CtcLogisticsService(CtcLogistics).trace('../../admin?x=1#');
+
+      expect(mockedAxios.get.mock.calls[0][0]).toBe(`${URL_BASE}/..%2F..%2Fadmin%3Fx=1%23`);
+    });
+
+    it('should leave characters that are legal in a path segment untouched', async () => {
+      mockedAxios.get.mockResolvedValueOnce(found);
+
+      await new CtcLogisticsService(CtcLogistics).trace("R1-2_3.4~5:6@7$8&9+0,a;b=c!d'e(f)g*");
+
+      expect(mockedAxios.get.mock.calls[0][0]).toBe(`${URL_BASE}/R1-2_3.4~5:6@7$8&9+0,a;b=c!d'e(f)g*`);
+    });
+
+    it.each(['.', '..'])('should never request the dot segment "%s"', async trackingNumber => {
+      await expect(new CtcLogisticsService(CtcLogistics).trace(trackingNumber)).resolves.toEqual([
+        { logisticsId: trackingNumber, statusHistory: [] },
+      ]);
+
+      await expect(
+        new CtcLogisticsService({ ...CtcLogistics, ignoreNotFound: false }).trace(trackingNumber),
+      ).rejects.toMatchObject({ code: ErrorCode.INVALID_PARAMETER });
+
+      expect(mockedAxios.get).not.toHaveBeenCalled();
+    });
+  });
 });
