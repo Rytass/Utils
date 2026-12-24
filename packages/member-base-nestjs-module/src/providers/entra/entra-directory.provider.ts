@@ -253,6 +253,10 @@ export class EntraDirectoryProvider implements DirectoryProvider<EntraDirectoryL
   }
 
   private async fetchUser(account: string): Promise<EntraDirectoryEntry | null> {
+    // As a path segment these address the collection or the service root, whose
+    // answer would be handed back as if it were a user.
+    if (account === '' || account === '.' || account === '..') return null;
+
     const select = buildSelect(this.options.extraAttributes);
 
     if (this.accountAttribute() === 'onPremisesSamAccountName') {
