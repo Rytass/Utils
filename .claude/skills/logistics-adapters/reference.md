@@ -212,7 +212,7 @@ interface CreateOrUpdateCtcLogisticsOptions {
 
   // 配送資訊
   paidCode: string;                 // 必填，付款代碼
-  customerDepartmentId?: number;
+  customerDepartmentId?: number;    // 全統提供，部分帳號未帶會被退回
   customerDepartmentUnitId?: number;
 
   // 可選（使用預設值）
@@ -351,14 +351,15 @@ async function manageCtcShipment() {
     senderContactName: '發貨人',
     senderAddress: '台北市中正區重慶南路一段122號',
     senderMobile: '0912345678',
-    senderTel: '02-23456789',
+    senderTel: '0223456789',
 
     receiverCompany: '收貨公司有限公司',
     receiverContactName: '收貨人',
     receiverAddress: '台北市信義區信義路五段7號',
     receiverMobile: '0987654321',
 
-    paidCode: '客戶宅配',
+    customerDepartmentId: Number(process.env.CTC_DEPARTMENT_ID), // 全統提供
+    paidCode: '客戶宅配', // 全統提供，依客戶設定
     quantity: 2,
     weight: 5,
     shipmentContent: '電子產品',
