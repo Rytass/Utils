@@ -110,10 +110,12 @@ const attempt = async (
 };
 
 const RELEASED_AT = ', releasedAt: "2030-01-01T00:00:00.000Z"';
+const SUBMITTED = ', submitted: true';
 const LEVEL = ', signatureLevel: "final"';
 
 describe.each(['createArticle', 'updateArticle'] as const)('%s publishing fields', operation => {
   it.each([
+    ['submitted without SUBMIT', SUBMITTED, { actions: ['RELEASE', 'APPROVE'] }],
     ['releasedAt without RELEASE', RELEASED_AT, {}],
     ['signatureLevel without APPROVE', LEVEL, { actions: ['RELEASE'] }],
     ['releasedAt that would sign, without APPROVE', RELEASED_AT, { actions: ['RELEASE'], signatureLevels: ['final'] }],
@@ -126,6 +128,9 @@ describe.each(['createArticle', 'updateArticle'] as const)('%s publishing fields
 
   it.each([
     ['neither field', '', {}],
+    ['submitted: false', ', submitted: false', {}],
+    ['submitted with SUBMIT', SUBMITTED, { actions: ['SUBMIT'] }],
+    ['submitted with the global guard off', SUBMITTED, { enableGlobalGuard: false }],
     ['releasedAt with RELEASE', RELEASED_AT, { actions: ['RELEASE'] }],
     ['signatureLevel with APPROVE', LEVEL, { actions: ['APPROVE'] }],
     ['releasedAt with both', RELEASED_AT, { actions: ['RELEASE', 'APPROVE'], signatureLevels: ['final'] }],
