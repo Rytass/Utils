@@ -9,6 +9,8 @@ import {
 } from './typings';
 import { BindCardRequest, OrderFailMessage, PaymentEvents } from '@rytass/payments';
 
+const TAIPEI_TIME_ZONE = 'Asia/Taipei';
+
 export class ECPayBindCardRequest implements BindCardRequest {
   private readonly _form: ECPayBindCardRequestPayload | undefined;
   private readonly _gateway: ECPayPayment;
@@ -135,7 +137,9 @@ export class ECPayBindCardRequest implements BindCardRequest {
     this._cardId = payload.CardID;
     this._cardNumberPrefix = payload.Card6No;
     this._cardNumberSuffix = payload.Card4No;
-    this._bindingDate = DateTime.fromFormat(payload.BindingDate, 'yyyy/MM/dd HH:mm:ss').toJSDate();
+    this._bindingDate = DateTime.fromFormat(payload.BindingDate, 'yyyy/MM/dd HH:mm:ss', {
+      zone: TAIPEI_TIME_ZONE,
+    }).toJSDate();
 
     this._gateway.emitter.emit(PaymentEvents.CARD_BOUND, this);
   }
@@ -148,7 +152,9 @@ export class ECPayBindCardRequest implements BindCardRequest {
       this._cardId = additionalPayload.CardID;
       this._cardNumberPrefix = additionalPayload.Card6No;
       this._cardNumberSuffix = additionalPayload.Card4No;
-      this._bindingDate = DateTime.fromFormat(additionalPayload.BindingDate, 'yyyy/MM/dd HH:mm:ss').toJSDate();
+      this._bindingDate = DateTime.fromFormat(additionalPayload.BindingDate, 'yyyy/MM/dd HH:mm:ss', {
+        zone: TAIPEI_TIME_ZONE,
+      }).toJSDate();
     }
 
     this._gateway.emitter.emit(PaymentEvents.CARD_BINDING_FAILED, this);
