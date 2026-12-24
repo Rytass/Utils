@@ -19,6 +19,8 @@ export class ICashPayOrder<OCM extends ICashPayCommitMessage = ICashPayCommitMes
   private _paidAmount: number;
   private _bonusAmount: number;
 
+  private _isCommitting = false;
+
   transactionId?: string;
   icpAccount?: string;
   paymentType?: ICashPayPaymentType;
@@ -133,7 +135,9 @@ export class ICashPayOrder<OCM extends ICashPayCommitMessage = ICashPayCommitMes
   }
 
   async commit(): Promise<void> {
-    if (!this.committable) throw new Error('Order is not committable');
+    if (!this.committable || this._isCommitting) throw new Error('Order is not committable');
+
+    this._isCommitting = true;
 
     try {
       const response = await this._gateway.commit(this._deductEncData as string);
@@ -160,9 +164,13 @@ export class ICashPayOrder<OCM extends ICashPayCommitMessage = ICashPayCommitMes
 
       this._gateway.emitter.emit(PaymentEvents.ORDER_COMMITTED, this);
     } catch (ex) {
-      /^\[(.+)\]\s(.*)$/.test((ex as Error).message);
+      // Gateway errors look like "[code] message"; anything else (network, decrypt...) has no code
+      const { message } = ex as Error;
+      const matched = /^\[(.+?)\]\s([\s\S]*)$/.exec(message);
 
-      await this.fail(RegExp.$1, RegExp.$2);
+      this.fail(matched?.[1] ?? '', matched?.[2] ?? message);
+    } finally {
+      this._isCommitting = false;
     }
   }
 

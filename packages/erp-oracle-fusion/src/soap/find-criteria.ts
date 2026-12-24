@@ -13,17 +13,7 @@ import type { SoapObject, SoapValue } from './envelope';
  * `LIKE`（配合 `%`）、`BETWEEN`、`IN`（配合多個 `value`）、`ISNULL`／`ISNOTNULL`（不帶值）。
  */
 export type FusionFindOperator =
-  | '='
-  | '<>'
-  | '>'
-  | '<'
-  | '>='
-  | '<='
-  | 'LIKE'
-  | 'BETWEEN'
-  | 'IN'
-  | 'ISNULL'
-  | 'ISNOTNULL';
+  '=' | '<>' | '>' | '<' | '>=' | '<=' | 'LIKE' | 'BETWEEN' | 'IN' | 'ISNULL' | 'ISNOTNULL';
 
 export interface FusionFindFilterItem {
   /** 要比對的 SDO 屬性名，如 `AccountNumber`。 */

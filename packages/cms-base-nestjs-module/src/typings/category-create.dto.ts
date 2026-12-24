@@ -21,5 +21,4 @@ export type MultiLanguageCategoryCreateDto<C extends BaseCategoryEntity = BaseCa
   };
 
 export type CategoryCreateDto<C extends BaseCategoryEntity = BaseCategoryEntity> =
-  | SingleLanguageCategoryCreateDto<C>
-  | MultiLanguageCategoryCreateDto<C>;
+  SingleLanguageCategoryCreateDto<C> | MultiLanguageCategoryCreateDto<C>;

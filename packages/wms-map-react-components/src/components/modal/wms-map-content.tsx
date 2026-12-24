@@ -865,18 +865,20 @@ const WMSMapContent: FC<WMSMapContentProps> = ({
         })
         .filter((node): node is NonNullable<typeof node> => node !== null);
 
-      return [...newNodes, ...copiedNodes];
-    });
+      const pastedNodes = [...newNodes, ...copiedNodes];
 
-    setTimeout(() => {
-      saveState(nodes, edges, 'copy-paste-nodes', editMode);
-    }, 10);
+      setTimeout(() => {
+        saveState(pastedNodes, edges, 'copy-paste-nodes', editMode);
+      }, 10);
+
+      return pastedNodes;
+    });
 
     debugLog('keyboard', `執行 Command+D 複製貼上成功，複製節點數: ${copyableNodes.length}`, {
       copiedNodeIds: copyableNodes.map(n => n.id),
       copiedNodeTypes: copyableNodes.map(n => n.type),
     });
-  }, [selectedNodes, setNodes, nodes, edges, saveState, editMode]);
+  }, [selectedNodes, setNodes, edges, saveState, editMode]);
 
   // 全域鍵盤快捷鍵處理
   useEffect(() => {

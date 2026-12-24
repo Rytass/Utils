@@ -1,9 +1,9 @@
-import { AdditionalInfo, Channel, CreditCardECI, PaymentEvents, PaymentGateway } from '@rytass/payments';
+import { AdditionalInfo, Channel, CreditCardECI, PaymentEvents, PaymentGateway, OrderState } from '@rytass/payments';
 import { EventEmitter } from 'events';
 import debug from 'debug';
 import { LRUCache } from 'lru-cache';
 import { IncomingMessage, ServerResponse, Server, createServer } from 'http';
-import { createHash, randomBytes } from 'crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import { HwaNanOrder } from './hwanan-order';
 import {
   GetCheckCodeArgs,
@@ -20,6 +20,9 @@ import {
 } from './typings';
 
 const debugPayment = debug('Rytass:Payment:HwaNan');
+
+// Bank callbacks are a few KB of urlencoded fields
+const MAX_CALLBACK_BODY_BYTES = 1024 * 1024;
 
 export class HwaNanPayment<CM extends HwaNanCommitMessage = HwaNanCreditCardCommitMessage> implements PaymentGateway<
   CM,
@@ -176,14 +179,17 @@ export class HwaNanPayment<CM extends HwaNanCommitMessage = HwaNanCreditCardComm
         break;
 
       default:
-        order.fail(payload.errcode, payload.errDesc);
+        // A late or repeated failure notice must not undo a finished payment
+        if (![OrderState.COMMITTED, OrderState.REFUNDED].includes(order.state)) {
+          order.fail(payload.errcode, payload.errDesc);
+        }
+
         break;
     }
   }
 
   public isCheckValueValid(payload: HwaNanNotifyPayload): boolean {
-    return (
-      payload.checkValue ===
+    const expected = Buffer.from(
       createHash('md5')
         .update(
           `${createHash('md5')
@@ -191,8 +197,12 @@ export class HwaNanPayment<CM extends HwaNanCommitMessage = HwaNanCreditCardComm
             .digest('hex')}|${payload.status}|${payload.errcode}|${payload.authCode}|${payload.authAmt}|${payload.xid}`,
         )
         .digest('hex')
-        .substring(16)
+        .substring(16),
     );
+
+    const received = Buffer.from(typeof payload.checkValue === 'string' ? payload.checkValue : '');
+
+    return received.length === expected.length && timingSafeEqual(received, expected);
   }
 
   public async defaultServerListener(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -202,18 +212,25 @@ export class HwaNanPayment<CM extends HwaNanCommitMessage = HwaNanCreditCardComm
       const orderId = RegExp.$1;
 
       if (orderId) {
-        const order = await this.pendingOrdersCache.get(orderId);
+        try {
+          const order = await this.pendingOrdersCache.get(orderId);
 
-        if (order) {
-          debugPayment(`ECPayment serve checkout page for order ${orderId}`);
+          if (order) {
+            debugPayment(`ECPayment serve checkout page for order ${orderId}`);
 
-          res.writeHead(200, {
-            'Content-Type': 'text/html; charset=utf-8',
-          });
+            // Throws for finished orders, so render before writing the header
+            const html = order.formHTML;
 
-          res.end(order.formHTML);
+            res.writeHead(200, {
+              'Content-Type': 'text/html; charset=utf-8',
+            });
 
-          return;
+            res.end(html);
+
+            return;
+          }
+        } catch (ex) {
+          debugPayment(ex);
         }
       }
     }
@@ -227,20 +244,29 @@ export class HwaNanPayment<CM extends HwaNanCommitMessage = HwaNanCreditCardComm
 
     const bufferArray = [] as Buffer[];
 
+    let receivedBytes = 0;
+
     req.on('data', chunk => {
+      if (receivedBytes > MAX_CALLBACK_BODY_BYTES) return;
+
+      receivedBytes += chunk.length;
+
+      if (receivedBytes > MAX_CALLBACK_BODY_BYTES) {
+        res.writeHead(413);
+        res.end();
+
+        return;
+      }
+
       bufferArray.push(chunk);
     });
 
     req.on('end', async () => {
+      if (receivedBytes > MAX_CALLBACK_BODY_BYTES) return;
+
       const payloadString = Buffer.from(Buffer.concat(bufferArray)).toString('utf8');
 
-      const payload = Array.from(new URLSearchParams(payloadString).entries()).reduce(
-        (vars, [key, value]) => ({
-          ...vars,
-          [key]: value,
-        }),
-        {},
-      ) as HwaNanNotifyPayload;
+      const payload = Object.fromEntries(new URLSearchParams(payloadString)) as unknown as HwaNanNotifyPayload;
 
       if (!this.isCheckValueValid(payload)) {
         res.writeHead(400);

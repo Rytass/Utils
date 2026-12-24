@@ -8,14 +8,18 @@
         "parallel": 4,
         "maxParallel": 8,
         "useDaemonProcess": true,
-        "runtimeCacheInputs": ["node -v"]
+        "runtimeCacheInputs": [
+          "node -v"
+        ]
       }
     }
   },
   "targetDefaults": {
     "build": {
       "executor": "nx:run-commands",
-      "dependsOn": ["^build"],
+      "dependsOn": [
+        "^build"
+      ],
       "cache": true,
       "options": {
         "cwd": "{projectRoot}",
@@ -25,31 +29,34 @@
         ],
         "parallel": false
       },
-      "inputs": ["default"],
-      "outputs": ["{projectRoot}/lib"]
+      "inputs": [
+        "default"
+      ],
+      "outputs": [
+        "{projectRoot}/lib"
+      ]
     },
     "test": {
-      "executor": "@nx/jest:jest",
+      "executor": "nx:run-commands",
       "options": {
-        "jestConfig": "jest.config.js",
-        "testPathPatterns": ["{projectRoot}"],
-        "passWithNoTests": true,
-        "codeCoverage": false
+        "cwd": "{workspaceRoot}",
+        "command": "jest --passWithNoTests --testPathPatterns={projectRoot}/"
       },
-      "inputs": ["testing"],
+      "inputs": [
+        "testing"
+      ],
       "cache": true
     },
     "test:watch": {
-      "executor": "@nx/jest:jest",
+      "executor": "nx:run-commands",
       "options": {
-        "jestConfig": "jest.config.js",
-        "testPathPatterns": ["{projectRoot}"],
-        "passWithNoTests": true,
-        "codeCoverage": false,
-        "watch": true
+        "cwd": "{workspaceRoot}",
+        "command": "jest --passWithNoTests --testPathPatterns={projectRoot}/ --watch"
       },
-      "inputs": ["testing"],
-      "cache": true
+      "inputs": [
+        "testing"
+      ],
+      "cache": false
     },
     "lint": {
       "executor": "nx:run-commands",
@@ -57,7 +64,9 @@
         "command": "npx eslint . --ext .ts,.tsx,.js,.jsx --fix",
         "cwd": "{projectRoot}"
       },
-      "inputs": ["testing"],
+      "inputs": [
+        "testing"
+      ],
       "cache": true
     },
     "clean": {
@@ -76,14 +85,17 @@
       "sharedGlobals"
     ],
     "testing": [
-      "{projectRoot}/__tests__/**/*.spec.ts",
-      "{projectRoot}/__mocks__/**/*.mock.ts",
-      "{projectRoot}/__fixtures__/**/*.ts",
+      "{projectRoot}/__tests__/**/*",
+      "{projectRoot}/__mocks__/**/*",
+      "{projectRoot}/__fixtures__/**/*",
       "{workspaceRoot}/jest.config.js",
-      "{workspaceRoot}/jest.setup.mjs",
+      "{workspaceRoot}/jest.setup.ts",
       "default"
     ],
-    "linting": ["testing", "{workspaceRoot}/eslint.config.js"],
+    "linting": [
+      "testing",
+      "{workspaceRoot}/eslint.config.js"
+    ],
     "sharedGlobals": [
       "{workspaceRoot}/scripts/build.cjs",
       "{workspaceRoot}/scripts/clean-build.cjs",
@@ -97,7 +109,9 @@
       "!{projectRoot}/**/lib/**",
       "!{projectRoot}/**/coverage/**"
     ],
-    "production": ["default"]
+    "production": [
+      "default"
+    ]
   },
   "tui": {
     "enabled": false

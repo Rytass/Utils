@@ -232,4 +232,20 @@ describe('FusionAuthProvider', () => {
 
     await expect(provider.getAccessToken()).rejects.toThrow('only available for oauth2_client_credentials');
   });
+
+  it('OAuth：換發請求套用 timeoutMs', async () => {
+    const fetchImpl = tokenFetch('tok-1', 3600);
+
+    await buildProvider(OAUTH_OPTIONS(fetchImpl)).getAccessToken();
+
+    expect((fetchImpl.mock.calls[0][1] as RequestInit).signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('OAuth：timeoutMs 為 0 時不設逾時', async () => {
+    const fetchImpl = tokenFetch('tok-1', 3600);
+
+    await buildProvider({ ...OAUTH_OPTIONS(fetchImpl), timeoutMs: 0 }).getAccessToken();
+
+    expect((fetchImpl.mock.calls[0][1] as RequestInit).signal).toBeUndefined();
+  });
 });

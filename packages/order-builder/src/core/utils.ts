@@ -15,7 +15,8 @@ export const ORDER_LOGISTICS_ID = '__LOGISTICS__';
 export const ORDER_LOGISTICS_NAME = 'logistics';
 
 function getConditions(target: Condition | Condition[] | undefined): Condition[] {
-  if (Array.isArray(target)) return target;
+  // Copied: the caller appends to the result, and `target` belongs to the user's logistics config.
+  if (Array.isArray(target)) return [...target];
 
   if (typeof target === 'undefined') return [];
 

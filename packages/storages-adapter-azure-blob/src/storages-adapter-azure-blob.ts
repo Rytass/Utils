@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   ErrorCode,
   StorageError,
@@ -8,7 +9,6 @@ import {
   ReadBufferFileOptions,
   ReadStreamFileOptions,
 } from '@rytass/storages';
-import { v4 as uuid } from 'uuid';
 import { Readable, PassThrough } from 'stream';
 import { pipeline } from 'stream/promises';
 import {
@@ -64,10 +64,18 @@ export class StorageAzureBlobService extends Storage<AzureBlobOptions> {
       const response = await file.download();
 
       if (options?.format === 'buffer') {
+        // `blobBody` only exists in browsers; in Node.js the content arrives as `readableStreamBody`
         const blob = await response.blobBody;
-        const arrayBuffer = (await blob?.arrayBuffer()) as ArrayBuffer;
 
-        return Buffer.from(arrayBuffer);
+        if (blob) return Buffer.from(await blob.arrayBuffer());
+
+        const chunks: Buffer[] = [];
+
+        for await (const chunk of response.readableStreamBody as Readable) {
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        }
+
+        return Buffer.concat(chunks);
       }
 
       return response.readableStreamBody as Readable;
@@ -100,7 +108,7 @@ export class StorageAzureBlobService extends Storage<AzureBlobOptions> {
       return { key: givenFilename };
     }
 
-    const tempFilename = uuid();
+    const tempFilename = randomUUID();
     const uploadStream = new PassThrough();
 
     const getFilenamePromise = this.getStreamFilename(stream);

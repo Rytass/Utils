@@ -456,6 +456,8 @@ export class BankProInvoiceGateway implements InvoiceGateway<
       }),
     );
 
+    invoice.nowAmount -= allowanceAmount;
+
     return invoice;
   }
 
@@ -546,8 +548,7 @@ export class BankProInvoiceGateway implements InvoiceGateway<
       throw new Error(data.map(response => response.ErrorMessage).join(', '));
     }
 
-    allowance.invalidOn = DateTime.now().toJSDate();
-    allowance.status = InvoiceAllowanceState.INVALID;
+    allowance.invalid();
 
     return allowance.parentInvoice;
   }
@@ -592,6 +593,7 @@ export class BankProInvoiceGateway implements InvoiceGateway<
       randomCode: data[0].RandomNumber,
       invoiceNumber: data[0].InvoiceNo,
       orderId: data[0].OrderNo,
+      state: data[0].IsNillify === 'Y' ? InvoiceState.VOID : InvoiceState.ISSUED,
       taxType: ((): TaxType => {
         switch (data[0].RateType) {
           case '零稅':

@@ -63,7 +63,7 @@ let passwordHash: string | null = null;
 
 const createHarness = async (options: HarnessOptions = {}): Promise<Harness> => {
   const dataSource = new DataSource({
-    type: 'sqlite',
+    type: 'better-sqlite3',
     database: ':memory:',
     entities: [BaseMemberEntity, MemberLoginLogEntity, MemberPasswordHistoryEntity, MemberOAuthRecordEntity],
     synchronize: true,

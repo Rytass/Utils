@@ -26,6 +26,7 @@ import jwt from 'jsonwebtoken';
 import type { AuthTokenPayloadBase } from '../typings/auth-token-payload';
 import type { SignTokenOptions } from '../typings/sign-token-options';
 import { currentEpochSeconds } from '../utils/current-epoch-seconds';
+import { isMissing } from '../utils/is-missing';
 import { toStorableCidr } from '../utils/to-inet-cidr';
 import type { PasswordHashOptions } from '../typings/password-hash-options';
 import { MemberLoginLogEntity, MemberLoginLogRepo } from '../models/member-login-log.entity';
@@ -315,6 +316,8 @@ export class MemberBaseService<
    * the next refresh then refuses.
    */
   private async findMemberOnPrimary(where: FindOptionsWhere<BaseMemberEntity>): Promise<BaseMemberEntity | null> {
+    if (isMissing(where.id)) return null;
+
     const runner = this.baseMemberRepo.manager.connection.createQueryRunner('master');
 
     try {
@@ -608,9 +611,7 @@ export class MemberBaseService<
   }
 
   async getResetPasswordToken(account: string): Promise<string> {
-    const member = await this.baseMemberRepo.findOne({
-      where: { account },
-    });
+    const member = isMissing(account) ? null : await this.baseMemberRepo.findOne({ where: { account } });
 
     if (!member) {
       throw new MemberNotFoundError();
@@ -646,7 +647,7 @@ export class MemberBaseService<
       throw new PasswordDoesNotMeetPolicyError();
     }
 
-    const member = await this.baseMemberRepo.findOne({ where: { id } });
+    const member = isMissing(id) ? null : await this.baseMemberRepo.findOne({ where: { id } });
 
     if (!member) {
       throw new MemberNotFoundError();
@@ -658,6 +659,8 @@ export class MemberBaseService<
           password: await hash(newPassword, this.passwordHashOptions),
           passwordChangedAt: new Date(),
           shouldUpdatePassword: false,
+          // A reset link asked for before this change must not overwrite it.
+          resetPasswordRequestedAt: null,
         };
 
         await this.baseMemberRepo.update({ id: member.id }, changes);
@@ -743,6 +746,10 @@ export class MemberBaseService<
         requestedOn: number;
       };
 
+      // Signed with our secret is not enough: without both claims the lookup
+      // below would lose a condition and match a member it was not issued for.
+      if (typeof id !== 'string' || !Number.isSafeInteger(requestedOn)) throw new InvalidToken();
+
       if (!(await this.passwordValidatorService.validatePassword(newPassword, id))) {
         throw new PasswordDoesNotMeetPolicyError();
       }
@@ -768,7 +775,12 @@ export class MemberBaseService<
         loginFailedCounter: 0,
       };
 
-      await this.baseMemberRepo.update({ id: member.id }, changes);
+      // Conditional on the password this request read, so that of two
+      // submissions of one link only the first takes effect. A string rather
+      // than the timestamp, which not every driver compares the same in a write.
+      const { affected } = await this.baseMemberRepo.update({ id: member.id, password: member.password }, changes);
+
+      if (affected === 0) throw new InvalidToken();
 
       Object.assign(member, changes);
 
@@ -1013,12 +1025,16 @@ export class MemberBaseService<
   }
 
   async findById<T extends MemberEntity = MemberEntity>(id: string): Promise<T | null> {
+    if (isMissing(id)) return null;
+
     const member = await this.baseMemberRepo.findOne({ where: { id } });
 
     return (member as T) ?? null;
   }
 
   async findByAccount<T extends MemberEntity = MemberEntity>(account: string): Promise<T | null> {
+    if (isMissing(account)) return null;
+
     const member = await this.baseMemberRepo.findOne({ where: { account } });
 
     return (member as T) ?? null;
@@ -1034,9 +1050,7 @@ export class MemberBaseService<
         }
       | string,
   ): Promise<MemberEntity> {
-    const member = await this.baseMemberRepo.findOne({
-      where: { account },
-    });
+    const member = isMissing(account) ? null : await this.baseMemberRepo.findOne({ where: { account } });
 
     if (!member) {
       throw new MemberNotFoundError();
@@ -1234,7 +1248,7 @@ export class MemberBaseService<
   }
 
   async resetLoginFailedCounter<T extends MemberEntity = MemberEntity>(id: string): Promise<T> {
-    const member = await this.baseMemberRepo.findOne({ where: { id } });
+    const member = isMissing(id) ? null : await this.baseMemberRepo.findOne({ where: { id } });
 
     if (!member) {
       throw new MemberNotFoundError();

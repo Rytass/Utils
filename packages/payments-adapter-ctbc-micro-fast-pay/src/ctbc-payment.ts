@@ -55,6 +55,9 @@ import {
 export const debugPayment = debug('Rytass:Payment:CTBC');
 export const debugPaymentServer = debug('Rytass:Payment:CTBC:Server');
 
+// Callbacks are a few KB of hex / JSON
+const MAX_CALLBACK_BODY_BYTES = 1024 * 1024;
+
 export class CTBCPayment<CM extends CTBCOrderCommitMessage = CTBCOrderCommitMessage>
   implements PaymentGateway<CM, CTBCOrder<CM>>, BindCardPaymentGateway<CM>
 {
@@ -151,6 +154,13 @@ export class CTBCPayment<CM extends CTBCOrderCommitMessage = CTBCOrderCommitMess
     };
   }
 
+  // A late or repeated failure notice must not undo a finished payment
+  private failUnfinishedOrder(order: Pick<CTBCOrder<CM>, 'state' | 'fail'>, code: string, message: string): void {
+    if (![OrderState.COMMITTED, OrderState.REFUNDED].includes(order.state)) {
+      order.fail(code, message);
+    }
+  }
+
   async handleCallbackTextBodyByURLPath(
     url: string,
     body: string,
@@ -185,6 +195,10 @@ export class CTBCPayment<CM extends CTBCOrderCommitMessage = CTBCOrderCommitMess
 
         const order = (await this.orderCache.get(requestId)) as CTBCOrder<OrderCreditCardCommitMessage>;
 
+        if (!order) {
+          throw new Error(`Unknown callback checkout order: ${requestId}`);
+        }
+
         const errorCode = payload.get('errcode');
         const errorMessage = payload.get('errDesc');
 
@@ -193,9 +207,7 @@ export class CTBCPayment<CM extends CTBCOrderCommitMessage = CTBCOrderCommitMess
           (order.cardType === CardType.VMJ && errorCode === '00');
 
         if (!isSuccess) {
-          if (order) {
-            order.fail(errorCode ?? 'x9999', errorMessage ?? '-');
-          }
+          this.failUnfinishedOrder(order, errorCode ?? 'x9999', errorMessage ?? '-');
 
           const typeLabel =
             {
@@ -205,13 +217,8 @@ export class CTBCPayment<CM extends CTBCOrderCommitMessage = CTBCOrderCommitMess
 
           throw new CtbcPaymentFailedError(
             `CTBC ${typeLabel} Checkout Failed: ${errorCode} - ${errorMessage}`,
-            order?.id,
+            order.id,
           );
-        }
-
-        /* istanbul ignore if: order.cardType access above would throw first if order is null */
-        if (!order) {
-          throw new Error(`Unknown callback checkout order: ${requestId}`);
         }
 
         const now = DateTime.now().toJSDate();
@@ -322,7 +329,7 @@ export class CTBCPayment<CM extends CTBCOrderCommitMessage = CTBCOrderCommitMess
 
         if (statusCode !== 'I0000') {
           if (order) {
-            order.fail(statusCode ?? 'x9999', statusDesc ?? '-');
+            this.failUnfinishedOrder(order, statusCode ?? 'x9999', statusDesc ?? '-');
           }
 
           throw new Error(`CTBC Bound Card Checkout Failed: ${statusCode} - ${statusDesc}`);
@@ -377,25 +384,30 @@ export class CTBCPayment<CM extends CTBCOrderCommitMessage = CTBCOrderCommitMess
 
     debugPaymentServer(`[${req.method}] ${req.url}`);
 
-    debugPaymentServer(this.bindCardRequestsCache);
-
     if (req.method === 'GET' && req.url) {
       if (checkoutRe.test(req.url)) {
         const orderId = RegExp.$1;
 
         if (orderId) {
-          const order = await this.orderCache.get(orderId);
+          try {
+            const order = await this.orderCache.get(orderId);
 
-          if (order) {
-            debugPayment(`CTBCPayment serve checkout page for order ${orderId}`);
+            if (order) {
+              debugPayment(`CTBCPayment serve checkout page for order ${orderId}`);
 
-            res.writeHead(200, {
-              'Content-Type': 'text/html; charset=utf-8',
-            });
+              // Throws for finished orders, so render before writing the header
+              const html = order.formHTML;
 
-            res.end(order.formHTML);
+              res.writeHead(200, {
+                'Content-Type': 'text/html; charset=utf-8',
+              });
 
-            return;
+              res.end(html);
+
+              return;
+            }
+          } catch (ex) {
+            debugPaymentServer(`CTBCPayment checkout page error: ${ex instanceof Error ? ex.message : ex}`);
           }
         }
       }
@@ -404,18 +416,25 @@ export class CTBCPayment<CM extends CTBCOrderCommitMessage = CTBCOrderCommitMess
         const memberId = RegExp.$1;
 
         if (memberId) {
-          const request = await this.bindCardRequestsCache.get(memberId);
+          try {
+            const request = await this.bindCardRequestsCache.get(memberId);
 
-          if (request) {
-            debugPayment(`CTBCPayment serve bind card page for member ${memberId}`);
+            if (request) {
+              debugPayment(`CTBCPayment serve bind card page for member ${memberId}`);
 
-            res.writeHead(200, {
-              'Content-Type': 'text/html; charset=utf-8',
-            });
+              // Throws when the form was already used (e.g. page reload)
+              const html = request.formHTML;
 
-            res.end(request.formHTML);
+              res.writeHead(200, {
+                'Content-Type': 'text/html; charset=utf-8',
+              });
 
-            return;
+              res.end(html);
+
+              return;
+            }
+          } catch (ex) {
+            debugPaymentServer(`CTBCPayment bind card page error: ${ex instanceof Error ? ex.message : ex}`);
           }
         }
       }
@@ -434,11 +453,26 @@ export class CTBCPayment<CM extends CTBCOrderCommitMessage = CTBCOrderCommitMess
 
     const bufferArray = [] as Buffer[];
 
+    let receivedBytes = 0;
+
     req.on('data', chunk => {
+      if (receivedBytes > MAX_CALLBACK_BODY_BYTES) return;
+
+      receivedBytes += chunk.length;
+
+      if (receivedBytes > MAX_CALLBACK_BODY_BYTES) {
+        res.writeHead(413, { 'Content-Type': 'text/plain' });
+        res.end('0|ERROR');
+
+        return;
+      }
+
       bufferArray.push(chunk);
     });
 
     req.on('end', async () => {
+      if (receivedBytes > MAX_CALLBACK_BODY_BYTES) return;
+
       const payloadString = Buffer.from(Buffer.concat(bufferArray)).toString('utf8');
 
       try {
@@ -612,7 +646,7 @@ export class CTBCPayment<CM extends CTBCOrderCommitMessage = CTBCOrderCommitMess
       cardType,
     });
 
-    this.orderCache.set(orderId, order);
+    await this.orderCache.set(orderId, order);
 
     debugPayment(`CTBCPayment Checkout URL: ${this.serverHost}${this.checkoutPath}/${orderId}`);
 
@@ -906,7 +940,7 @@ export class CTBCPayment<CM extends CTBCOrderCommitMessage = CTBCOrderCommitMess
       checkoutMemberId: options.memberId,
     });
 
-    this.orderCache.set(orderId, order);
+    await this.orderCache.set(orderId, order);
 
     const payload = order.boundCardCheckoutPayload;
 
@@ -935,7 +969,7 @@ export class CTBCPayment<CM extends CTBCOrderCommitMessage = CTBCOrderCommitMess
       },
     } satisfies CTBCRawRequest;
 
-    await fetch(this.executeURL, {
+    const response = await fetch(this.executeURL, {
       method: 'POST',
       body: JSON.stringify(data),
       headers: {
@@ -943,6 +977,14 @@ export class CTBCPayment<CM extends CTBCOrderCommitMessage = CTBCOrderCommitMess
         Accept: 'application/json',
       },
     });
+
+    // The result arrives via AuthResURL; release the connection instead of leaving the body unread
+    // The charge has been sent, so a failure to release must not surface as a failed checkout
+    try {
+      await response?.body?.cancel();
+    } catch (ex) {
+      debugPayment('Failed to release the bound card checkout response', ex);
+    }
 
     return order;
   }

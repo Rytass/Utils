@@ -87,8 +87,8 @@ const createHarness = async (
   const events: Harness['events'] = [];
 
   const repo = {
-    find: async ({ where, take }: { where: Partial<Row>; take: number }): Promise<Row[]> =>
-      rows.filter(row => matches(row, where)).slice(0, take),
+    find: async ({ where, take, skip = 0 }: { where: Partial<Row>; take: number; skip?: number }): Promise<Row[]> =>
+      rows.filter(row => matches(row, where)).slice(skip, skip + take),
     findOne: async ({ where, order }: { where: Partial<Row>; order?: { createdAt: 'DESC' } }): Promise<Row | null> => {
       const found = rows.filter(row => matches(row, where));
 
@@ -394,5 +394,60 @@ describe('submission transports', () => {
         buildSubmissionTransports({ dataPath: '/x', transports: { additional: [fakeTransport(' ')] } }, logReader),
       ).toThrow(/non-empty/);
     });
+  });
+});
+
+describe('a batch that cannot progress', () => {
+  it('does not let unresolved WRITTEN rows starve newer ones, then starts over', async () => {
+    const rows = [1, 2, 3].map(() => makeRow({ status: TurnkeySubmissionStatus.WRITTEN, transport: 'custom' }));
+    const [, , newest] = rows;
+    const custom = fakeTransport('custom', {
+      resolve: jest.fn(async (submission: { id: string }) =>
+        submission.id === newest.id ? { result: accepted, reference: null } : null,
+      ),
+    });
+
+    const harness = await createHarness({ rows, transports: { additional: [custom] } });
+
+    await expect(harness.worker.pollWritten(2)).resolves.toBe(0);
+    await expect(harness.worker.pollWritten(2)).resolves.toBe(1);
+    expect(newest.status).toBe(TurnkeySubmissionStatus.ACCEPTED);
+
+    custom.resolve.mockClear();
+    await harness.worker.pollWritten(2);
+    expect(custom.resolve.mock.calls.map(([submission]) => submission.id)).toEqual([rows[0].id, rows[1].id]);
+  });
+
+  it('writes newer PENDING rows when the oldest ones keep failing', async () => {
+    const rows = [1, 2, 3].map(() => makeRow());
+    const [, , newest] = rows;
+    const custom = fakeTransport('custom', {
+      deliver: jest.fn(async (submission: { id: string }): Promise<void> => {
+        if (submission.id !== newest.id) throw new Error('refused');
+      }),
+    });
+
+    const harness = await createHarness({ rows, transports: { additional: [custom], select: () => 'custom' } });
+
+    await expect(harness.worker.writePending(2)).resolves.toBe(0);
+    await expect(harness.worker.writePending(2)).resolves.toBe(1);
+    expect(newest.status).toBe(TurnkeySubmissionStatus.WRITTEN);
+  });
+
+  it('keeps resolving the rest of the batch when applying one result throws', async () => {
+    const rows = [1, 2].map(() => makeRow({ status: TurnkeySubmissionStatus.WRITTEN, transport: 'custom' }));
+    const custom = fakeTransport('custom', { resolve: jest.fn(async () => ({ result: accepted, reference: null })) });
+    const harness = await createHarness({ rows, transports: { additional: [custom] } });
+    const failing = rows[0];
+
+    Object.defineProperty(failing, 'status', {
+      get: () => TurnkeySubmissionStatus.WRITTEN,
+      set: () => {
+        throw new Error('constraint violation');
+      },
+    });
+
+    await expect(harness.worker.pollWritten()).resolves.toBe(1);
+    expect(rows[1].status).toBe(TurnkeySubmissionStatus.ACCEPTED);
   });
 });

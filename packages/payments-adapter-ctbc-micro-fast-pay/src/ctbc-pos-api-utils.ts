@@ -101,7 +101,8 @@ function getJsonString(
   if (type === 'N') {
     jsonStr += value;
   } else {
-    jsonStr += `${quote}${value}${quote}`;
+    // Escape so a quote or backslash in a value cannot add or override JSON fields
+    jsonStr += `${quote}${JSON.stringify(`${value}`).slice(1, -1)}${quote}`;
   }
 
   return jsonStr;

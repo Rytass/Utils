@@ -749,3 +749,27 @@ describe('FusionCustomerAccountService', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('SOAP 元素名稱', () => {
+  const build = (value: Record<string, string>, operation = 'createThing'): string =>
+    buildSoapEnvelope({
+      operation,
+      typesNamespace: 'urn:types',
+      serviceNamespace: 'urn:service',
+      parameters: [{ name: 'thing', value }],
+    });
+
+  it.each(['A>1</svc:A><svc:CreditHold', 'A B', 'A/', 'A"', ''])('拒絕會注入標記的 key %j', key => {
+    expect(() => build({ [key]: 'x' })).toThrow(TypeError);
+  });
+
+  it('拒絕會注入標記的 operation', () => {
+    expect(() => build({ A: 'x' }, 'op><evil')).toThrow(TypeError);
+  });
+
+  it('合法名稱不受影響', () => {
+    expect(build({ 'Account_Name-1.x': 'v', 中文欄位: 'w' })).toContain(
+      '<svc:Account_Name-1.x>v</svc:Account_Name-1.x><svc:中文欄位>w</svc:中文欄位>',
+    );
+  });
+});

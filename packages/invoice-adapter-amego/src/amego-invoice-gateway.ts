@@ -128,6 +128,8 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
       }),
     );
 
+    invoice.nowAmount -= totalAllowanceAmount;
+
     return invoice;
   }
 
@@ -250,7 +252,7 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
           const isInvalid =
             this.getInvoiceAllowanceState(prevAllowanceData.invoice_type) === InvoiceAllowanceState.INVALID;
 
-          const prevAllowance = new AmegoAllowance({
+          return new AmegoAllowance({
             allowanceNumber: prevAllowanceData.allowance_number,
             invoiceType: prevAllowanceData.invoice_type,
             allowancedOn: DateTime.fromFormat(String(prevAllowanceData.allowance_date), 'yyyyMMdd').toJSDate(),
@@ -262,13 +264,6 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
               : null,
             parentInvoice: parentInvoice,
           });
-
-          // 如果是無效類型但狀態還未更新，手動標記為無效
-          if (isInvalid) {
-            prevAllowance.invalid();
-          }
-
-          return prevAllowance;
         });
 
       // 將之前的 allowances 加入到 parent invoice 中
@@ -278,8 +273,8 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
       const isCurrentInvalid =
         this.getInvoiceAllowanceState(allowanceData.invoice_type) === InvoiceAllowanceState.INVALID;
 
-      // 創建當前的 allowance
-      const currentAllowance = new AmegoAllowance({
+      // 創建當前的 allowance。作廢的折讓從未自 nowAmount 扣除，因此不可再呼叫 invalid() 加回
+      return new AmegoAllowance({
         allowanceNumber: allowanceData.allowance_number,
         invoiceType: allowanceData.invoice_type,
         allowancedOn: DateTime.fromFormat(String(allowanceData.allowance_date), 'yyyyMMdd').toJSDate(),
@@ -291,13 +286,6 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
           : null,
         parentInvoice: parentInvoice,
       });
-
-      // 如果是無效類型但狀態還未更新，手動標記為無效
-      if (isCurrentInvalid) {
-        currentAllowance.invalid();
-      }
-
-      return currentAllowance;
     });
 
     return new AmegoInvoice({

@@ -52,13 +52,22 @@ const boxOf = (node: ReactFlowNode): Box | null => {
   return { x: node.position.x, y: node.position.y, width: data.width, height: data.height };
 };
 
+/** 像素樣本每張最多約 256KB；簽章網址每次不同，快取需有上限。 */
+const SAMPLE_CACHE_LIMIT = 32;
+
 const sampleCache = new Map<string, Promise<PixelSample | null>>();
 
 /** 載入並縮小底圖後讀出像素；無 CORS 的跨網域圖片會讓 canvas 無法讀取，回傳 null。 */
 const sampleImage = (url: string): Promise<PixelSample | null> => {
   const cached = sampleCache.get(url);
 
-  if (cached) return cached;
+  if (cached) {
+    // Map 保留插入順序，重新插入讓最近使用的排到最後
+    sampleCache.delete(url);
+    sampleCache.set(url, cached);
+
+    return cached;
+  }
 
   const loading = new Promise<PixelSample | null>(resolve => {
     if (typeof Image === 'undefined' || typeof document === 'undefined') {
@@ -98,6 +107,10 @@ const sampleImage = (url: string): Promise<PixelSample | null> => {
     image.onerror = (): void => resolve(null);
     image.src = url;
   });
+
+  if (sampleCache.size >= SAMPLE_CACHE_LIMIT) {
+    sampleCache.delete(sampleCache.keys().next().value as string);
+  }
 
   sampleCache.set(url, loading);
 

@@ -24,6 +24,13 @@ import axios from 'axios';
 import debug from 'debug';
 import { iCashPayDebug, iCashPayDebugInfo, iCashPayDebugError } from './debug';
 
+// debug.enable() replaces the whole namespace list, so keep whatever the host application enabled
+const enableDebugNamespace = (namespace: string): void => {
+  const enabled = debug.disable()?.split(',') ?? [];
+
+  debug.enable([...new Set([...enabled, namespace])].filter(Boolean).join(','));
+};
+
 export class ICashPayPayment<CM extends ICashPayCommitMessage = ICashPayCommitMessage> implements PaymentGateway<
   CM,
   ICashPayOrder<CM>
@@ -44,15 +51,15 @@ export class ICashPayPayment<CM extends ICashPayCommitMessage = ICashPayCommitMe
     this.aesKey = options.aesKey;
 
     if (options.logLevel === LogLevel.DEBUG) {
-      debug.enable('Payment:iCashPay:Debug');
+      enableDebugNamespace('Payment:iCashPay:Debug');
     }
 
     if (options.logLevel === LogLevel.INFO) {
-      debug.enable('Payment:iCashPay:Info');
+      enableDebugNamespace('Payment:iCashPay:Info');
     }
 
     if (!options.logLevel || options.logLevel === LogLevel.ERROR) {
-      debug.enable('Payment:iCashPay:Error');
+      enableDebugNamespace('Payment:iCashPay:Error');
     }
 
     iCashPayDebug(

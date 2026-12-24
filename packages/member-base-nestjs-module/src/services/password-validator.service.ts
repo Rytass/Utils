@@ -95,6 +95,10 @@ export class PasswordValidatorService<MemberEntity extends BaseMemberEntity = Ba
     const trimmed = password.trim();
 
     if (this.passwordPolicyRegExp) {
+      // A `g` or `y` expression remembers where its last match ended and would
+      // reject the next password it should accept.
+      this.passwordPolicyRegExp.lastIndex = 0;
+
       return this.passwordPolicyRegExp.test(trimmed);
     }
 

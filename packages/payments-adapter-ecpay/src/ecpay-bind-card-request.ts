@@ -1,5 +1,6 @@
 import { DateTime } from 'luxon';
 import { ECPayPayment } from './ecpay-payment';
+import { escapeHtmlAttribute } from './ecpay-utils';
 import {
   ECPayBindCardCallbackPayload,
   ECPayBindCardRequestPayload,
@@ -65,7 +66,7 @@ export class ECPayBindCardRequest implements BindCardRequest {
   <body>
     <form action="${this._gateway.baseUrl}/MerchantMember/BindingCardID" method="POST">
       ${Object.entries(this.form)
-        .map(([key, value]) => `<input name="${key}" value="${value}" type="hidden" />`)
+        .map(([key, value]) => `<input name="${key}" value="${escapeHtmlAttribute(String(value))}" type="hidden" />`)
         .join('\n')}
     </form>
     <script>

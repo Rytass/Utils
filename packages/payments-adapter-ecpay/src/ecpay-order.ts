@@ -21,6 +21,7 @@ import { ECPayChannel } from './constants';
 import { ECPayCreditCardOrderStatus } from './typings';
 import { ECPayOrderItem } from './ecpay-order-item';
 import { ECPayPayment } from './ecpay-payment';
+import { escapeHtmlAttribute } from './ecpay-utils';
 
 export class ECPayOrder<OCM extends ECPayCommitMessage> implements Order<OCM> {
   private readonly _id: string;
@@ -52,6 +53,8 @@ export class ECPayOrder<OCM extends ECPayCommitMessage> implements Order<OCM> {
   private readonly _checkoutMemberId: string | null = null;
 
   private readonly _checkoutCardId: string | null = null;
+
+  private _isRefunding = false;
 
   constructor(
     options: OrderCreateInit<OCM> | OrderFromServerInit<OCM> | OrderFromBoundCard<OCM>,
@@ -116,6 +119,13 @@ export class ECPayOrder<OCM extends ECPayCommitMessage> implements Order<OCM> {
     this._additionalInfo = additionalInfo;
   }
 
+  // 只推進尚未送出的訂單，避免讀取 getter 讓已取得付款資訊或已結束的訂單倒退回可再次 commit 的狀態
+  private markPreCommit(): void {
+    if (this._state === OrderState.INITED) {
+      this._state = OrderState.PRE_COMMIT;
+    }
+  }
+
   get id(): string {
     return this._id;
   }
@@ -133,7 +143,7 @@ export class ECPayOrder<OCM extends ECPayCommitMessage> implements Order<OCM> {
       throw new Error('Finished order cannot get submit form data');
     }
 
-    this._state = OrderState.PRE_COMMIT;
+    this.markPreCommit();
 
     return this._form!;
   }
@@ -143,7 +153,7 @@ export class ECPayOrder<OCM extends ECPayCommitMessage> implements Order<OCM> {
       throw new Error('Finished order cannot get submit form url');
     }
 
-    this._state = OrderState.PRE_COMMIT;
+    this.markPreCommit();
 
     return `<!DOCTYPE html>
 <html>
@@ -153,7 +163,7 @@ export class ECPayOrder<OCM extends ECPayCommitMessage> implements Order<OCM> {
   <body>
     <form action="${this._gateway.baseUrl}/Cashier/AioCheckOut/V5" method="POST">
       ${Object.entries(this.form)
-        .map(([key, value]) => `<input name="${key}" value="${value}" type="hidden" />`)
+        .map(([key, value]) => `<input name="${key}" value="${escapeHtmlAttribute(String(value))}" type="hidden" />`)
         .join('\n')}
     </form>
     <script>
@@ -164,7 +174,7 @@ export class ECPayOrder<OCM extends ECPayCommitMessage> implements Order<OCM> {
   }
 
   get checkoutURL(): string {
-    this._state = OrderState.PRE_COMMIT;
+    this.markPreCommit();
 
     if (!this._gateway._server) {
       throw new Error('To use automatic checkout server, please initial payment with `withServer` options.');
@@ -295,30 +305,43 @@ export class ECPayOrder<OCM extends ECPayCommitMessage> implements Order<OCM> {
       throw new Error('Cannot fetch gwsr from ECPay');
     }
 
-    const creditCardStatus = await this._gateway.getCreditCardTradeStatus(
-      (this._additionalInfo as CreditCardAuthInfo).gwsr!,
-      amount || this.totalPrice,
-    );
+    if (this._isRefunding) {
+      throw new Error('Order refunding.');
+    }
 
-    const refundAction = ((): 'R' | 'N' => {
-      switch (creditCardStatus) {
-        case ECPayCreditCardOrderStatus.CLOSED:
-          return 'R';
+    this._isRefunding = true;
 
-        case ECPayCreditCardOrderStatus.AUTHORIZED:
-          return 'N';
+    try {
+      const creditCardStatus = await this._gateway.getCreditCardTradeStatus(
+        (this._additionalInfo as CreditCardAuthInfo).gwsr!,
+        amount || this.totalPrice,
+      );
 
-        case ECPayCreditCardOrderStatus.UNAUTHORIZED:
-          throw new Error('Unauthorized order cannot be refunded');
+      const refundAction = ((): 'R' | 'N' => {
+        switch (creditCardStatus) {
+          case ECPayCreditCardOrderStatus.CLOSED:
+            return 'R';
 
-        case ECPayCreditCardOrderStatus.CANCELLED:
-        case ECPayCreditCardOrderStatus.MANUALLY_CANCELLED:
-          throw new Error('Order already cancelled');
-      }
-    })();
+          case ECPayCreditCardOrderStatus.AUTHORIZED:
+            return 'N';
 
-    await this._gateway.doOrderAction(this, refundAction, amount || this.totalPrice);
+          case ECPayCreditCardOrderStatus.UNAUTHORIZED:
+            throw new Error('Unauthorized order cannot be refunded');
 
-    this._state = OrderState.REFUNDED;
+          case ECPayCreditCardOrderStatus.CANCELLED:
+          case ECPayCreditCardOrderStatus.MANUALLY_CANCELLED:
+            throw new Error('Order already cancelled');
+
+          default:
+            throw new Error(`Unsupported credit card status: ${creditCardStatus}`);
+        }
+      })();
+
+      await this._gateway.doOrderAction(this, refundAction, amount || this.totalPrice);
+
+      this._state = OrderState.REFUNDED;
+    } finally {
+      this._isRefunding = false;
+    }
   }
 }

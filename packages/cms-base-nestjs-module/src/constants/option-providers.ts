@@ -91,8 +91,10 @@ export const OptionProviders = [
         await import('@node-rs/jieba');
 
         return true;
-      } catch (_ex) {
-        throw new Error('Full Text Search Mode requires @node-rs/jieba module, please install it first.');
+      } catch (ex) {
+        throw new Error('Full Text Search Mode requires @node-rs/jieba module, please install it first.', {
+          cause: ex,
+        });
       }
     },
     inject: [CMS_BASE_MODULE_OPTIONS],

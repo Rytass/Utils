@@ -1,6 +1,6 @@
 import { DynamicModule, Global, Module, Provider } from '@nestjs/common';
 import { QuadratsModuleAsyncOptions, QuadratsModuleOptions } from './typings';
-import { API_HOST, QUADRATS_AUTH_CLIENT } from './constants';
+import { API_HOST, QUADRATS_AUTH_CLIENT, QUADRATS_MODULE_OPTIONS } from './constants';
 import { QuadratsArticleService } from './services/article.service';
 import { QuadratsArticleCategoryService } from './services/category.service';
 import { QuadratsArticleTagService } from './services/tag.service';
@@ -42,22 +42,12 @@ export class QuadratsModule {
   }
 
   static forRootAsync(options: QuadratsModuleAsyncOptions): DynamicModule {
-    const provider: Provider = {
-      provide: API_HOST,
-      inject: options.inject || [],
-      useFactory: async (...args) => {
-        const { host } = await options.useFactory(...args);
-
-        return host || QuadratsModule.DEFAULT_HOST;
-      },
-    };
-
     return {
       module: QuadratsModule,
       global: true,
+      imports: options.imports ?? [],
       providers: [
         ...this.createAsyncProviders(options),
-        provider,
         QuadratsArticleService,
         QuadratsArticleCategoryService,
         QuadratsArticleTagService,
@@ -73,13 +63,29 @@ export class QuadratsModule {
   }
 
   private static createAsyncProviders(options: QuadratsModuleAsyncOptions): Provider[] {
-    return [this.createAsyncOptionsProvider(options)];
+    return [
+      this.createAsyncOptionsProvider(options),
+      {
+        provide: API_HOST,
+        inject: [QUADRATS_MODULE_OPTIONS],
+        useFactory: ({ host }: QuadratsModuleOptions): string => host || QuadratsModule.DEFAULT_HOST,
+      },
+      {
+        // Sent verbatim as the GraphQL `AuthInput`, so it must carry nothing but the credentials.
+        provide: QUADRATS_AUTH_CLIENT,
+        inject: [QUADRATS_MODULE_OPTIONS],
+        useFactory: ({
+          accessKey,
+          secret,
+        }: QuadratsModuleOptions): Pick<QuadratsModuleOptions, 'accessKey' | 'secret'> => ({ accessKey, secret }),
+      },
+    ];
   }
 
   private static createAsyncOptionsProvider(options: QuadratsModuleAsyncOptions): Provider {
     return {
       inject: options.inject || [],
-      provide: QUADRATS_AUTH_CLIENT,
+      provide: QUADRATS_MODULE_OPTIONS,
       useFactory: options.useFactory,
     };
   }

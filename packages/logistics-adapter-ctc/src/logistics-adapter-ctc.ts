@@ -17,6 +17,11 @@ import {
   CtcLogisticsStatusMap,
 } from './typings';
 
+/** `encodeURIComponent`, minus the characters that are already legal inside a path segment. */
+function encodePathSegment(segment: string): string {
+  return encodeURIComponent(segment).replace(/%(24|26|2B|2C|3A|3B|3D|40)/g, encoded => decodeURIComponent(encoded));
+}
+
 export class CtcLogisticsService<T extends CtcLogisticsInterface<LogisticsStatus<T>>> implements LogisticsService<T> {
   private readonly configuration: T;
 
@@ -25,6 +30,15 @@ export class CtcLogisticsService<T extends CtcLogisticsInterface<LogisticsStatus
   }
 
   private async getLogisticsStatuses(trackingNumber: string): Promise<LogisticsTraceResponse<T>> {
+    // `.` and `..` survive percent-encoding and would be resolved against the endpoint path.
+    if (trackingNumber === '.' || trackingNumber === '..') {
+      if (!this.configuration.ignoreNotFound) {
+        throw new LogisticsError(ErrorCode.INVALID_PARAMETER, `ID:${trackingNumber} is not found.`);
+      }
+
+      return { logisticsId: trackingNumber, statusHistory: [] };
+    }
+
     try {
       const result = await axios.get<{
         success: boolean;
@@ -34,7 +48,7 @@ export class CtcLogisticsService<T extends CtcLogisticsInterface<LogisticsStatus
           created_at: string;
         }[];
         images: string[];
-      }>(`${this.configuration.url}/${trackingNumber}`, {
+      }>(`${this.configuration.url}/${encodePathSegment(trackingNumber)}`, {
         headers: {
           'Content-Type': 'application/json',
           'api-token': this.configuration.apiToken,

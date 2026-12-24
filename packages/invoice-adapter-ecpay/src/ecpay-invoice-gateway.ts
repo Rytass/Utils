@@ -621,7 +621,11 @@ export class ECPayInvoiceGateway implements InvoiceGateway<ECPayPaymentItem, ECP
     );
 
     if (data.TransCode === ECPAY_INVOICE_SUCCESS_CODE) {
-      return data.Data.InvoiceData.map(
+      // ECPay encrypts `Data` on its other endpoints; accept the encrypted string here too
+      const payload =
+        typeof data.Data === 'string' ? this.decrypt<ECPayQueryListInvoiceResponse['Data']>(data.Data) : data.Data;
+
+      return payload.InvoiceData.map(
         invoice =>
           new ECPayInvoice({
             items: [

@@ -17,6 +17,7 @@ import {
 } from '../typings/turnkey-enums';
 import { TurnkeyInvoiceDocument, TurnkeyInvoiceIssueInput } from '../typings/turnkey-invoice.types';
 import { computeInvoiceAmounts, itemAmount } from '../utils/amounts';
+import { isScalarText } from '../utils/scalar-text';
 import { formatMigDate, formatPeriod, isTurnkeyPeriod, periodStartsAt } from '../utils/taipei-time';
 import { validateInvoiceInput, validateInvoiceShape, validateSellerAddress } from '../validation/invoice-rules';
 import { TurnkeyValidationCode, TurnkeyValidationError } from '../validation/turnkey-validation-error';
@@ -285,11 +286,13 @@ export class TurnkeyInvoiceService {
     invoiceNumber: string,
     options: { readonly reason: string; readonly remark?: string },
   ): Promise<BaseTurnkeyInvoiceEntity> {
-    const reason = options.reason?.trim() ?? '';
+    const reason = typeof options.reason === 'string' ? options.reason.trim() : '';
 
     if (!reason || reason.length > 20) {
       throw fail(TurnkeyValidationCode.INVALID_STATE, '作廢原因必填，最多 20 字', 'reason');
     }
+
+    if (!isScalarText(options.remark)) throw fail(TurnkeyValidationCode.INVALID_STATE, '備註需為字串', 'remark');
 
     return this.dataSource.transaction(async manager => {
       const invoice = await manager
@@ -348,11 +351,13 @@ export class TurnkeyInvoiceService {
     invoiceNumber: string,
     options: { readonly reason: string; readonly remark?: string },
   ): Promise<BaseTurnkeyInvoiceEntity> {
-    const reason = options.reason?.trim() ?? '';
+    const reason = typeof options.reason === 'string' ? options.reason.trim() : '';
 
     if (!reason || reason.length > 20) {
       throw fail(TurnkeyValidationCode.INVALID_STATE, '註銷原因必填，最多 20 字', 'reason');
     }
+
+    if (!isScalarText(options.remark)) throw fail(TurnkeyValidationCode.INVALID_STATE, '備註需為字串', 'remark');
 
     return this.dataSource.transaction(async manager => {
       const invoice = await manager.findOne(BaseTurnkeyInvoiceEntity, {
@@ -499,6 +504,8 @@ export class TurnkeyInvoiceService {
       .andWhere('invoice.invoiceNumber LIKE :track', { track: `${invoiceNumber.slice(0, 2)}%` })
       .andWhere('invoice.invoiceNumber < :invoiceNumber', { invoiceNumber })
       .orderBy('invoice.issuedAt', 'DESC')
+      // getOne() 本身不加 LIMIT，沒有這行會把同字軌的歷史發票全部載入
+      .limit(1)
       .getOne();
 
     // 平台依日期（不含時間）檢查

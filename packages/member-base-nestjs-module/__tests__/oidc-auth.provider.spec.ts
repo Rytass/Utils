@@ -1,6 +1,7 @@
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { sign } from 'jsonwebtoken';
 import { OidcAuthProvider } from '../src/providers/oidc/oidc-auth.provider';
+import { OidcMetadataResolver } from '../src/providers/oidc/oidc-discovery';
 import { AuthProviderMisconfiguredError, InvalidToken } from '../src/constants/errors/base.error';
 
 const ISSUER = 'https://idp.example.com/oidc';
@@ -298,6 +299,52 @@ describe('OidcAuthProvider callback', () => {
     await expect(buildProvider().handleCallback({})).rejects.toBeInstanceOf(InvalidToken);
   });
 
+  it('should reject userinfo about another subject', async () => {
+    stub.tokenResponse = { access_token: 'at', id_token: issueIdToken({}) };
+    stub.userinfoResponse = { sub: 'somebody-else' };
+
+    await expect(buildProvider({ fetchUserinfo: true }).handleCallback({ code: 'c' })).rejects.toBeInstanceOf(
+      InvalidToken,
+    );
+  });
+
+  it('should not carry email_verified over to another address from userinfo', async () => {
+    stub.tokenResponse = {
+      access_token: 'at',
+      id_token: issueIdToken({ email: 'mine@example.com', email_verified: true }),
+    };
+
+    stub.userinfoResponse = { sub: 'subject-1', email: 'victim@example.com' };
+
+    const identity = await buildProvider({ fetchUserinfo: true, identifierClaim: 'email' }).handleCallback({
+      code: 'c',
+    });
+
+    expect(identity.identifier).toBe('victim@example.com');
+    expect(identity.identifierVerified).toBe(false);
+  });
+
+  it('should keep email_verified when userinfo only changes the letter case', async () => {
+    stub.tokenResponse = {
+      access_token: 'at',
+      id_token: issueIdToken({ email: 'Mine@example.com', email_verified: true }),
+    };
+
+    stub.userinfoResponse = { sub: 'subject-1', email: 'mine@example.com' };
+
+    const identity = await buildProvider({ fetchUserinfo: true, identifierClaim: 'email' }).handleCallback({
+      code: 'c',
+    });
+
+    expect(identity.identifierVerified).toBe(true);
+  });
+
+  it('should accept an issuer that declares itself with a trailing slash', async () => {
+    stub.discoveryOverride = { ...DISCOVERY, issuer: `${ISSUER}/` };
+
+    await expect(buildProvider({ issuer: `${ISSUER}/` }).createAuthorizationRequest()).resolves.toBeDefined();
+  });
+
   it('should merge userinfo claims when enabled', async () => {
     stub.tokenResponse = { access_token: 'at', id_token: issueIdToken({}) };
     stub.userinfoResponse = { sub: 'subject-1', department: 'finance' };
@@ -499,5 +546,15 @@ describe('OidcAuthProvider certificate client authentication', () => {
 
     expect(body.get('client_assertion')).toBeNull();
     expect(body.get('client_assertion_type')).toBeNull();
+  });
+});
+
+describe('OidcMetadataResolver internal url', () => {
+  it('should rewrite the issuer only on a path boundary', () => {
+    const resolver = new OidcMetadataResolver('https://idp.example', 'http://internal');
+
+    expect(resolver.toInternalUrl('https://idp.example/token')).toBe('http://internal/token');
+    expect(resolver.toInternalUrl('https://idp.example.org/token')).toBe('https://idp.example.org/token');
+    expect(resolver.toInternalUrl('https://idp.example:8443/token')).toBe('https://idp.example:8443/token');
   });
 });

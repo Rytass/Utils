@@ -6,7 +6,7 @@
     "noUnusedParameters": false,
     "types": ["jest", "node"],
     "module": "ESNext",
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "allowSyntheticDefaultImports": true,
     "esModuleInterop": true
   },

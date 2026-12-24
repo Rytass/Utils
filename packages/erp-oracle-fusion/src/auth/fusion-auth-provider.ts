@@ -100,6 +100,8 @@ export class FusionAuthProvider {
         'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
       },
       body: body.toString(),
+      // 共用中的換發請求若卡住，所有 Fusion 呼叫都會跟著卡住，因此套用同一個單次請求逾時。
+      ...(this.options.timeoutMs > 0 ? { signal: AbortSignal.timeout(this.options.timeoutMs) } : {}),
     });
 
     if (!response.ok) {

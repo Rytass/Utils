@@ -131,8 +131,9 @@ describe('SignatureService.onApplicationBootstrap', () => {
       }),
     );
 
-    expect(service.signatureLevelsCache).toHaveLength(1);
-    expect(service.signatureLevelsCache[0].name).toBe('REVIEW');
+    // Newly created levels belong to the cache too, otherwise the first boot has no final level.
+    expect(service.signatureLevelsCache.map(level => level.name)).toEqual(['REVIEW', 'FINAL']);
+    expect(service.finalSignatureLevel?.name).toBe('FINAL');
 
     expect(mockRunner.commitTransaction).toHaveBeenCalled();
   });

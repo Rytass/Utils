@@ -152,15 +152,27 @@ export class ArticleBaseService<
         qb.andWhere(`versions.releasedAt IS NULL`);
         qb.andWhere(`versions.submittedAt IS NOT NULL`);
 
-        qb.leftJoin('versions.signatures', 'signatures', `signatures.result = :result`, {
-          result: ArticleSignatureResult.APPROVED,
-        });
+        // NOT EXISTS rather than a left join: with several levels, the row of a lower level
+        // approval would satisfy "no target level approval" even after the target level signed.
+        qb.andWhere(
+          whereQb => {
+            const signedQuery = whereQb
+              .subQuery()
+              .select('1')
+              .from(this.articleSignatureRepo.metadata.target, 'signatures')
+              .innerJoin('signatures.signatureLevel', 'signatureLevel', 'signatureLevel.name = :signatureLevel')
+              .where('signatures.articleId = versions.articleId')
+              .andWhere('signatures.version = versions.version')
+              .andWhere('signatures.result = :result')
+              .getQuery();
 
-        qb.leftJoin('signatures.signatureLevel', 'signatureLevel', 'signatureLevel.name = :signatureLevel', {
-          signatureLevel: signatureLevel ?? this.signatureService.finalSignatureLevel?.name,
-        });
-
-        qb.andWhere('signatureLevel.id IS NULL');
+            return `NOT EXISTS ${signedQuery}`;
+          },
+          {
+            result: ArticleSignatureResult.APPROVED,
+            signatureLevel: signatureLevel ?? this.signatureService.finalSignatureLevel?.name,
+          },
+        );
 
         break;
 
@@ -318,7 +330,7 @@ export class ArticleBaseService<
     );
 
     await (runner ?? this.dataSource).query(
-      `UPDATE "${this.baseArticleVersionContentRepo.metadata.tableName}" SET
+      `UPDATE ${this.getContentTablePath()} SET
       "searchTokenVersion" = '${FULL_TEXT_SEARCH_TOKEN_VERSION}',
       "searchTokens" = setweight(to_tsvector('simple', $1), 'A') || setweight(to_tsvector('simple', $2), 'B') || setweight(to_tsvector('simple', $3), 'C') || setweight(to_tsvector('simple', $4), 'D')
       WHERE "articleId" = $5 AND "version" = $6 AND "language" = $7`,
@@ -332,6 +344,12 @@ export class ArticleBaseService<
         articleContent.language,
       ],
     );
+  }
+
+  private getContentTablePath(): string {
+    const { schema, tableName } = this.baseArticleVersionContentRepo.metadata;
+
+    return schema ? `"${schema}"."${tableName}"` : `"${tableName}"`;
   }
 
   async onApplicationBootstrap(): Promise<void> {
@@ -350,12 +368,14 @@ export class ArticleBaseService<
         this.logger.log('Start indexing articles...');
 
         await articles
-          .map(
-            article => (): Promise<void> =>
-              this.bindSearchTokens<ArticleVersionContentEntity>(
-                article.versions[0].multiLanguageContents[0] as ArticleVersionContentEntity,
-                article.versions[0].tags,
-              ),
+          .flatMap(article =>
+            article.versions[0].multiLanguageContents.map(
+              content => (): Promise<void> =>
+                this.bindSearchTokens<ArticleVersionContentEntity>(
+                  content as ArticleVersionContentEntity,
+                  article.versions[0].tags,
+                ),
+            ),
           )
           .reduce((prev, next) => prev.then(next), Promise.resolve());
 
@@ -363,7 +383,7 @@ export class ArticleBaseService<
       }
 
       await this.dataSource.query(
-        `CREATE INDEX IF NOT EXISTS "article_version_contents_search_tokens_idx" ON "${this.baseArticleVersionContentRepo.metadata.tableName}" USING GIN ("searchTokens")`,
+        `CREATE INDEX IF NOT EXISTS "article_version_contents_search_tokens_idx" ON ${this.getContentTablePath()} USING GIN ("searchTokens")`,
       );
     }
   }
@@ -532,7 +552,10 @@ export class ArticleBaseService<
           const jiebaInstance = new jiebaModule.default.Jieba();
           const cut = jiebaInstance.cut.bind(jiebaInstance);
 
-          const tokens = cut(options.searchTerm.trim());
+          // jieba also yields whitespace and punctuation, which are tsquery syntax errors as operands.
+          const tokens = cut(options.searchTerm.trim()).filter(
+            token => /[\p{L}\p{N}]/u.test(token) && !/[\s&|!():<*'\\]/.test(token),
+          );
 
           const searchQb = this.dataSource.createQueryBuilder();
           const fullTextContentSchema = this.baseArticleVersionContentRepo.metadata.schema;
@@ -1211,7 +1234,7 @@ export class ArticleBaseService<
 
     const article = await this.baseArticleRepo.findOne({
       where: { id },
-      relations: ['categories'],
+      relations: { categories: true },
     });
 
     if (!article) {
@@ -1729,7 +1752,8 @@ export class ArticleBaseService<
 
         await runner.manager.save(signature);
 
-        if (placedArticle) {
+        // The placed version can be the one being signed, which must not remove itself.
+        if (placedArticle && placedArticle.version !== articleVersion.version) {
           await runner.manager.softDelete(this.baseArticleVersionRepo.metadata.tableName, {
             articleId: placedArticle.id,
             version: placedArticle.version,
@@ -1800,7 +1824,8 @@ export class ArticleBaseService<
         await runner.manager.save(signature);
 
         /* istanbul ignore next */
-        if (placedArticle) {
+        // The placed version can be the one being signed, which must not remove itself.
+        if (placedArticle && placedArticle.version !== articleVersion.version) {
           await runner.manager.softDelete(this.baseArticleVersionRepo.metadata.tableName, {
             articleId: placedArticle.id,
             version: placedArticle.version,

@@ -57,6 +57,7 @@ import { NewebPayWebATMCommitMessage, NewebPayWebATMOrderInput } from './typings
 import { NewebPayVirtualAccountCommitMessage } from './typings/virtual-account.typing';
 import axios from 'axios';
 import { NewebPayBindCardRequest } from './newebpay-bind-card-request';
+import { isSameHash, readCallbackBody, truncate } from './newebpay-utils';
 
 const debugPayment = debug('Rytass:Payment:NewebPay');
 
@@ -212,18 +213,24 @@ export class NewebPayPayment<CM extends NewebPayCommitMessage = NewebPayCommitMe
         const orderId = RegExp.$1;
 
         if (orderId) {
-          const request = await this.bindCardRequestsCache.get(orderId);
+          try {
+            const request = await this.bindCardRequestsCache.get(orderId);
 
-          if (request) {
-            debugPayment(`NewebPayment serve bind card page for order ${orderId}`);
+            if (request) {
+              const html = request.formHTML;
 
-            res.writeHead(200, {
-              'Content-Type': 'text/html; charset=utf-8',
-            });
+              debugPayment(`NewebPayment serve bind card page for order ${orderId}`);
 
-            res.end(request.formHTML);
+              res.writeHead(200, {
+                'Content-Type': 'text/html; charset=utf-8',
+              });
 
-            return;
+              res.end(html);
+
+              return;
+            }
+          } catch (ex) {
+            debugPayment(ex);
           }
         }
       }
@@ -232,18 +239,24 @@ export class NewebPayPayment<CM extends NewebPayCommitMessage = NewebPayCommitMe
         const orderId = RegExp.$1;
 
         if (orderId) {
-          const order = await this.pendingOrdersCache.get(orderId);
+          try {
+            const order = await this.pendingOrdersCache.get(orderId);
 
-          if (order) {
-            debugPayment(`NewebPayment serve checkout page for order ${orderId}`);
+            if (order) {
+              const html = order.formHTML;
 
-            res.writeHead(200, {
-              'Content-Type': 'text/html; charset=utf-8',
-            });
+              debugPayment(`NewebPayment serve checkout page for order ${orderId}`);
 
-            res.end(order.formHTML);
+              res.writeHead(200, {
+                'Content-Type': 'text/html; charset=utf-8',
+              });
 
-            return;
+              res.end(html);
+
+              return;
+            }
+          } catch (ex) {
+            debugPayment(ex);
           }
         }
       }
@@ -260,22 +273,10 @@ export class NewebPayPayment<CM extends NewebPayCommitMessage = NewebPayCommitMe
       return;
     }
 
-    const bufferArray = [] as Buffer[];
-
-    req.on('data', chunk => {
-      bufferArray.push(chunk);
-    });
-
-    req.on('end', async () => {
-      const payloadString = Buffer.from(Buffer.concat(bufferArray)).toString('utf8');
-
-      const payload = Array.from(new URLSearchParams(payloadString).entries()).reduce(
-        (vars, [key, value]) => ({
-          ...vars,
-          [key]: value,
-        }),
-        {},
-      ) as NewebPayNotifyPayload;
+    readCallbackBody(req, res, async body => {
+      const payload = Object.fromEntries(
+        new URLSearchParams(body.toString('utf8')),
+      ) as unknown as NewebPayNotifyPayload;
 
       try {
         switch (req.url) {
@@ -510,13 +511,12 @@ export class NewebPayPayment<CM extends NewebPayCommitMessage = NewebPayCommitMe
     encrypted: string,
     hash: string,
   ): Promise<T> {
-    if (
-      hash !==
-      createHash('sha256')
-        .update(`HashKey=${this.aesKey}&${encrypted}&HashIV=${this.aesIv}`)
-        .digest('hex')
-        .toUpperCase()
-    ) {
+    const expectedHash = createHash('sha256')
+      .update(`HashKey=${this.aesKey}&${encrypted}&HashIV=${this.aesIv}`)
+      .digest('hex')
+      .toUpperCase();
+
+    if (!isSameHash(expectedHash, hash)) {
       throw new Error('Invalid hash');
     }
 
@@ -537,7 +537,10 @@ export class NewebPayPayment<CM extends NewebPayCommitMessage = NewebPayCommitMe
       const order = await this.pendingOrdersCache.get(payload.Result.MerchantOrderNo);
 
       if (order) {
-        order.fail(payload.Status, payload.Message);
+        // 已完成付款（或已退款）的訂單不因遲到或重送的失敗通知改回 FAILED
+        if (order.state !== OrderState.COMMITTED && order.state !== OrderState.REFUNDED) {
+          order.fail(payload.Status, payload.Message);
+        }
 
         return payload.Result;
       }
@@ -546,7 +549,7 @@ export class NewebPayPayment<CM extends NewebPayCommitMessage = NewebPayCommitMe
     } catch (ex) {
       debugPayment(ex);
 
-      throw new Error('Invalid response format');
+      throw new Error('Invalid response format', { cause: ex });
     }
   }
 
@@ -579,10 +582,7 @@ export class NewebPayPayment<CM extends NewebPayCommitMessage = NewebPayCommitMe
       LangType: input.language ?? this.language,
       MerchantOrderNo: input.id ?? id,
       Amt: input.items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0),
-      ItemDesc: input.items
-        .map(item => item.name)
-        .join(',')
-        .substring(0, 50),
+      ItemDesc: truncate(input.items.map(item => item.name).join(','), 50),
       TradeLimit: 'tradeLimit' in input ? (input.tradeLimit ?? 0) : 0,
       ExpireDate: 'expireDate' in input ? (input.expireDate ?? '') : '',
       ReturnURL: 'clientBackUrl' in input ? (input.clientBackUrl ?? '') : '',
@@ -645,7 +645,7 @@ export class NewebPayPayment<CM extends NewebPayCommitMessage = NewebPayCommitMe
       .digest('hex')
       .toUpperCase();
 
-    if (checkCode !== data.Result.CheckCode) {
+    if (!isSameHash(checkCode, data.Result.CheckCode)) {
       throw new Error('CheckCode is not valid');
     }
 
@@ -813,7 +813,7 @@ export class NewebPayPayment<CM extends NewebPayCommitMessage = NewebPayCommitMe
       .digest('hex')
       .toUpperCase();
 
-    if (validCode !== data.Result.CheckCode) throw new Error('Invalid check code');
+    if (!isSameHash(validCode, data.Result.CheckCode)) throw new Error('Invalid check code');
   }
 
   async settle(order: NewebPayOrder<NewebPayCreditCardCommitMessage>): Promise<void> {
@@ -1098,7 +1098,7 @@ export class NewebPayPayment<CM extends NewebPayCommitMessage = NewebPayCommitMe
       Version: '2.1',
       MerchantOrderNo: id,
       Amt: totalAmount || 1,
-      ItemDesc: description.substring(0, 50) || '綁定信用卡',
+      ItemDesc: truncate(description, 50) || '綁定信用卡',
       OrderComment: '',
       CREDITAGREEMENT: 1,
       CREDITAEAGREEMENT: 0,
@@ -1118,7 +1118,7 @@ export class NewebPayPayment<CM extends NewebPayCommitMessage = NewebPayCommitMe
       finishRedirectURL: options?.finishRedirectURL,
     });
 
-    this.bindCardRequestsCache.set(request.id, request);
+    await this.bindCardRequestsCache.set(request.id, request);
 
     debugPayment(`Bind card url: ${this.getBindCardUrl(request)}`);
 
@@ -1144,7 +1144,7 @@ export class NewebPayPayment<CM extends NewebPayCommitMessage = NewebPayCommitMe
         Version: '2.1',
         MerchantOrderNo: orderId,
         Amt: amount,
-        ProdDesc: description.substring(0, 50),
+        ProdDesc: truncate(description, 50),
         TokenValue: options.cardId,
         TokenTerm: options.memberId,
         TokenSwitch: 'on',
@@ -1165,7 +1165,7 @@ export class NewebPayPayment<CM extends NewebPayCommitMessage = NewebPayCommitMe
       gateway: this,
       createdAt: time,
       committedAt: new Date(),
-      platformTradeNumber: response.Result.TradeNo,
+      platformTradeNumber: response.Result?.TradeNo as string,
       channel: NewebPaymentChannel.CREDIT,
       status: NewebPayOrderStatusFromAPI.COMMITTED,
     });

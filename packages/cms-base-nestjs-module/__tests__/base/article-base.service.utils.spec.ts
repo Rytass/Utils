@@ -224,30 +224,39 @@ describe('limitStageWithQueryBuilder', () => {
   });
 
   describe('REVIEWING', () => {
-    it('should apply constraints with provided signature level', () => {
-      service['limitStageWithQueryBuilder'](qb, ArticleStage.REVIEWING, 'L1');
-
-      expect(qb.andWhere).toHaveBeenCalledWith('versions.releasedAt IS NULL');
-
-      expect(qb.leftJoin).toHaveBeenCalledWith(
-        'signatures.signatureLevel',
-        'signatureLevel',
-        'signatureLevel.name = :signatureLevel',
-        { signatureLevel: 'L1' },
-      );
-
-      expect(qb.andWhere).toHaveBeenCalledWith('signatureLevel.id IS NULL');
+    const buildSubQuery = (): Record<string, jest.Mock> => ({
+      select: jest.fn().mockReturnThis(),
+      from: jest.fn().mockReturnThis(),
+      innerJoin: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      getQuery: jest.fn().mockReturnValue('(SUB)'),
     });
 
-    it('should fallback to finalSignatureLevel.name if no signatureLevel is provided', () => {
-      service['limitStageWithQueryBuilder'](qb, ArticleStage.REVIEWING);
+    it.each([
+      ['L1', 'L1'],
+      [undefined, 'Final'],
+    ])('should exclude versions already approved at level %s (effective: %s)', (level, expected) => {
+      Object.assign(service, { articleSignatureRepo: { metadata: { target: 'signatures' } } });
+      service['limitStageWithQueryBuilder'](qb, ArticleStage.REVIEWING, level);
 
-      expect(qb.leftJoin).toHaveBeenCalledWith(
+      expect(qb.andWhere).toHaveBeenCalledWith('versions.releasedAt IS NULL');
+      expect(qb.andWhere).toHaveBeenCalledWith('versions.submittedAt IS NOT NULL');
+
+      const [condition, parameters] = (qb.andWhere as jest.Mock).mock.calls.find(
+        call => typeof call[0] === 'function',
+      ) as [(whereQb: unknown) => string, Record<string, string>];
+
+      const subQuery = buildSubQuery();
+
+      expect(condition({ subQuery: () => subQuery })).toBe('NOT EXISTS (SUB)');
+      expect(subQuery.innerJoin).toHaveBeenCalledWith(
         'signatures.signatureLevel',
         'signatureLevel',
         'signatureLevel.name = :signatureLevel',
-        { signatureLevel: 'Final' },
       );
+
+      expect(parameters).toEqual({ result: ArticleSignatureResult.APPROVED, signatureLevel: expected });
     });
   });
 
