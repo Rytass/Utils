@@ -305,6 +305,11 @@ export class ECPayOrder<OCM extends ECPayCommitMessage> implements Order<OCM> {
       throw new Error('Cannot fetch gwsr from ECPay');
     }
 
+    // Only an omitted amount means a full refund.
+    if (amount !== undefined && !(Number.isFinite(amount) && amount > 0)) {
+      throw new Error('Refund amount must be a positive number');
+    }
+
     if (this._isRefunding) {
       throw new Error('Order refunding.');
     }
@@ -314,7 +319,7 @@ export class ECPayOrder<OCM extends ECPayCommitMessage> implements Order<OCM> {
     try {
       const creditCardStatus = await this._gateway.getCreditCardTradeStatus(
         (this._additionalInfo as CreditCardAuthInfo).gwsr!,
-        amount || this.totalPrice,
+        amount ?? this.totalPrice,
       );
 
       const refundAction = ((): 'R' | 'N' => {
@@ -337,7 +342,7 @@ export class ECPayOrder<OCM extends ECPayCommitMessage> implements Order<OCM> {
         }
       })();
 
-      await this._gateway.doOrderAction(this, refundAction, amount || this.totalPrice);
+      await this._gateway.doOrderAction(this, refundAction, amount ?? this.totalPrice);
 
       this._state = OrderState.REFUNDED;
     } finally {
