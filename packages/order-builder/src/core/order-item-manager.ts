@@ -36,14 +36,18 @@ export class OrderItemManagerImpl<Item extends OrderItem = OrderItem> implements
    * To flatten items by item.quantity.
    */
   get flattenItems(): FlattenOrderItem<Item>[] {
+    // Numbered per item id, so repeated lines of the same id never share a uuid.
+    const offsets = new Map<string, number>();
+
     return this._items.reduce((total, item) => {
+      const offset = offsets.get(item.id) ?? 0;
+
+      offsets.set(item.id, offset + item.quantity);
+
       total.push(
         ...Array.from(Array(item.quantity)).map((_, index) => {
-          const uuid = `${item.id}-${index + 1}`;
-          const unitPrice = minus(
-            item.unitPrice,
-            this._collectionMap.get(`${item.id}-${index + 1}`)?.discountValue || 0,
-          );
+          const uuid = `${item.id}-${offset + index + 1}`;
+          const unitPrice = minus(item.unitPrice, this._collectionMap.get(uuid)?.discountValue || 0);
 
           return {
             ...item,
