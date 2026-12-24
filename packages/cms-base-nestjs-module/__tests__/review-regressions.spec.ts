@@ -157,3 +157,37 @@ describe('ArticleVersionDataLoader timestamps', () => {
     expect(stages.DRAFT?.updatedAt).toBe(second.createdAt);
   });
 });
+
+describe('article pagination bounds', () => {
+  const setup = (): { service: ArticleBaseService; qb: Record<string, jest.Mock> } => {
+    const qb = chain({
+      getMany: jest.fn().mockResolvedValue([]),
+      getManyAndCount: jest.fn().mockResolvedValue([[], 0]),
+    });
+
+    const service = createArticleService({});
+
+    jest.spyOn(service as never, 'getFindAllQueryBuilder').mockResolvedValue(qb as never);
+
+    return { service, qb };
+  };
+
+  it.each([0, -5])('should treat limit %i as the default and a negative offset as 0', async limit => {
+    const { service, qb } = setup();
+
+    await service.findAll({ limit, offset: -1 });
+
+    expect(qb.skip).toHaveBeenCalledWith(0);
+    expect(qb.take).toHaveBeenCalledWith(20);
+    await expect(service.findCollection({ limit, offset: -1 })).resolves.toMatchObject({ offset: 0, limit: 20 });
+    expect(qb.take).toHaveBeenLastCalledWith(20);
+  });
+
+  it('should keep valid values and cap the limit at 100', async () => {
+    const { service, qb } = setup();
+
+    await expect(service.findCollection({ limit: 500, offset: 40 })).resolves.toMatchObject({ offset: 40, limit: 100 });
+    expect(qb.skip).toHaveBeenCalledWith(40);
+    expect(qb.take).toHaveBeenCalledWith(100);
+  });
+});
