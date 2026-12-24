@@ -260,7 +260,11 @@ export class MemberSessionService {
    * client holds embed the old `passwordChangedAt` and can no longer refresh, so
    * it needs a pair that can.
    */
-  async rotateUnconditionally(owner: SessionOwner, sessionId: string): Promise<SessionTokenBinding> {
+  async rotateUnconditionally(
+    owner: SessionOwner,
+    sessionId: string,
+    absoluteExpiresAt?: Date,
+  ): Promise<SessionTokenBinding> {
     const memberId = owner.id;
     const session = await this.loadUsable(sessionId, memberId);
     const nextTokenId = randomUUID();
@@ -269,7 +273,7 @@ export class MemberSessionService {
     // has checked that it is the member's current one, and only
     // `adoptPassword` changes it: writing the value this request read would
     // undo a `changePassword(..., { keepSessionId })` that landed in between.
-    if (await this.replaceToken(session.id, session.currentTokenId, nextTokenId)) {
+    if (await this.replaceToken(session.id, session.currentTokenId, nextTokenId, absoluteExpiresAt)) {
       return { sessionId: session.id, tokenId: nextTokenId };
     }
 

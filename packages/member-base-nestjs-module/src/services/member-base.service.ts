@@ -497,13 +497,26 @@ export class MemberBaseService<
       throw new PasswordChangedError();
     }
 
-    const binding = await this.memberSessionService.rotateUnconditionally(member, sessionId);
+    // With a fixed expiry only a password change opens a new window. One that
+    // happened since the last rotation is what this call completes; anything
+    // else, a step-up included, stays within the session's current one.
+    const passwordChangedAt = epochMsOrNull(member.passwordChangedAt);
+    const followsPasswordChange =
+      passwordChangedAt !== null && passwordChangedAt >= new Date(session.lastRefreshedAt).getTime();
+
+    const absoluteExpiresAt =
+      this.onlyResetRefreshTokenExpirationByPassword && !followsPasswordChange
+        ? new Date(session.expiresAt)
+        : undefined;
+
+    const binding = await this.memberSessionService.rotateUnconditionally(member, sessionId, absoluteExpiresAt);
     const domain = options?.domain ?? session.domain ?? undefined;
     // Not "now": this method authenticates nobody, so it must not let a token
     // claim a fresh authentication it never saw.
     const signOptions: SignTokenOptions = {
       session: binding,
       authTime: options?.authTime ?? null,
+      ...(absoluteExpiresAt ? { refreshExpiresAt: Math.floor(absoluteExpiresAt.getTime() / 1000) } : {}),
       ...(options?.amr === undefined ? { multiFactor: 'bypass' } : { amr: options.amr }),
     };
 
