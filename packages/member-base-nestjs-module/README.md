@@ -469,7 +469,7 @@ MemberBaseModule.forRoot({
   memberEntity: MyMemberEntity,
   casbinAdapterOptions: { type: 'postgres' /* ... */ }, // required to grant permissions
   defaultAdminAccount: 'root',
-  // defaultAdminPassword: 'Sup3rStr0ng', // optional — omit to auto-generate
+  defaultAdminPassword: process.env.DEFAULT_ADMIN_PASSWORD, // required to create the account
 });
 ```
 
@@ -477,7 +477,7 @@ Behavior:
 
 - **On first startup**, the `defaultAdminAccount` is created and bound to the well-known `SUPER_ADMIN_ROLE` grouping (in `DEFAULT_CASBIN_DOMAIN`). The built-in permission checker treats any member holding this role as allow-all — it passes every guarded action regardless of domain, without enumerating policies.
 - **Idempotent**: if the account already exists at startup, the module does nothing (safe across restarts).
-- **Password**: if `defaultAdminPassword` is omitted, a policy-compliant random password is generated and written to the log **once** (at creation). Supplied passwords are never logged; a supplied password that fails the policy aborts startup with `PasswordDoesNotMeetPolicyError`.
+- **Password**: `defaultAdminPassword` is required to create the account. Without it nothing is created and an error is logged (the application still starts); set it and restart. No password is ever generated or logged. A password that fails the policy aborts startup with `PasswordDoesNotMeetPolicyError`. An existing account needs no password.
 - **No Casbin configured**: if `casbinAdapterOptions` is not set (the enforcer is unavailable), the account is still created but the super-admin grant is skipped with a warning.
 - **Custom checker caveat**: the allow-all short-circuit lives in the module's default permission checker. If you provide your own `casbinPermissionChecker`, honor `SUPER_ADMIN_ROLE` yourself if you want the same behavior.
 
@@ -605,6 +605,14 @@ import { MemberBaseModule } from '@rytass/member-base-nestjs-module';
 })
 export class AppModule {}
 ```
+
+### OAuth2 `state` on the built-in routes
+
+`GET /auth/login/:channel` sets a 10 minute `member_oauth_state` cookie (`HttpOnly`, `SameSite=Lax`, `Path=/`; `Secure` and `Domain` as for the token cookies) and appends its nonce to `state` (`<getState value>.<nonce>`, or the nonce alone). `GET /auth/callbacks/:channel` rejects a callback that does not match it with `RedirectAuthTransactionError` (400), and hands your application the original `getState` value.
+
+- The flow must start at `/auth/login/:channel`, as a browser navigation. An authorization URL built by your own code (including `OAuthService.get*LoginUrl()`) cannot complete on the built-in callback.
+- `redirectUri` must reach the same host as the login route, or both hosts must be covered by `cookieDomain`. This applies with `cookieMode: false` too.
+- Only the most recently started login in a browser can complete.
 
 An OAuth callback on `https://app.example.com` then answers with:
 
