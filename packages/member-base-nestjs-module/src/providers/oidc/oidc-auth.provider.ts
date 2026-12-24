@@ -204,8 +204,8 @@ export class OidcAuthProvider implements AuthenticationProvider {
     }
 
     const claims = await this.verifyIdToken(tokens.id_token, nonce);
-    const attributes = this.options.fetchUserinfo
-      ? { ...claims, ...(await this.fetchUserinfo(tokens.access_token)) }
+    const attributes: Record<string, unknown> = this.options.fetchUserinfo
+      ? this.mergeUserinfo(claims, await this.fetchUserinfo(tokens.access_token))
       : claims;
 
     const identifierClaim = this.options.identifierClaim ?? 'sub';
@@ -224,6 +224,26 @@ export class OidcAuthProvider implements AuthenticationProvider {
       // identifier the issuer is authoritative by definition.
       identifierVerified: identifierClaim === 'sub' ? true : attributes.email_verified === true,
       attributes,
+    };
+  }
+
+  /**
+   * Add the userinfo claims to the verified ones.
+   *
+   * A `sub` naming somebody else means the response is not about the person the
+   * id token is (OIDC Core 5.3.2). And `email_verified` speaks for one address:
+   * it is not carried over to a different one userinfo reports.
+   */
+  private mergeUserinfo(claims: IdTokenClaims, userinfo: Record<string, unknown>): Record<string, unknown> {
+    if (userinfo.sub !== undefined && userinfo.sub !== claims.sub) throw new InvalidToken();
+
+    const normalize = (email: unknown): unknown => (typeof email === 'string' ? email.toLowerCase() : email);
+    const replacesEmail = userinfo.email !== undefined && normalize(userinfo.email) !== normalize(claims.email);
+
+    return {
+      ...claims,
+      ...userinfo,
+      ...(replacesEmail && userinfo.email_verified === undefined ? { email_verified: false } : {}),
     };
   }
 

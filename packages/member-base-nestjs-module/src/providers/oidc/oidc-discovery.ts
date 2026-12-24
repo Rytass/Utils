@@ -56,7 +56,10 @@ export class OidcMetadataResolver {
     const publicPrefix = this.issuer.replace(/\/$/, '');
     const internalPrefix = this.internalBaseUrl.replace(/\/$/, '');
 
-    return url.startsWith(publicPrefix) ? `${internalPrefix}${url.slice(publicPrefix.length)}` : url;
+    const rest = url.slice(publicPrefix.length);
+
+    // `https://idp.example` is not a prefix of `https://idp.example.org`.
+    return url.startsWith(publicPrefix) && /^([/?]|$)/.test(rest) ? `${internalPrefix}${rest}` : url;
   }
 
   async getDiscovery(): Promise<OidcDiscoveryDocument> {
@@ -114,7 +117,8 @@ export class OidcMetadataResolver {
       throw new AuthProviderMisconfiguredError(`OIDC discovery document at ${url} is missing required fields`);
     }
 
-    if (document.issuer !== this.issuer.replace(/\/$/, '')) {
+    // Some issuers (Auth0 among them) declare theirs with a trailing slash.
+    if (document.issuer !== this.issuer && document.issuer !== this.issuer.replace(/\/$/, '')) {
       throw new AuthProviderMisconfiguredError(
         `OIDC discovery issuer mismatch: expected ${this.issuer}, document declares ${document.issuer}`,
       );
