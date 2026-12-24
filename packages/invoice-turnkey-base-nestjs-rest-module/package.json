@@ -34,7 +34,7 @@
     "@nestjs/common": "*",
     "@nestjs/core": "*",
     "@nestjs/typeorm": "*",
-    "@rytass/member-base-nestjs-module": "^0.15.1",
+    "@rytass/member-base-nestjs-module": ">=0.15.1",
     "typeorm": "*"
   },
   "dependencies": {

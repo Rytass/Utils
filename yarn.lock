@@ -7986,11 +7986,13 @@ __metadata:
     lru-cache: "npm:^11.6.6"
   peerDependencies:
     "@nestjs/common": "*"
+    "@nestjs/graphql": "*"
     "@nestjs/typeorm": "*"
     "@node-rs/jieba": "*"
     "@quadrats/core": "*"
     "@rytass/cms-base-nestjs-module": ">=0.2.17"
     "@rytass/member-base-nestjs-module": ">=0.4.0"
+    graphql: "*"
     typeorm: "*"
   languageName: unknown
   linkType: soft
@@ -8156,7 +8158,7 @@ __metadata:
     "@nestjs/core": "*"
     "@nestjs/graphql": "*"
     "@nestjs/typeorm": "*"
-    "@rytass/member-base-nestjs-module": ^0.15.1
+    "@rytass/member-base-nestjs-module": ">=0.15.1"
     graphql: "*"
     typeorm: "*"
   peerDependenciesMeta:
@@ -8236,7 +8238,7 @@ __metadata:
     "@nestjs/common": "*"
     "@nestjs/core": "*"
     "@nestjs/typeorm": "*"
-    "@rytass/member-base-nestjs-module": ^0.15.1
+    "@rytass/member-base-nestjs-module": ">=0.15.1"
     typeorm: "*"
   peerDependenciesMeta:
     "@rytass/member-base-nestjs-module":
@@ -8379,6 +8381,7 @@ __metadata:
   dependencies:
     "@rytass/payments": "npm:^0.4.0"
     axios: "npm:^1.23.0"
+    debug: "npm:^4.4.3"
     lru-cache: "npm:^11.6.6"
   peerDependencies:
     "@ngrok/ngrok": ">=1"
@@ -8406,6 +8409,7 @@ __metadata:
   dependencies:
     "@rytass/payments": "npm:^0.4.0"
     axios: "npm:^1.23.0"
+    debug: "npm:^4.4.3"
     lru-cache: "npm:^11.6.6"
     luxon: "npm:^3.7.2"
   peerDependencies:
@@ -8477,6 +8481,7 @@ __metadata:
   resolution: "@rytass/sms-adapter-every8d@workspace:packages/sms-adapter-every8d"
   dependencies:
     "@rytass/sms": "npm:^0.3.0"
+    axios: "npm:^1.23.0"
   languageName: unknown
   linkType: soft
 

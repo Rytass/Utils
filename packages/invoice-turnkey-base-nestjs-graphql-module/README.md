@@ -56,7 +56,7 @@ To run REST and GraphQL in the same app, register the base once with `TurnkeyBas
 
 ## member-base access (optional)
 
-`@rytass/invoice-turnkey-base-nestjs-graphql-module/member-base` exports `memberBaseAccess()`, which decorates every resolver with `AllowActions([[resource, action]])` so the global member-base `CasbinGuard` checks it. This is a sub-path entry: the main entry never imports `@rytass/member-base-nestjs-module`, so apps that do not use member-base do not need it installed. The package lists it as an optional peer dependency (`^0.15.1`).
+`@rytass/invoice-turnkey-base-nestjs-graphql-module/member-base` exports `memberBaseAccess()`, which decorates every resolver with `AllowActions([[resource, action]])` so the global member-base `CasbinGuard` checks it. This is a sub-path entry: the main entry never imports `@rytass/member-base-nestjs-module`, so apps that do not use member-base do not need it installed. The package lists it as an optional peer dependency (`>=0.15.1`).
 
 ```typescript
 import { memberBaseAccess } from '@rytass/invoice-turnkey-base-nestjs-graphql-module/member-base';
