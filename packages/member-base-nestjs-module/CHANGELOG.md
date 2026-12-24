@@ -3,6 +3,26 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.19.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fmember-base-nestjs-module%400.18.0...%40rytass%2Fmember-base-nestjs-module%400.19.0) (2026-12-24)
+
+- fix(member-base-nestjs-module)!: refuse an unlinked identity whose account name is taken ([f5309c9](https://github.com/Rytass/Utils/commit/f5309c96ac65aca589a4c582e1b19a57df503262))
+
+### Bug Fixes
+
+- **member-base-nestjs-module:** keep a fixed refresh expiry through a step-up ([02cc634](https://github.com/Rytass/Utils/commit/02cc634410d1609dc4889b64340388b507fcff0e))
+- **member-base-nestjs-module:** refuse an oauth callback without a code ([733597c](https://github.com/Rytass/Utils/commit/733597c66ec2af833aaddaf1a4bbf69366abe019))
+
+### BREAKING CHANGES
+
+- linkExistingAccount defaults to false. An external login
+  whose identifier equals an existing account fails with
+  ExternalIdentityNotLinkedError until it is linked. Browser redirect logins
+  need cookieMode: true, and tokens are never put in the URL query. With
+  fetchUserinfo, a userinfo response has to carry the sub of the ID token.
+  onlyResetRefreshTokenExpirationByPassword keeps the original expiry when
+  refreshing. passwordHistoryLimit also applies with a custom password
+  expression.
+
 # [0.18.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fmember-base-nestjs-module%400.17.1...%40rytass%2Fmember-base-nestjs-module%400.18.0) (2026-12-24)
 
 - chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))

@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.5.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fcms-base-nestjs-graphql-module%400.4.0...%40rytass%2Fcms-base-nestjs-graphql-module%400.5.0) (2026-12-24)
+
+- fix(cms-base-nestjs-graphql-module)!: require the submit permission for submitted articles ([f8f0844](https://github.com/Rytass/Utils/commit/f8f0844a207fab7c7555e332e83505731e9811b8))
+
+### BREAKING CHANGES
+
+- submitted: true on createArticle and updateArticle needs
+  the article SUBMIT permission, and fails with a 403 without it. Grant it to
+  the roles that submit this way. Not checked when enableGlobalGuard is false.
+
 # [0.4.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fcms-base-nestjs-graphql-module%400.3.1...%40rytass%2Fcms-base-nestjs-graphql-module%400.4.0) (2026-12-24)
 
 - chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
