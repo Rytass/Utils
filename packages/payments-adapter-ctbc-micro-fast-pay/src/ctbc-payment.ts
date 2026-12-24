@@ -155,7 +155,7 @@ export class CTBCPayment<CM extends CTBCOrderCommitMessage = CTBCOrderCommitMess
   }
 
   // A late or repeated failure notice must not undo a finished payment
-  private failUnfinishedOrder(order: CTBCOrder<CM>, code: string, message: string): void {
+  private failUnfinishedOrder(order: Pick<CTBCOrder<CM>, 'state' | 'fail'>, code: string, message: string): void {
     if (![OrderState.COMMITTED, OrderState.REFUNDED].includes(order.state)) {
       order.fail(code, message);
     }
