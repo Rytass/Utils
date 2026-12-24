@@ -6684,37 +6684,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@nx/jest@npm:24.2.1":
-  version: 24.2.1
-  resolution: "@nx/jest@npm:24.2.1"
-  dependencies:
-    "@nx/devkit": "npm:24.2.1"
-    "@nx/js": "npm:24.2.1"
-    identity-obj-proxy: "npm:3.0.0"
-    jest-config: "npm:^30.0.2"
-    jest-resolve: "npm:^30.0.2"
-    jsonc-parser: "npm:^3.2.0"
-    minimatch: "npm:11.0.8"
-    picomatch: "npm:^4.0.7"
-    resolve.exports: "npm:2.0.3"
-    semver: "npm:^7.6.3"
-    tslib: "npm:^2.3.0"
-    yargs-parser: "npm:21.1.1"
-  peerDependencies:
-    jest: ^29.0.0 || ^30.0.0
-    ts-jest: ^29.0.0
-    typescript: ^5.9.0 || ^6.0.0
-  peerDependenciesMeta:
-    jest:
-      optional: true
-    ts-jest:
-      optional: true
-    typescript:
-      optional: true
-  checksum: 10c0/660ac003d1b30c7f3d1070893c9e985429ad4fb6c7b4f3764ff5fb4d1aec6fe4eb35d926dabb61b675f54b9f0f83ee018c2f647716e92b5dcf5ff1cc6cb0a0ed
-  languageName: node
-  linkType: hard
-
 "@nx/js@npm:24.2.1":
   version: 24.2.1
   resolution: "@nx/js@npm:24.2.1"
@@ -8536,7 +8505,6 @@ __metadata:
   dependencies:
     "@azure/storage-blob": "npm:^12.32.0"
     "@rytass/storages": "npm:^0.3.1"
-    uuid: "npm:^14.0.3"
   languageName: unknown
   linkType: soft
 
@@ -8546,8 +8514,6 @@ __metadata:
   dependencies:
     "@google-cloud/storage": "npm:^7.22.0"
     "@rytass/storages": "npm:^0.3.1"
-    "@types/uuid": "npm:^11.0.0"
-    uuid: "npm:^14.0.3"
   languageName: unknown
   linkType: soft
 
@@ -8556,8 +8522,6 @@ __metadata:
   resolution: "@rytass/storages-adapter-local@workspace:packages/storages-adapter-local"
   dependencies:
     "@rytass/storages": "npm:^0.3.1"
-    "@types/uuid": "npm:^11.0.0"
-    uuid: "npm:^14.0.3"
   languageName: unknown
   linkType: soft
 
@@ -8569,8 +8533,6 @@ __metadata:
     "@aws-sdk/lib-storage": "npm:^3.1197.0"
     "@aws-sdk/s3-request-presigner": "npm:^3.1197.0"
     "@rytass/storages": "npm:^0.3.1"
-    "@types/uuid": "npm:^11.0.0"
-    uuid: "npm:^14.0.3"
   languageName: unknown
   linkType: soft
 
@@ -8582,8 +8544,6 @@ __metadata:
     "@aws-sdk/lib-storage": "npm:^3.1197.0"
     "@aws-sdk/s3-request-presigner": "npm:^3.1197.0"
     "@rytass/storages": "npm:^0.3.1"
-    "@types/uuid": "npm:^11.0.0"
-    uuid: "npm:^14.0.3"
   languageName: unknown
   linkType: soft
 
@@ -8610,7 +8570,6 @@ __metadata:
   resolution: "@rytass/wms-base-nestjs-module@workspace:packages/wms-base-nestjs-module"
   dependencies:
     better-sqlite3: "npm:^13.2.0"
-    uuid: "npm:^14.0.3"
   peerDependencies:
     "@nestjs/common": "*"
     "@nestjs/graphql": "*"
@@ -10183,15 +10142,6 @@ __metadata:
   version: 2.0.11
   resolution: "@types/unist@npm:2.0.11"
   checksum: 10c0/24dcdf25a168f453bb70298145eb043cfdbb82472db0bc0b56d6d51cd2e484b9ed8271d4ac93000a80da568f2402e9339723db262d0869e2bf13bc58e081768d
-  languageName: node
-  linkType: hard
-
-"@types/uuid@npm:^11.0.0":
-  version: 11.0.0
-  resolution: "@types/uuid@npm:11.0.0"
-  dependencies:
-    uuid: "npm:*"
-  checksum: 10c0/6ebf1448d8fdc78d348a8a84389b74083f2f58bed75a5a6cf3be8419d33dcf757735c8b2de746b066ff8ef07f4384d02549774dc84195ffa46b24745471e9d8e
   languageName: node
   linkType: hard
 
@@ -15807,13 +15757,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"harmony-reflect@npm:^1.4.6":
-  version: 1.6.2
-  resolution: "harmony-reflect@npm:1.6.2"
-  checksum: 10c0/fa5b251fbeff0e2d925f0bfb5ffe39e0627639e998c453562d6a39e41789c15499649dc022178c807cf99bfb97e7b974bbbc031ba82078a26be7b098b9bc2b1a
-  languageName: node
-  linkType: hard
-
 "has-flag@npm:^4.0.0":
   version: 4.0.0
   resolution: "has-flag@npm:4.0.0"
@@ -16450,15 +16393,6 @@ __metadata:
   peerDependencies:
     postcss: ^8.1.0
   checksum: 10c0/39c92936fabd23169c8611d2b5cc39e39d10b19b0d223352f20a7579f75b39d5f786114a6b8fc62bee8c5fed59ba9e0d38f7219a4db383e324fb3061664b043d
-  languageName: node
-  linkType: hard
-
-"identity-obj-proxy@npm:3.0.0":
-  version: 3.0.0
-  resolution: "identity-obj-proxy@npm:3.0.0"
-  dependencies:
-    harmony-reflect: "npm:^1.4.6"
-  checksum: 10c0/a3fc4de0042d7b45bf8652d5596c80b42139d8625c9cd6a8834e29e1b6dce8fccabd1228e08744b78677a19ceed7201a32fed8ca3dc3e4852e8fee24360a6cfc
   languageName: node
   linkType: hard
 
@@ -17205,7 +17139,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"jest-config@npm:30.5.2, jest-config@npm:^30.0.2":
+"jest-config@npm:30.5.2":
   version: 30.5.2
   resolution: "jest-config@npm:30.5.2"
   dependencies:
@@ -17402,7 +17336,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"jest-resolve@npm:30.5.1, jest-resolve@npm:^30.0.2":
+"jest-resolve@npm:30.5.1":
   version: 30.5.1
   resolution: "jest-resolve@npm:30.5.1"
   dependencies:
@@ -23726,7 +23660,6 @@ __metadata:
     "@nestjs/typeorm": "npm:^11.0.3"
     "@ngrok/ngrok": "npm:^1.8.1"
     "@node-rs/jieba": "npm:^2.0.4"
-    "@nx/jest": "npm:24.2.1"
     "@nx/js": "npm:24.2.1"
     "@simplewebauthn/server": "npm:^14.2.1"
     "@storybook/addon-docs": "npm:^11.1.0"

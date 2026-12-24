@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   StorageError,
   ErrorCode,
@@ -19,7 +20,6 @@ import { Upload } from '@aws-sdk/lib-storage';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Readable, PassThrough } from 'stream';
 import { pipeline } from 'stream/promises';
-import { v4 as uuid } from 'uuid';
 import { PresignedURLOptions, StorageR2Options } from './typings';
 
 export class StorageR2Service extends Storage<StorageR2Options> {
@@ -128,7 +128,7 @@ export class StorageR2Service extends Storage<StorageR2Options> {
       return { key: givenFilename };
     }
 
-    const tempFilename = uuid();
+    const tempFilename = randomUUID();
     const uploadStream = new PassThrough();
 
     const getFilenamePromise = this.getStreamFilename(stream);

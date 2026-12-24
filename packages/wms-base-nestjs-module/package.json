@@ -35,9 +35,6 @@
       "optional": true
     }
   },
-  "dependencies": {
-    "uuid": "^14.0.3"
-  },
   "devDependencies": {
     "better-sqlite3": "^13.2.0"
   }

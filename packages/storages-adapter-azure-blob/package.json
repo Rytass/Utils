@@ -27,7 +27,6 @@
   },
   "dependencies": {
     "@azure/storage-blob": "^12.32.0",
-    "@rytass/storages": "^0.3.1",
-    "uuid": "^14.0.3"
+    "@rytass/storages": "^0.3.1"
   }
 }

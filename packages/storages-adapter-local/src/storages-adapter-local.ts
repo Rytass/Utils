@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   Storage,
   StorageError,
@@ -8,7 +9,6 @@ import {
   ReadStreamFileOptions,
   WriteFileOptions,
 } from '@rytass/storages';
-import { v4 as uuid } from 'uuid';
 import { promisify } from 'util';
 import { StorageLocalOptions, StorageLocalUsageInfo, StorageLocalHelperCommands } from './typings';
 import { resolve } from 'path';
@@ -88,7 +88,7 @@ export class LocalStorage extends Storage {
   private async writeStream(convertedStream: Readable, options?: WriteFileOptions): Promise<StorageFile> {
     // Always write to a temp file and rename afterwards, so a failed write never leaves a partial file
     // at the target path (or truncates an existing one).
-    const tempFilename = uuid();
+    const tempFilename = randomUUID();
     const tempFilePath = this.getFileFullPath(tempFilename);
 
     const writeStream = createWriteStream(tempFilePath);

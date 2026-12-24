@@ -48,7 +48,6 @@
     "@nestjs/typeorm": "^11.0.3",
     "@ngrok/ngrok": "^1.8.1",
     "@node-rs/jieba": "^2.0.4",
-    "@nx/jest": "24.2.1",
     "@nx/js": "24.2.1",
     "@simplewebauthn/server": "^14.2.1",
     "@storybook/addon-docs": "^11.1.0",

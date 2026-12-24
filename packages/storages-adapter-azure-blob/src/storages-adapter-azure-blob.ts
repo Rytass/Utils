@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   ErrorCode,
   StorageError,
@@ -8,7 +9,6 @@ import {
   ReadBufferFileOptions,
   ReadStreamFileOptions,
 } from '@rytass/storages';
-import { v4 as uuid } from 'uuid';
 import { Readable, PassThrough } from 'stream';
 import { pipeline } from 'stream/promises';
 import {
@@ -100,7 +100,7 @@ export class StorageAzureBlobService extends Storage<AzureBlobOptions> {
       return { key: givenFilename };
     }
 
-    const tempFilename = uuid();
+    const tempFilename = randomUUID();
     const uploadStream = new PassThrough();
 
     const getFilenamePromise = this.getStreamFilename(stream);
