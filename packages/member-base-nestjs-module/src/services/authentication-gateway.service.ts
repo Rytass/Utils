@@ -309,6 +309,12 @@ export class AuthenticationGateway<
       return member;
     }
 
+    // The account name is taken by a member this identity was not allowed to
+    // claim. Registering would only fail on the unique index, as a fault.
+    if (await this.baseMemberRepo.findOne({ where: { account: identity.identifier } })) {
+      throw new ExternalIdentityNotLinkedError();
+    }
+
     // shouldUpdatePassword is declared on BaseMemberEntity, but MemberEntity is
     // an unresolved type parameter here so the compiler cannot see it through
     // DeepPartial<Omit<MemberEntity, ...>>.

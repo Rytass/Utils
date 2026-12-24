@@ -5,6 +5,7 @@ import { MemberBaseService } from '../src/services/member-base.service';
 import { BaseMemberEntity } from '../src/models/base-member.entity';
 import { MemberOAuthRecordEntity } from '../src/models/member-oauth-record.entity';
 import { ExternalIdentityNotLinkedError } from '../src/constants/errors/base.error';
+import type { LinkExistingAccountStrategy } from '../src/typings/authentication-provider.interface';
 import type { OAuth2Provider } from '../src/typings/oauth2-provider.interface';
 
 jest.mock('axios', () => ({
@@ -62,7 +63,10 @@ interface Harness {
   readonly setBoundRecord: (record: unknown) => void;
 }
 
-const buildHarness = (providers: OAuth2Provider[] = [GOOGLE_PROVIDER, FACEBOOK_PROVIDER, CUSTOM_PROVIDER]): Harness => {
+const buildHarness = (
+  providers: OAuth2Provider[] = [GOOGLE_PROVIDER, FACEBOOK_PROVIDER, CUSTOM_PROVIDER],
+  linkExistingAccount?: LinkExistingAccountStrategy,
+): Harness => {
   let boundRecord: unknown = null;
 
   const queryBuilder = {
@@ -96,6 +100,7 @@ const buildHarness = (providers: OAuth2Provider[] = [GOOGLE_PROVIDER, FACEBOOK_P
     memberRepo as unknown as Repository<BaseMemberEntity>,
     recordRepo as unknown as Repository<MemberOAuthRecordEntity>,
     memberBaseService as unknown as MemberBaseService,
+    linkExistingAccount,
   );
 
   return {
@@ -249,6 +254,33 @@ describe('OAuthService identity resolution', () => {
 
     expect(recordRepo.save).not.toHaveBeenCalled();
     expect(memberBaseService.registerWithoutPassword).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['google', 'verified-only', true],
+    ['facebook', 'verified-only', false],
+    ['google', true, true],
+    ['facebook', true, true],
+    ['google', false, false],
+  ] as const)('should decide linking for %s under %s: %s', async (channel, strategy, links) => {
+    const { service, memberRepo, recordRepo } = buildHarness(undefined, strategy);
+
+    memberRepo.findOne.mockResolvedValue({ id: 'existing-member', account: 'user@example.com' });
+    mockedAxios.post.mockResolvedValue({ data: { access_token: 'at' } });
+    mockedAxios.get.mockResolvedValue({
+      data: { access_token: 'at', email: 'user@example.com', email_verified: true },
+    });
+
+    const attempt =
+      channel === 'google' ? service.loginWithGoogleOAuth2Code('code') : service.loginWithFacebookOAuth2Code('code');
+
+    if (links) {
+      await expect(attempt).resolves.toMatchObject({ accessToken: 'access-existing-member' });
+    } else {
+      await expect(attempt).rejects.toBeInstanceOf(ExternalIdentityNotLinkedError);
+    }
+
+    expect(recordRepo.save).toHaveBeenCalledTimes(links ? 1 : 0);
   });
 
   it('refuses to take over an existing account by default', async () => {

@@ -4,10 +4,10 @@
 
 This update changes authentication defaults. Review the following before upgrading:
 
-- `linkExistingAccount` now defaults to `false` for the authentication gateway and the legacy OAuth service. Pre-link existing accounts through an authenticated account-management flow. If automatic email linking is required, explicitly select `'verified-only'` and trust only configured issuers. Legacy Google supplies a verified email; legacy Facebook and custom OAuth adapters do not supply verification evidence and therefore cannot use this mode to link an existing account. Explicit `true` remains an unsafe opt-in.
+- `linkExistingAccount` now defaults to `false` for the authentication gateway and the legacy OAuth service. Pre-link existing accounts through an authenticated account-management flow. If automatic email linking is required, explicitly select `'verified-only'` and trust only configured issuers. Legacy Google supplies a verified email; legacy Facebook and custom OAuth adapters do not supply verification evidence and therefore cannot use this mode to link an existing account. Explicit `true` remains an unsafe opt-in. A first external login whose identifier equals an existing account name fails with `ExternalIdentityNotLinkedError` (400, code 112) instead of linking.
 - Browser OAuth redirects require `cookieMode: true`. Query-string access/refresh tokens have been removed. Header-mode applications must exchange credentials through their own backend API; native apps may continue using an explicitly allowlisted `delivery: 'fragment'` destination with `redirectAuth`. A browser destination in header mode fails before code exchange. Keep web cookies HttpOnly and add CSRF protection appropriate to the host application.
 - The callback at `/auth/callbacks/:channel` also refuses a flow started for another channel. Direct `OAuthService` consumers still own their browser transaction validation; prefer `redirectAuth` with an OIDC provider for PKCE/nonce support.
-- `onlyResetRefreshTokenExpirationByPassword: true` now preserves the incoming refresh token's absolute expiry in both the next JWT and session rotation; it no longer silently slides on refresh. A fresh credential-based login opens a new session. Already extended credentials are not retroactively shortened.
+- `onlyResetRefreshTokenExpirationByPassword: true` now preserves the incoming refresh token's absolute expiry in both the next JWT and session rotation; it no longer silently slides on refresh. A step-up stays within the same window. A fresh credential-based login opens a new session, and a password change that keeps the session starts a new window. Already extended credentials are not retroactively shortened.
 - Custom password format expressions now also enforce `passwordHistoryLimit`. Existing passwords are checked when they are next changed, not silently replaced.
 - With `fetchUserinfo: true`, a UserInfo response must carry the same `sub` as the verified ID token; one without a `sub` is refused. An issuer that publishes no UserInfo endpoint still signs in on the ID token alone.
 - OIDC session bridging preserves the original authentication time. Sessions predating `authTime` must authenticate again before creating an issuer session.
@@ -1497,14 +1497,14 @@ Bindings are stored in `member_oauth_records`, exported under the clearer aliase
 
 ### Provisioning and linking policy
 
-| Option                | Default                                 | Effect                                                                                    |
-| --------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `autoProvision`       | `true`                                  | Provision a passwordless member the first time an unknown external identity authenticates |
-| `autoProvision`       | `false`                                 | Reject identities that have no local member yet                                           |
-| `autoProvision`       | `(identity) => Promise<string \| null>` | Decide per identity — a directory group check, an approval workflow                       |
-| `linkExistingAccount` | `true`                                  | An unbound external identity claims a local member whose `account` equals the identifier  |
-| `linkExistingAccount` | `'verified-only'`                       | Same, but only when the provider reported `identifierVerified: true`                      |
-| `linkExistingAccount` | `false`                                 | Never link; fall through to provisioning                                                  |
+| Option                | Default                                 | Effect                                                                                     |
+| --------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `autoProvision`       | `true`                                  | Provision a passwordless member the first time an unknown external identity authenticates  |
+| `autoProvision`       | `false`                                 | Reject identities that have no local member yet                                            |
+| `autoProvision`       | `(identity) => Promise<string \| null>` | Decide per identity — a directory group check, an approval workflow                        |
+| `linkExistingAccount` | `true`                                  | An unbound external identity claims a local member whose `account` equals the identifier   |
+| `linkExistingAccount` | `'verified-only'`                       | Same, but only when the provider reported `identifierVerified: true`                       |
+| `linkExistingAccount` | `false`                                 | Default. Never link; a taken account name is refused with `ExternalIdentityNotLinkedError` |
 
 ```ts
 MemberBaseModule.forRoot({
@@ -2865,6 +2865,7 @@ MemberBaseModule.forRootAsync({
   imports: [ConfigModule],
   inject: [ConfigService],
   useFactory: (config: ConfigService) => ({
+    cookieMode: true,
     redirectAuth: {
       successRedirect: config.get('APP_URL'),
       allowedReturnTo: [config.get('APP_URL')],
