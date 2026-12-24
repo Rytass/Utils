@@ -1,6 +1,7 @@
 import {
   ItemGiveawayDiscount,
   ItemIncluded,
+  ItemRequired,
   OrderBuilder,
   OrderItem,
   PercentageDiscount,
@@ -453,5 +454,16 @@ describe('OrderBuilderConfig', () => {
 
       policyPick.pick(order, [policy1, policy2]);
     });
+  });
+});
+
+describe('OrderBuilder logistics config', () => {
+  it('should not append to the caller-owned `freeConditions` array', () => {
+    const freeConditions = [new ItemRequired('A')];
+    const logistics = { price: 80, threshold: 1000, freeConditions };
+
+    new OrderBuilder({ logistics }).build({ items: [{ id: 'A', name: 'A', quantity: 1, unitPrice: 100 }] });
+
+    expect(freeConditions).toHaveLength(1);
   });
 });
