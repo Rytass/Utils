@@ -13,6 +13,7 @@ import { MemberOAuthRecordEntity, MemberOAuthRecordRepo } from '../models/member
 import { Repository } from 'typeorm';
 import { MemberBaseService } from './member-base.service';
 import { BaseMemberEntity } from '../models/base-member.entity';
+import { isMissing } from '../utils/is-missing';
 
 @Injectable()
 export class OAuthService {
@@ -145,7 +146,7 @@ export class OAuthService {
       `https://graph.facebook.com/me?fields=id,name,email&access_token=${access_token}`,
     );
 
-    const tokenPair = await this.loginWithOAuthIdentifier('facebook', data.email.toLowerCase());
+    const tokenPair = await this.loginWithOAuthIdentifier('facebook', data.email?.toLowerCase());
 
     return {
       ...tokenPair,
@@ -174,7 +175,13 @@ export class OAuthService {
     };
   }
 
-  private async loginWithOAuthIdentifier(channel: string, identifier: string): Promise<TokenPairDto> {
+  private async loginWithOAuthIdentifier(channel: string, identifier: string | undefined): Promise<TokenPairDto> {
+    // With no identifier the account lookup below has no condition left and
+    // would sign in as the first member of the table.
+    if (isMissing(identifier) || identifier === '') {
+      throw new BadRequestException('OAuth2 provider returned no account identifier');
+    }
+
     const context = { channel, identity: { channel, identifier } };
 
     const qb = this.memberOAuthRecordRepo.createQueryBuilder('oauthRecords');

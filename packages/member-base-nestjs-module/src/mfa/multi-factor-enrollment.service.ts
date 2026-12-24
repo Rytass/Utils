@@ -15,6 +15,7 @@ import { MemberBaseService } from '../services/member-base.service';
 import type { AuthTokenPayloadBase } from '../typings/auth-token-payload';
 import type { MultiFactorEnrollableMethod } from '../typings/login-gate';
 import { currentEpochSeconds } from '../utils/current-epoch-seconds';
+import { isMissing } from '../utils/is-missing';
 import { MultiFactorFlowTokenService, type EnrollmentClaims } from './flow-token.service';
 import { MultiFactorInventoryService } from './multi-factor-inventory.service';
 import { MultiFactorStateService } from './multi-factor-state.service';
@@ -228,6 +229,9 @@ export class MultiFactorEnrollmentService {
   }
 
   async listFactors(memberId: string): Promise<MultiFactorOverview> {
+    // Without an id the reads below would answer with every member's factors.
+    if (isMissing(memberId)) return { credentials: [], recoveryCodesRemaining: 0 };
+
     const [totp, passkeys, { recoveryCodes }] = await Promise.all([
       this.dataSource.manager.findBy(MemberTotpCredentialEntity, { memberId }),
       this.dataSource.manager.findBy(MemberPasskeyEntity, { memberId }),
