@@ -27,8 +27,11 @@
   "bugs": {
     "url": "https://github.com/Rytass/Utils/issues"
   },
+  "engines": {
+    "node": ">=22.15.0"
+  },
   "dependencies": {
-    "@google-cloud/storage": "^7.22.0",
+    "@google-cloud/storage": "^9.1.0",
     "@rytass/storages": "^0.3.2"
   }
 }

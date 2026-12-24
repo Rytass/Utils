@@ -12,6 +12,9 @@
     "soap",
     "erpintegrations"
   ],
+  "engines": {
+    "node": ">=22.15.0"
+  },
   "dependencies": {
     "fast-xml-parser": "^5.12.2"
   },

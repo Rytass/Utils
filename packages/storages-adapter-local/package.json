@@ -24,6 +24,9 @@
   "bugs": {
     "url": "https://github.com/Rytass/Utils/issues"
   },
+  "engines": {
+    "node": ">=22.15.0"
+  },
   "dependencies": {
     "@rytass/storages": "^0.3.2"
   }

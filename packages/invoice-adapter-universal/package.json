@@ -25,6 +25,9 @@
   "bugs": {
     "url": "https://github.com/Rytass/Utils/issues"
   },
+  "engines": {
+    "node": ">=22.15.0"
+  },
   "dependencies": {
     "@rytass/invoice": "^0.5.1",
     "axios": "^1.23.0",

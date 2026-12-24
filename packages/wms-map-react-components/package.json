@@ -26,6 +26,9 @@
   "bugs": {
     "url": "https://github.com/Rytass/Utils/issues"
   },
+  "engines": {
+    "node": ">=22.15.0"
+  },
   "dependencies": {
     "@xyflow/react": "^12.12.1"
   },

@@ -421,7 +421,7 @@ class SafeConverterManager extends ConverterManager {
 
 ## Dependencies
 
-- **Node.js**: ^14.0.0 or later
+- **Node.js**: 22.15 or later
 - **TypeScript**: Full type support included
 
 ## Related Packages

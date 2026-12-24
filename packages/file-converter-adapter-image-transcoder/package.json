@@ -27,10 +27,10 @@
   },
   "dependencies": {
     "@rytass/file-converter": "^0.2.1",
-    "file-type": "^21.3.4",
+    "file-type": "^22.4.0",
     "sharp": "^0.35.6"
   },
   "engines": {
-    "node": ">=20.9.0"
+    "node": ">=22.15.0"
   }
 }
