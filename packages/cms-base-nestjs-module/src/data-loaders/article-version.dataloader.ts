@@ -58,9 +58,9 @@ export class ArticleVersionDataLoader<
                       ...removeArticleInvalidFields<A>(article as Partial<A>),
                       id: article.id,
                       createdAt: article.createdAt,
-                      updatedAt: article.versions[0].createdAt,
+                      updatedAt: version.createdAt,
                       deletedAt: article.deletedAt,
-                      updatedBy: article.versions[0].createdBy,
+                      updatedBy: version.createdBy,
                     }
                   : {
                       ...removeArticleVersionContentInvalidFields<AVC>(
@@ -166,9 +166,9 @@ export class ArticleVersionDataLoader<
                   ...removeArticleInvalidFields<A>(article as Partial<A>),
                   id: article.id,
                   createdAt: article.createdAt,
-                  updatedAt: article.versions[0].createdAt,
+                  updatedAt: version.createdAt,
                   deletedAt: article.deletedAt,
-                  updatedBy: article.versions[0].createdBy,
+                  updatedBy: version.createdBy,
                 }
               : {
                   ...removeArticleVersionContentInvalidFields<AVC>(
