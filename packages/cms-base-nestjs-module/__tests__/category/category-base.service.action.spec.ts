@@ -96,6 +96,7 @@ describe('CategoryBaseService - update', () => {
       dataSource,
       {
         withParentsLoader: {
+          clear: jest.fn().mockReturnThis(),
           load: jest.fn().mockResolvedValue({ parents: [] }),
         },
       } as unknown as CategoryDataLoader,
@@ -520,6 +521,7 @@ describe('CategoryBaseService - update', () => {
       } as Repository<BaseCategoryMultiLanguageNameEntity>,
       {
         withParentsLoader: {
+          clear: jest.fn().mockReturnThis(),
           load: jest.fn().mockResolvedValue(mockCategory),
         },
       } as Repository<BaseCategoryMultiLanguageNameEntity>,
@@ -613,6 +615,7 @@ describe('CategoryBaseService - update', () => {
       {
         load: jest.fn().mockResolvedValue({ parents: [] }),
         withParentsLoader: {
+          clear: jest.fn().mockReturnThis(),
           load: jest.fn().mockResolvedValue({ parents: [] }),
         },
       } as Repository<BaseCategoryMultiLanguageNameEntity>,
@@ -711,6 +714,7 @@ describe('CategoryBaseService - update', () => {
       { createQueryRunner: () => queryRunner } as MockServiceDataSource,
       {
         withParentsLoader: {
+          clear: jest.fn().mockReturnThis(),
           load: jest.fn().mockResolvedValue({ parents: [] }),
         },
       } as Repository<BaseCategoryMultiLanguageNameEntity>,
@@ -773,6 +777,7 @@ describe('CategoryBaseService - update', () => {
       { createQueryRunner: () => queryRunner } as MockServiceDataSource,
       {
         withParentsLoader: {
+          clear: jest.fn().mockReturnThis(),
           load: jest.fn().mockResolvedValue({ parents: [] }),
         },
       } as Repository<BaseCategoryMultiLanguageNameEntity>,
@@ -839,6 +844,7 @@ describe('CategoryBaseService - update', () => {
       { createQueryRunner: () => queryRunner } as MockServiceDataSource,
       {
         withParentsLoader: {
+          clear: jest.fn().mockReturnThis(),
           load: jest.fn().mockResolvedValue({ parents: [] }),
         },
       } as Repository<BaseCategoryMultiLanguageNameEntity>,

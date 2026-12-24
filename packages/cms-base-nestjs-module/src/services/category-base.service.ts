@@ -101,7 +101,10 @@ export class CategoryBaseService<
   }
 
   private async getParentCategoryIdSet(id: string, givenSet = new Set<string>()): Promise<Set<string>> {
-    const foundCategory = (await this.categoryDataLoader.withParentsLoader.load(id)) as C;
+    if (givenSet.has(id)) return givenSet;
+
+    // The loader is a singleton with a TTL cache; a stale parent list would let a cycle through.
+    const foundCategory = (await this.categoryDataLoader.withParentsLoader.clear(id).load(id)) as C;
 
     givenSet.add(id);
 
