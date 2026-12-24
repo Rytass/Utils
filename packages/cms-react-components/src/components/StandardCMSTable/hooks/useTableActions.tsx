@@ -75,7 +75,7 @@ export function useTableActions<T extends TableDataSourceWithId>({
                   switch (action) {
                     case ArticleTableActions.Update: {
                       return (
-                        <Button type="button" variant="base-ghost" onClick={onView(source)}>
+                        <Button key={action} type="button" variant="base-ghost" onClick={onView(source)}>
                           編輯
                         </Button>
                       );
@@ -83,7 +83,7 @@ export function useTableActions<T extends TableDataSourceWithId>({
 
                     case ArticleTableActions.Submit: {
                       return (
-                        <Button type="button" variant="base-ghost" onClick={onSubmit(source)}>
+                        <Button key={action} type="button" variant="base-ghost" onClick={onSubmit(source)}>
                           送審
                         </Button>
                       );
@@ -91,7 +91,12 @@ export function useTableActions<T extends TableDataSourceWithId>({
 
                     case ArticleTableActions.Release: {
                       return (
-                        <Button type="button" variant="base-ghost" onClick={onVerifyRelease(source, currentStage)}>
+                        <Button
+                          key={action}
+                          type="button"
+                          variant="base-ghost"
+                          onClick={onVerifyRelease(source, currentStage)}
+                        >
                           發佈
                         </Button>
                       );
@@ -99,7 +104,7 @@ export function useTableActions<T extends TableDataSourceWithId>({
 
                     case ArticleTableActions.Delete: {
                       return (
-                        <Button type="button" variant="destructive-ghost" onClick={onDelete(source)}>
+                        <Button key={action} type="button" variant="destructive-ghost" onClick={onDelete(source)}>
                           刪除此版本
                         </Button>
                       );
@@ -160,7 +165,7 @@ export function useTableActions<T extends TableDataSourceWithId>({
                   switch (action) {
                     case ArticleTableActions.Update: {
                       return (
-                        <Button type="button" variant="base-ghost" onClick={onView(source)}>
+                        <Button key={action} type="button" variant="base-ghost" onClick={onView(source)}>
                           編輯
                         </Button>
                       );
@@ -168,7 +173,12 @@ export function useTableActions<T extends TableDataSourceWithId>({
 
                     case ArticleTableActions.Review: {
                       return (
-                        <Button type="button" variant="base-ghost" onClick={onVerifyRelease(source, currentStage)}>
+                        <Button
+                          key={action}
+                          type="button"
+                          variant="base-ghost"
+                          onClick={onVerifyRelease(source, currentStage)}
+                        >
                           審核
                         </Button>
                       );
@@ -176,7 +186,7 @@ export function useTableActions<T extends TableDataSourceWithId>({
 
                     case ArticleTableActions.Delete: {
                       return (
-                        <Button type="button" variant="destructive-ghost" onClick={onDelete(source)}>
+                        <Button key={action} type="button" variant="destructive-ghost" onClick={onDelete(source)}>
                           刪除
                         </Button>
                       );
@@ -184,7 +194,7 @@ export function useTableActions<T extends TableDataSourceWithId>({
 
                     case ArticleTableActions.PutBack: {
                       return (
-                        <Button type="button" variant="destructive-ghost" onClick={onPutBack(source)}>
+                        <Button key={action} type="button" variant="destructive-ghost" onClick={onPutBack(source)}>
                           撤回審核
                         </Button>
                       );
@@ -245,7 +255,7 @@ export function useTableActions<T extends TableDataSourceWithId>({
                   switch (action) {
                     case ArticleTableActions.View: {
                       return (
-                        <Button type="button" variant="base-ghost" onClick={onView(source)}>
+                        <Button key={action} type="button" variant="base-ghost" onClick={onView(source)}>
                           檢視
                         </Button>
                       );
@@ -253,7 +263,7 @@ export function useTableActions<T extends TableDataSourceWithId>({
 
                     case ArticleTableActions.Update: {
                       return (
-                        <Button type="button" variant="base-ghost" onClick={onView(source)}>
+                        <Button key={action} type="button" variant="base-ghost" onClick={onView(source)}>
                           編輯
                         </Button>
                       );
@@ -261,7 +271,12 @@ export function useTableActions<T extends TableDataSourceWithId>({
 
                     case ArticleTableActions.Release: {
                       return (
-                        <Button type="button" variant="base-ghost" onClick={onVerifyRelease(source, currentStage)}>
+                        <Button
+                          key={action}
+                          type="button"
+                          variant="base-ghost"
+                          onClick={onVerifyRelease(source, currentStage)}
+                        >
                           發佈
                         </Button>
                       );
@@ -269,7 +284,7 @@ export function useTableActions<T extends TableDataSourceWithId>({
 
                     case ArticleTableActions.Delete: {
                       return (
-                        <Button type="button" variant="destructive-ghost" onClick={onDelete(source)}>
+                        <Button key={action} type="button" variant="destructive-ghost" onClick={onDelete(source)}>
                           刪除
                         </Button>
                       );
@@ -324,7 +339,7 @@ export function useTableActions<T extends TableDataSourceWithId>({
                   switch (action) {
                     case ArticleTableActions.View: {
                       return (
-                        <Button type="button" variant="base-ghost" onClick={onView(source)}>
+                        <Button key={action} type="button" variant="base-ghost" onClick={onView(source)}>
                           檢視
                         </Button>
                       );
@@ -332,7 +347,7 @@ export function useTableActions<T extends TableDataSourceWithId>({
 
                     case ArticleTableActions.Update: {
                       return (
-                        <Button type="button" variant="base-ghost" onClick={onView(source)}>
+                        <Button key={action} type="button" variant="base-ghost" onClick={onView(source)}>
                           編輯
                         </Button>
                       );
@@ -340,7 +355,7 @@ export function useTableActions<T extends TableDataSourceWithId>({
 
                     case ArticleTableActions.Withdraw: {
                       return (
-                        <Button type="button" variant="destructive-ghost" onClick={onWithdraw(source)}>
+                        <Button key={action} type="button" variant="destructive-ghost" onClick={onWithdraw(source)}>
                           取消發佈
                         </Button>
                       );
@@ -395,7 +410,7 @@ export function useTableActions<T extends TableDataSourceWithId>({
                   switch (action) {
                     case ArticleTableActions.Update: {
                       return (
-                        <Button type="button" variant="base-ghost" onClick={onView(source)}>
+                        <Button key={action} type="button" variant="base-ghost" onClick={onView(source)}>
                           編輯
                         </Button>
                       );
@@ -403,7 +418,12 @@ export function useTableActions<T extends TableDataSourceWithId>({
 
                     case ArticleTableActions.Delete: {
                       return (
-                        <Button type="button" variant="destructive-ghost" onClick={onDeleteWithdraw(source)}>
+                        <Button
+                          key={action}
+                          type="button"
+                          variant="destructive-ghost"
+                          onClick={onDeleteWithdraw(source)}
+                        >
                           移除
                         </Button>
                       );
