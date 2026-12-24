@@ -5,10 +5,10 @@
   "sourceRoot": "packages/payments-nestjs-module/src",
   "targets": {
     "test": {
-      "executor": "@nx/jest:jest"
+      "executor": "nx:run-commands"
     },
     "test:watch": {
-      "executor": "@nx/jest:jest"
+      "executor": "nx:run-commands"
     },
     "lint": {
       "executor": "nx:run-commands"
