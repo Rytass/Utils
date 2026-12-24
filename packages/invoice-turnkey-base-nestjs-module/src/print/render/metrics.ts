@@ -44,7 +44,7 @@ export const loadFont = async (fontPath: string): Promise<LoadedFont> => {
 
   return {
     path: fontPath,
-    family: isCollection ? font.postscriptName : undefined,
+    family: isCollection ? (font.postscriptName ?? undefined) : undefined,
     font,
     metrics,
   };
