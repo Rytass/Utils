@@ -1,6 +1,6 @@
 {
   "name": "@rytass/invoice-turnkey-base-nestjs-rest-module",
-  "version": "0.1.7",
+  "version": "0.2.0",
   "description": "Rytass Invoice NestJS REST Module for the MOF e-Invoice Turnkey",
   "keywords": [
     "rytass",
@@ -38,7 +38,7 @@
     "typeorm": "*"
   },
   "dependencies": {
-    "@rytass/invoice-turnkey-base-nestjs-module": "^0.1.7"
+    "@rytass/invoice-turnkey-base-nestjs-module": "^0.2.0"
   },
   "peerDependenciesMeta": {
     "@rytass/member-base-nestjs-module": {

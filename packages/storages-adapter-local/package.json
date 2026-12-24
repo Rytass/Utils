@@ -1,6 +1,6 @@
 {
   "name": "@rytass/storages-adapter-local",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "Rytass Utils Storages local adapter",
   "keywords": [
     "rytass",
@@ -28,6 +28,6 @@
     "node": ">=22.15.0"
   },
   "dependencies": {
-    "@rytass/storages": "^0.3.2"
+    "@rytass/storages": "^0.4.0"
   }
 }

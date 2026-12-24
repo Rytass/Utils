@@ -1,6 +1,6 @@
 {
   "name": "@rytass/storages",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "Rytass Utils Storages",
   "keywords": [
     "rytass",
@@ -27,7 +27,7 @@
     "node": ">=22.15.0"
   },
   "dependencies": {
-    "@rytass/file-converter": "^0.2.1",
+    "@rytass/file-converter": "^0.3.0",
     "file-type": "^22.4.0"
   }
 }

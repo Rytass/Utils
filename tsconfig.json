@@ -15,10 +15,16 @@
       "@rytass/invoice-adapter-ecpay": ["./packages/invoice-adapter-ecpay/src"],
       "@rytass/invoice-adapter-turnkey": ["./packages/invoice-adapter-turnkey/src"],
       "@rytass/invoice-adapter-universal": ["./packages/invoice-adapter-universal/src"],
-      "@rytass/invoice-turnkey-base-nestjs-graphql-module": ["./packages/invoice-turnkey-base-nestjs-graphql-module/src"],
+      "@rytass/invoice-turnkey-base-nestjs-graphql-module": [
+        "./packages/invoice-turnkey-base-nestjs-graphql-module/src"
+      ],
       "@rytass/invoice-turnkey-base-nestjs-module": ["./packages/invoice-turnkey-base-nestjs-module/src"],
-      "@rytass/invoice-turnkey-base-nestjs-nats-notify-module": ["./packages/invoice-turnkey-base-nestjs-nats-notify-module/src"],
-      "@rytass/invoice-turnkey-base-nestjs-redis-notify-module": ["./packages/invoice-turnkey-base-nestjs-redis-notify-module/src"],
+      "@rytass/invoice-turnkey-base-nestjs-nats-notify-module": [
+        "./packages/invoice-turnkey-base-nestjs-nats-notify-module/src"
+      ],
+      "@rytass/invoice-turnkey-base-nestjs-redis-notify-module": [
+        "./packages/invoice-turnkey-base-nestjs-redis-notify-module/src"
+      ],
       "@rytass/invoice-turnkey-base-nestjs-rest-module": ["./packages/invoice-turnkey-base-nestjs-rest-module/src"],
       "@rytass/logistics": ["./packages/logistics/src"],
       "@rytass/logistics-adapter-tcat": ["./packages/logistics-adapter-tcat/src"],

@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.5.0](https://github.com/Rytass/Utils/compare/%40rytass%2Flogistics-adapter-ctc%400.4.1...%40rytass%2Flogistics-adapter-ctc%400.5.0) (2026-12-24)
+
+- fix(logistics-adapter-ctc)!: stop shipping an API token in the defaults ([e755f7a](https://github.com/Rytass/Utils/commit/e755f7a5d143eaacada7411486504e4590cb1291))
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+
+### BREAKING CHANGES
+
+- CtcLogistics no longer has an apiToken, and the
+  constructor throws when none is given. Pass { ...CtcLogistics, apiToken }.
+- Node.js 20 is no longer supported.
+
 ## [0.4.1](https://github.com/Rytass/Utils/compare/%40rytass%2Flogistics-adapter-ctc%400.4.0...%40rytass%2Flogistics-adapter-ctc%400.4.1) (2026-12-24)
 
 ### Bug Fixes

@@ -3,6 +3,20 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.18.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fmember-base-nestjs-module%400.17.1...%40rytass%2Fmember-base-nestjs-module%400.18.0) (2026-12-24)
+
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+- fix(member-base-nestjs-module)!: bind the oauth callback state to the starting browser ([6a5f768](https://github.com/Rytass/Utils/commit/6a5f7684ea704a2801267fce118f17d34d4ce436))
+- fix(member-base-nestjs-module)!: stop generating and logging the default admin password ([c4ed95b](https://github.com/Rytass/Utils/commit/c4ed95b891ccdb1489bf77966b21491cf570564f))
+
+### BREAKING CHANGES
+
+- /auth/callbacks/:channel only accepts flows started at /auth/login/:channel in
+  the same browser. Applications that build the authorization URL themselves get a 400.
+- defaultAdminAccount is created only when defaultAdminPassword is set. Without it
+  an error is logged and startup continues.
+- Node.js 20 is no longer supported.
+
 ## [0.17.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fmember-base-nestjs-module%400.17.0...%40rytass%2Fmember-base-nestjs-module%400.17.1) (2026-12-24)
 
 ### Bug Fixes

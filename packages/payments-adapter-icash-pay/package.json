@@ -1,6 +1,6 @@
 {
   "name": "@rytass/payments-adapter-icash-pay",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Rytass Payment Gateway",
   "keywords": [
     "rytass",
@@ -29,7 +29,7 @@
     "node": ">=22.15.0"
   },
   "dependencies": {
-    "@rytass/payments": "^0.3.1",
+    "@rytass/payments": "^0.4.0",
     "axios": "^1.23.0",
     "debug": "^4.4.3",
     "luxon": "^3.7.2"

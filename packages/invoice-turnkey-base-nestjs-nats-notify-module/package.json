@@ -1,6 +1,6 @@
 {
   "name": "@rytass/invoice-turnkey-base-nestjs-nats-notify-module",
-  "version": "0.1.7",
+  "version": "0.2.0",
   "description": "Rytass Invoice NestJS NATS JetStream Notify Module for the MOF e-Invoice Turnkey",
   "keywords": [
     "rytass",
@@ -39,6 +39,6 @@
     "typeorm": "*"
   },
   "dependencies": {
-    "@rytass/invoice-turnkey-base-nestjs-module": "^0.1.7"
+    "@rytass/invoice-turnkey-base-nestjs-module": "^0.2.0"
   }
 }

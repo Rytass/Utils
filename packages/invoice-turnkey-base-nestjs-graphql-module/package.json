@@ -1,6 +1,6 @@
 {
   "name": "@rytass/invoice-turnkey-base-nestjs-graphql-module",
-  "version": "0.1.7",
+  "version": "0.2.0",
   "description": "Rytass Invoice NestJS GraphQL Module for the MOF e-Invoice Turnkey",
   "keywords": [
     "rytass",
@@ -49,7 +49,7 @@
     }
   },
   "dependencies": {
-    "@rytass/invoice-turnkey-base-nestjs-module": "^0.1.7"
+    "@rytass/invoice-turnkey-base-nestjs-module": "^0.2.0"
   },
   "isolateEntries": [
     "./member-base.ts"

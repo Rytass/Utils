@@ -1,6 +1,6 @@
 {
   "name": "@rytass/wms-base-nestjs-module",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Rytass Warehouse Management System Module",
   "keywords": [
     "rytass",

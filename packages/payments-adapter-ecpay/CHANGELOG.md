@@ -3,6 +3,21 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.6.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fpayments-adapter-ecpay%400.5.1...%40rytass%2Fpayments-adapter-ecpay%400.6.0) (2026-12-24)
+
+- fix(payments-adapter-ecpay)!: ignore simulated payments and pin dates to Asia/Taipei ([359f698](https://github.com/Rytass/Utils/commit/359f69849017b8fd240b6053117f7152d53d7e48))
+- fix(payments-adapter-ecpay)!: reject non-positive refund amounts ([042c94f](https://github.com/Rytass/Utils/commit/042c94f9061e7b4c2c2d2c1a35a977460a0c040d))
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+
+### BREAKING CHANGES
+
+- Node.js 20 is no longer supported.
+- refund() throws for 0, negative and non-finite amounts. Only an omitted amount
+  refunds in full.
+- SimulatePaid=1 commits an order only on the ECPay stage endpoint. Also, dates
+  are read and written as Asia/Taipei on every host. Hosts already in Taipei see no change. On
+  other hosts, stored dates from earlier versions are off by the host offset.
+
 ## [0.5.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fpayments-adapter-ecpay%400.5.0...%40rytass%2Fpayments-adapter-ecpay%400.5.1) (2026-12-24)
 
 ### Bug Fixes

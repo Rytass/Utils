@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.4.0](https://github.com/Rytass/Utils/compare/%40rytass%2Finvoice-adapter-bank-pro%400.3.1...%40rytass%2Finvoice-adapter-bank-pro%400.4.0) (2026-12-24)
+
+- fix(invoice-adapter-bank-pro)!: use Asia/Taipei for every provider date ([73c33ba](https://github.com/Rytass/Utils/commit/73c33ba5514850660ef137f92895c3900ff6315a))
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+
+### BREAKING CHANGES
+
+- dates are read and written as Asia/Taipei on every host. Hosts already in Taipei
+  see no change. On other hosts, stored dates from earlier versions are off by the host offset.
+  Correct stored issuedOn values before voiding or allowing those invoices.
+- Node.js 20 is no longer supported.
+
 ## [0.3.1](https://github.com/Rytass/Utils/compare/%40rytass%2Finvoice-adapter-bank-pro%400.3.0...%40rytass%2Finvoice-adapter-bank-pro%400.3.1) (2026-12-24)
 
 ### Bug Fixes

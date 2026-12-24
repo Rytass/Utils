@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.4.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fcms-base-nestjs-module%400.3.1...%40rytass%2Fcms-base-nestjs-module%400.4.0) (2026-12-24)
+
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+- fix(cms-base-nestjs-module)!: fall back to the default page for non-positive limits ([a985fc0](https://github.com/Rytass/Utils/commit/a985fc0c067ec15450b892f31fb74377c0bc126b))
+
+### BREAKING CHANGES
+
+- article queries treat a limit of 0 or below as 20 and a negative offset as 0.
+- Node.js 20 is no longer supported.
+
 ## [0.3.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fcms-base-nestjs-module%400.3.0...%40rytass%2Fcms-base-nestjs-module%400.3.1) (2026-12-24)
 
 ### Bug Fixes

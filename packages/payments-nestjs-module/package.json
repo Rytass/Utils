@@ -1,6 +1,6 @@
 {
   "name": "@rytass/payments-nestjs-module",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Rytass Payment Gateway NestJS Module Wrapper",
   "keywords": [
     "rytass",
@@ -33,6 +33,6 @@
   },
   "main": "lib/index.cjs.js",
   "dependencies": {
-    "@rytass/payments": "^0.3.1"
+    "@rytass/payments": "^0.4.0"
   }
 }

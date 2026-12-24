@@ -3,6 +3,20 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.2.0](https://github.com/Rytass/Utils/compare/%40rytass%2Forder-builder%400.1.1...%40rytass%2Forder-builder%400.2.0) (2026-12-24)
+
+- fix(order-builder)!: make item records add up to the order price ([6591c83](https://github.com/Rytass/Utils/commit/6591c8396cf13a9999d588f9c6fbb09231abf494))
+- fix(order-builder)!: limit free-shipping policies to the shipping fee ([aeaab18](https://github.com/Rytass/Utils/commit/aeaab18026ec9bcfdaff7625b96f3012bd3f4015))
+- fix(order-builder)!: discount an item once when several conditions match it ([11b7ba3](https://github.com/Rytass/Utils/commit/11b7ba39877e25394fc22d45d456d93def78be23))
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+
+### BREAKING CHANGES
+
+- freeConditions no longer turn matched goods free.
+- itemRecords can differ by the remainder. Repeated ids are numbered across lines.
+- Node.js 20 is no longer supported.
+- orders with overlapping conditions in one policy get the discount once.
+
 ## [0.1.1](https://github.com/Rytass/Utils/compare/%40rytass%2Forder-builder%400.1.0...%40rytass%2Forder-builder%400.1.1) (2026-12-24)
 
 ### Bug Fixes

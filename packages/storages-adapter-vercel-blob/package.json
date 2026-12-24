@@ -1,6 +1,6 @@
 {
   "name": "@rytass/storages-adapter-vercel-blob",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Vercel Blob storage adapter",
   "keywords": [
     "rytass",
@@ -29,7 +29,7 @@
     "node": ">=22.15.0"
   },
   "dependencies": {
-    "@rytass/storages": "^0.3.2",
+    "@rytass/storages": "^0.4.0",
     "@vercel/blob": "^3.0.1"
   }
 }

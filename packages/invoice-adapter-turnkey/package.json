@@ -1,6 +1,6 @@
 {
   "name": "@rytass/invoice-adapter-turnkey",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "description": "Rytass Invoice Gateway - Turnkey",
   "keywords": [
     "rytass",
@@ -29,7 +29,7 @@
     "node": ">=22.15.0"
   },
   "dependencies": {
-    "@rytass/invoice": "^0.5.1",
+    "@rytass/invoice": "^0.6.0",
     "axios": "^1.23.0"
   }
 }

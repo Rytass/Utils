@@ -8,18 +8,14 @@
         "parallel": 4,
         "maxParallel": 8,
         "useDaemonProcess": true,
-        "runtimeCacheInputs": [
-          "node -v"
-        ]
+        "runtimeCacheInputs": ["node -v"]
       }
     }
   },
   "targetDefaults": {
     "build": {
       "executor": "nx:run-commands",
-      "dependsOn": [
-        "^build"
-      ],
+      "dependsOn": ["^build"],
       "cache": true,
       "options": {
         "cwd": "{projectRoot}",
@@ -29,12 +25,8 @@
         ],
         "parallel": false
       },
-      "inputs": [
-        "default"
-      ],
-      "outputs": [
-        "{projectRoot}/lib"
-      ]
+      "inputs": ["default"],
+      "outputs": ["{projectRoot}/lib"]
     },
     "test": {
       "executor": "nx:run-commands",
@@ -42,9 +34,7 @@
         "cwd": "{workspaceRoot}",
         "command": "jest --passWithNoTests --testPathPatterns={projectRoot}/"
       },
-      "inputs": [
-        "testing"
-      ],
+      "inputs": ["testing"],
       "cache": true
     },
     "test:watch": {
@@ -53,9 +43,7 @@
         "cwd": "{workspaceRoot}",
         "command": "jest --passWithNoTests --testPathPatterns={projectRoot}/ --watch"
       },
-      "inputs": [
-        "testing"
-      ],
+      "inputs": ["testing"],
       "cache": false
     },
     "lint": {
@@ -64,9 +52,7 @@
         "command": "npx eslint . --ext .ts,.tsx,.js,.jsx --fix",
         "cwd": "{projectRoot}"
       },
-      "inputs": [
-        "testing"
-      ],
+      "inputs": ["testing"],
       "cache": true
     },
     "clean": {
@@ -92,10 +78,7 @@
       "{workspaceRoot}/jest.setup.ts",
       "default"
     ],
-    "linting": [
-      "testing",
-      "{workspaceRoot}/eslint.config.js"
-    ],
+    "linting": ["testing", "{workspaceRoot}/eslint.config.js"],
     "sharedGlobals": [
       "{workspaceRoot}/scripts/build.cjs",
       "{workspaceRoot}/scripts/clean-build.cjs",
@@ -109,9 +92,7 @@
       "!{projectRoot}/**/lib/**",
       "!{projectRoot}/**/coverage/**"
     ],
-    "production": [
-      "default"
-    ]
+    "production": ["default"]
   },
   "tui": {
     "enabled": false

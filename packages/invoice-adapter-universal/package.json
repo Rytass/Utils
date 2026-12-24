@@ -1,6 +1,6 @@
 {
   "name": "@rytass/invoice-adapter-universal",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Rytass Invoice Gateway - Universal",
   "keywords": [
     "rytass",
@@ -29,7 +29,7 @@
     "node": ">=22.15.0"
   },
   "dependencies": {
-    "@rytass/invoice": "^0.5.1",
+    "@rytass/invoice": "^0.6.0",
     "axios": "^1.23.0",
     "luxon": "^3.7.2",
     "validator": "^13.15.35"
