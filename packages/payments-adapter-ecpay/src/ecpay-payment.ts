@@ -64,7 +64,7 @@ import {
 import { ECPayChannel, ECPayCVS, ECPayPaymentPeriodType, NUMERIC_CALLBACK_KEYS } from './constants';
 import { ECPayOrder } from './ecpay-order';
 import { ECPayBindCardRequest } from './ecpay-bind-card-request';
-import { ecpaySha256, ecpayUrlEncode } from './ecpay-utils';
+import { ecpaySha256, ecpayUrlEncode, isSameCheckMacValue, readCallbackBody } from './ecpay-utils';
 
 const debugPayment = debug('Rytass:Payment:ECPay');
 
@@ -96,8 +96,6 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
 
   private readonly pendingOrdersCache: OrdersCache;
   private readonly bindCardRequestsCache: BindCardRequestCache;
-
-  private readonly emulateRefundedOrder = new Set<string>();
 
   _server?: Server;
 
@@ -203,9 +201,7 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
       ),
     );
 
-    if (computedMac !== mac) return false;
-
-    return true;
+    return isSameCheckMacValue(computedMac, mac);
   }
 
   private createServer(useNgrok: boolean): void {
@@ -257,18 +253,24 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
         const orderId = RegExp.$1;
 
         if (orderId) {
-          const order = await this.pendingOrdersCache.get(orderId);
+          try {
+            const order = await this.pendingOrdersCache.get(orderId);
 
-          if (order) {
-            debugPayment(`ECPayment serve checkout page for order ${orderId}`);
+            if (order) {
+              const html = order.formHTML;
 
-            res.writeHead(200, {
-              'Content-Type': 'text/html; charset=utf-8',
-            });
+              debugPayment(`ECPayment serve checkout page for order ${orderId}`);
 
-            res.end(order.formHTML);
+              res.writeHead(200, {
+                'Content-Type': 'text/html; charset=utf-8',
+              });
 
-            return;
+              res.end(html);
+
+              return;
+            }
+          } catch (ex) {
+            debugPayment(ex);
           }
         }
       }
@@ -277,18 +279,24 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
         const memberId = RegExp.$1;
 
         if (memberId) {
-          const request = await this.bindCardRequestsCache.get(memberId);
+          try {
+            const request = await this.bindCardRequestsCache.get(memberId);
 
-          if (request) {
-            debugPayment(`ECPayment serve bind card page for member ${memberId}`);
+            if (request) {
+              const html = request.formHTML;
 
-            res.writeHead(200, {
-              'Content-Type': 'text/html; charset=utf-8',
-            });
+              debugPayment(`ECPayment serve bind card page for member ${memberId}`);
 
-            res.end(request.formHTML);
+              res.writeHead(200, {
+                'Content-Type': 'text/html; charset=utf-8',
+              });
 
-            return;
+              res.end(html);
+
+              return;
+            }
+          } catch (ex) {
+            debugPayment(ex);
           }
         }
       }
@@ -305,22 +313,13 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
       return;
     }
 
-    const bufferArray = [] as Buffer[];
-
-    req.on('data', chunk => {
-      bufferArray.push(chunk);
-    });
-
-    req.on('end', async () => {
-      const payloadString = Buffer.from(Buffer.concat(bufferArray)).toString('utf8');
-
-      const payload = Array.from(new URLSearchParams(payloadString).entries()).reduce(
-        (vars, [key, value]) => ({
-          ...vars,
-          [key]: value !== '' && ~NUMERIC_CALLBACK_KEYS.indexOf(key) ? Number(value) : value,
-        }),
-        {},
-      ) as ECPayCallbackPayload;
+    readCallbackBody(req, res, async body => {
+      const payload = Object.fromEntries(
+        Array.from(new URLSearchParams(body.toString('utf8'))).map(([key, value]) => [
+          key,
+          value !== '' && ~NUMERIC_CALLBACK_KEYS.indexOf(key) ? Number(value) : value,
+        ]),
+      ) as unknown as ECPayCallbackPayload;
 
       if (!this.checkMac<ECPayCallbackPayload>(payload)) {
         res.writeHead(400, {
@@ -989,35 +988,7 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
     return `${this.serverHost}${this.bindCardPath}/${bindCardRequest.memberId}`;
   }
 
-  private getEmulatedCreditCardTradeStatusResponse(
-    gwsr: string,
-    amount: number,
-  ): { data: ECPayCreditCardDetailQueryResponse } {
-    if (this.emulateRefundedOrder.has(gwsr)) {
-      return {
-        data: {
-          RtnMsg: '',
-          RtnValue: {
-            TradeID: Date.now().toString(),
-            amount: amount.toString(),
-            clsamt: amount.toString(),
-            authtime: DateTime.local().toFormat('yyyy/M/dd tt'),
-            status: ECPayCreditCardOrderStatus.CLOSED,
-            close_data: [
-              {
-                status: ECPayCreditCardOrderCloseStatus.COMMITTED,
-                sno: Date.now().toString(),
-                amount: amount.toString(),
-                datetime: DateTime.local().toFormat('yyyy/M/dd tt'),
-              },
-            ],
-          },
-        },
-      };
-    }
-
-    this.emulateRefundedOrder.add(gwsr);
-
+  private getEmulatedCreditCardTradeStatusResponse(amount: number): { data: ECPayCreditCardDetailQueryResponse } {
     return {
       data: {
         RtnMsg: '',
@@ -1055,7 +1026,7 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
     });
 
     const result = this.emulateRefund
-      ? this.getEmulatedCreditCardTradeStatusResponse(gwsr, amount)
+      ? this.getEmulatedCreditCardTradeStatusResponse(amount)
       : await axios.post<ECPayCreditCardDetailQueryResponse>(
           `${this.baseUrl}/CreditDetail/QueryTrade/V2`,
           new URLSearchParams(payload).toString(),
@@ -1097,13 +1068,19 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
 
     const result = this.emulateRefund
       ? this.getEmulatedOrderActionResponse(this.merchantId, order.id, order.platformTradeNumber as string)
-      : await axios.post<ECPayOrderDoActionResponse>(
+      : await axios.post<ECPayOrderDoActionResponse | string>(
           `${this.baseUrl}/CreditDetail/DoAction`,
           new URLSearchParams(payload).toString(),
         );
 
-    if (result.data.RtnCode !== 1) {
-      throw new Error(result.data.RtnMsg || 'Unknown error');
+    // DoAction 回傳的是 `key=value&...` 字串，axios 不會自動解析
+    const response =
+      typeof result.data === 'string'
+        ? (Object.fromEntries(new URLSearchParams(result.data)) as unknown as ECPayOrderDoActionResponse)
+        : result.data;
+
+    if (Number(response.RtnCode) !== 1) {
+      throw new Error(response.RtnMsg || 'Unknown error');
     }
   }
 
@@ -1193,7 +1170,7 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
     const payload = this.addMac<ECPayCheckoutWithBoundCardRequestPayload>({
       MerchantID: this.merchantId,
       MerchantMemberID: `${this.merchantId}${options.memberId}`,
-      MerchantTradeNo: options.orderId || this.getOrderId(),
+      MerchantTradeNo: orderId,
       MerchantTradeDate: DateTime.fromJSDate(options.tradeTime || new Date()).toFormat('yyyy/MM/dd HH:mm:ss'),
       TotalAmount: totalAmount.toString(),
       TradeDesc: encodeURIComponent(options.items.map(item => item.name).join(', ')),
