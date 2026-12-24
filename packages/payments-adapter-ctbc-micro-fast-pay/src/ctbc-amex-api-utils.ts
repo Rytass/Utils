@@ -15,6 +15,16 @@ import { desEcbEncryptHex } from './ctbc-crypto-core';
 import * as soap from 'soap';
 import { OrderState } from '@rytass/payments';
 import { debugPayment } from './ctbc-payment';
+import { getErrorMessage, redactCardData } from './ctbc-redact';
+import { assertFullCancellation } from './ctbc-refund-guard';
+import { CTBCRefundNotExecutedError } from './errors';
+
+/** node-soap 會將空元素解析為 null、帶屬性的元素解析為物件，統一轉為字串；沒有內容時為 undefined */
+function toSoapText(value: unknown): string | undefined {
+  const text = typeof value === 'object' && value !== null ? (value as { $value?: unknown }).$value : value;
+
+  return text === undefined || text === null ? undefined : String(text);
+}
 
 /**
  * AMEX SOAP 客戶端包裝器
@@ -142,14 +152,14 @@ export class CTBCAEGateway {
         }
       });
 
-      debugPayment('AMEX SOAP Inquiry soapResponse:', soapResponse);
+      debugPayment('AMEX SOAP Inquiry soapResponse:', redactCardData(soapResponse));
 
       // 處理 RPC style SOAP 回應
       const inquiryResult = (soapResponse.inquiryReturn ?? soapResponse) as SoapInquiryResult | SoapResponse;
 
       Object.assign(this.response, inquiryResult);
 
-      debugPayment('AMEX SOAP Inquiry this.response:', this.response);
+      debugPayment('AMEX SOAP Inquiry this.response:', redactCardData(this.response));
 
       // 處理 SOAP 回應
       /* istanbul ignore else: SOAP response structure varies by environment */
@@ -192,7 +202,7 @@ export class CTBCAEGateway {
                 ? String((detail as AmexPoDetailItem).purchAmt)
                 : (detail as AmexPoDetailItem).authAmt || '',
               currency: (detail as AmexPoDetailItem).currency || 'TWD',
-              status: (detail as AmexPoDetailItem).status,
+              status: toSoapText((detail as AmexPoDetailItem).status),
               txnType: (detail as AmexPoDetailItem).txnType,
               expDate: (detail as AmexPoDetailItem).expDate,
               pan: (detail as AmexPoDetailItem).pan,
@@ -208,7 +218,7 @@ export class CTBCAEGateway {
                   ? String((pd as AmexPoDetailItem).purchAmt)
                   : (pd as AmexPoDetailItem).authAmt || '',
                 currency: (pd as AmexPoDetailItem).currency || 'TWD',
-                status: (pd as AmexPoDetailItem).status,
+                status: toSoapText((pd as AmexPoDetailItem).status),
                 txnType: (pd as AmexPoDetailItem).txnType,
                 expDate: (pd as AmexPoDetailItem).expDate,
                 pan: (pd as AmexPoDetailItem).pan,
@@ -229,7 +239,7 @@ export class CTBCAEGateway {
 
       this.checkTimeOut(startTime, endTime);
     } /* istanbul ignore next: external SOAP dependency error */ catch (error) {
-      console.error('AMEX SOAP Inquiry failed:', error);
+      console.error('AMEX SOAP Inquiry failed:', getErrorMessage(error));
       this.response.errCode = 'SOAP_ERROR';
       /* istanbul ignore next: error message formatting */
       this.response.errDesc = `SOAP communication failed: ${error instanceof Error ? error.message : String(error)}`;
@@ -336,14 +346,14 @@ export class CTBCAEGateway {
         }
       });
 
-      debugPayment('AMEX SOAP Refund soapResponse:', soapResponse);
+      debugPayment('AMEX SOAP Refund soapResponse:', redactCardData(soapResponse));
 
       // 處理退款回應（不同實作大小寫可能不同）
       const refundResult = soapResponse.credReturn ?? soapResponse;
 
       Object.assign(this.response, refundResult);
 
-      debugPayment('AMEX SOAP Refund this.response:', this.response);
+      debugPayment('AMEX SOAP Refund this.response:', redactCardData(this.response));
 
       // 檢核回應 MAC：aetId(16,右補空白) + xid(16,右補空白) + errCode(8,右補空白) + credAmt(16,左補0)
       /* istanbul ignore next: SOAP response MAC verification - values depend on external service */
@@ -365,7 +375,7 @@ export class CTBCAEGateway {
       /* istanbul ignore next: timeout check depends on network conditions */
       this.checkTimeOut(startTime, endTime);
     } /* istanbul ignore next: external SOAP dependency error */ catch (error) {
-      console.error('AMEX SOAP Refund failed:', error);
+      console.error('AMEX SOAP Refund failed:', getErrorMessage(error));
       this.response.errCode = 'SOAP_ERROR';
       /* istanbul ignore next: error message formatting */
       this.response.errDesc = `SOAP communication failed: ${error instanceof Error ? error.message : String(error)}`;
@@ -441,13 +451,13 @@ export class CTBCAEGateway {
         }
       });
 
-      debugPayment('AMEX SOAP AuthRev soapResponse:', soapResponse);
+      debugPayment('AMEX SOAP AuthRev soapResponse:', redactCardData(soapResponse));
 
       const authRevReturn = soapResponse.authRevReturn ?? soapResponse;
 
       Object.assign(this.response, authRevReturn);
 
-      debugPayment('AMEX SOAP AuthRev this.response:', this.response);
+      debugPayment('AMEX SOAP AuthRev this.response:', redactCardData(this.response));
 
       // Response sMac: aetId(16) + xid(16) + errCode(8)
       /* istanbul ignore next: SOAP response MAC verification - values depend on external service */
@@ -468,7 +478,7 @@ export class CTBCAEGateway {
       /* istanbul ignore next: timeout check depends on network conditions */
       this.checkTimeOut(startTime, endTime);
     } /* istanbul ignore next: external SOAP dependency error */ catch (error) {
-      console.error('AMEX SOAP AuthRev failed:', error);
+      console.error('AMEX SOAP AuthRev failed:', getErrorMessage(error));
       this.response.errCode = 'SOAP_ERROR';
       /* istanbul ignore next: error message formatting */
       this.response.errDesc = `SOAP communication failed: ${error instanceof Error ? error.message : String(error)}`;
@@ -543,13 +553,13 @@ export class CTBCAEGateway {
         }
       });
 
-      debugPayment('AMEX SOAP CapRev soapResponse:', soapResponse);
+      debugPayment('AMEX SOAP CapRev soapResponse:', redactCardData(soapResponse));
 
       const capRevReturn = soapResponse.capRevReturn ?? soapResponse;
 
       Object.assign(this.response, capRevReturn);
 
-      debugPayment('AMEX SOAP CapRev this.response:', this.response);
+      debugPayment('AMEX SOAP CapRev this.response:', redactCardData(this.response));
 
       // Response sMac: aetId(16) + xid(16) + errCode(8)
       /* istanbul ignore next: SOAP response MAC verification - values depend on external service */
@@ -570,7 +580,7 @@ export class CTBCAEGateway {
       /* istanbul ignore next: timeout check depends on network conditions */
       this.checkTimeOut(startTime, endTime);
     } /* istanbul ignore next: external SOAP dependency error */ catch (error) {
-      console.error('AMEX SOAP CapRev failed:', error);
+      console.error('AMEX SOAP CapRev failed:', getErrorMessage(error));
       this.response.errCode = 'SOAP_ERROR';
       /* istanbul ignore next: error message formatting */
       this.response.errDesc = `SOAP communication failed: ${error instanceof Error ? error.message : String(error)}`;
@@ -658,13 +668,13 @@ export class CTBCAEGateway {
         }
       });
 
-      debugPayment('AMEX SOAP Cancel Refund soapResponse:', soapResponse);
+      debugPayment('AMEX SOAP Cancel Refund soapResponse:', redactCardData(soapResponse));
 
       const credRevReturn = soapResponse.credRevReturn ?? soapResponse;
 
       Object.assign(this.response, credRevReturn);
 
-      debugPayment('AMEX SOAP Cancel Refund this.response:', this.response);
+      debugPayment('AMEX SOAP Cancel Refund this.response:', redactCardData(this.response));
 
       // Response MAC: aetId(16,space) + xid(16,space) + errCode(8,space)
       /* istanbul ignore next: SOAP response MAC verification - values depend on external service */
@@ -685,7 +695,7 @@ export class CTBCAEGateway {
       /* istanbul ignore next: timeout check depends on network conditions */
       this.checkTimeOut(startTime, endTime);
     } /* istanbul ignore next: external SOAP dependency error */ catch (error) {
-      console.error('AMEX SOAP Cancel Refund failed:', error);
+      console.error('AMEX SOAP Cancel Refund failed:', getErrorMessage(error));
       this.response.errCode = 'SOAP_ERROR';
       /* istanbul ignore next: error message formatting */
       this.response.errDesc = `SOAP communication failed: ${error instanceof Error ? error.message : String(error)}`;
@@ -1012,10 +1022,10 @@ export type AmexAction = 'AuthRev' | 'CapRev' | 'Refund' | 'None' | 'Failed' | '
 export function getAmexNextActionFromInquiry(inquiryResp: CTBCPosApiResponse): AmexAction {
   const obj = inquiryResp as unknown as Record<string, unknown>;
   const txnType = obj['txnType'] as string | undefined;
-  const statusCode = obj['status'] as string | undefined;
+  const statusCode = (obj['status'] as string | undefined)?.trim();
 
   // statusCode 可能值:
-  // 2空格: 等待授權回應
+  // 空白: 等待授權回應
   // TO: 授權交易逾時
   // AP: 交易核准
   // VD: 訂單取消
@@ -1027,7 +1037,7 @@ export function getAmexNextActionFromInquiry(inquiryResp: CTBCPosApiResponse): A
   // B5: 請款成功
   // B6: 請款失敗
   // RV: 退貨取消
-  const pendingStatuses = ['B2', 'B3', 'B4', '  '];
+  const pendingStatuses = ['B2', 'B3', 'B4', ''];
   const forbiddenStatuses = ['DC', 'TO', 'RV'];
   const finishedStatuses = ['VD'];
 
@@ -1039,7 +1049,7 @@ export function getAmexNextActionFromInquiry(inquiryResp: CTBCPosApiResponse): A
   // ◼ RF -退貨交易
   // ◼ RV -退款取消
   if (txnType === 'AU') {
-    if (statusCode) {
+    if (statusCode !== undefined) {
       if (pendingStatuses.includes(statusCode)) return 'Pending';
 
       if (forbiddenStatuses.includes(statusCode)) return 'Forbidden';
@@ -1069,6 +1079,10 @@ export function getAmexNextActionFromInquiry(inquiryResp: CTBCPosApiResponse): A
   return 'None';
 }
 
+/**
+ * AMEX 智慧取消/退款：查詢 → 決策 → 執行
+ * @throws {CTBCRefundNotExecutedError} 請款完成前的部分退款，或查詢結果無法判斷交易狀態時拋出（未送出任何退款請求）
+ */
 export async function amexSmartCancelOrRefund(
   config: CTBCAmexConfig,
   params: CTBCAmexRefundParams,
@@ -1088,6 +1102,10 @@ export async function amexSmartCancelOrRefund(
 
   let response: CTBCPosApiResponse;
 
+  if ((action === 'AuthRev' || action === 'CapRev') && params.orgAmt !== undefined) {
+    assertFullCancellation(params.purchAmt, params.orgAmt);
+  }
+
   if (action === 'AuthRev') {
     response = await amexAuthRev(config, {
       merId: params.merId,
@@ -1098,7 +1116,7 @@ export async function amexSmartCancelOrRefund(
       IN_MAC_KEY: params.IN_MAC_KEY,
     });
 
-    debugPayment('amexSmartCancelOrRefund AuthRev response:', response);
+    debugPayment('amexSmartCancelOrRefund AuthRev response:', redactCardData(response));
   } else if (action === 'CapRev') {
     response = await amexCapRev(config, {
       merId: params.merId,
@@ -1109,7 +1127,7 @@ export async function amexSmartCancelOrRefund(
       IN_MAC_KEY: params.IN_MAC_KEY,
     });
 
-    debugPayment('amexSmartCancelOrRefund CapRev response:', response);
+    debugPayment('amexSmartCancelOrRefund CapRev response:', redactCardData(response));
 
     response = await amexAuthRev(config, {
       merId: params.merId,
@@ -1120,7 +1138,7 @@ export async function amexSmartCancelOrRefund(
       IN_MAC_KEY: params.IN_MAC_KEY,
     });
 
-    debugPayment('amexSmartCancelOrRefund AuthRev after CapRev response:', response);
+    debugPayment('amexSmartCancelOrRefund AuthRev after CapRev response:', redactCardData(response));
   } else if (action === 'Refund') {
     response = await amexRefund(config, {
       merId: params.merId,
@@ -1131,14 +1149,23 @@ export async function amexSmartCancelOrRefund(
       orgAmt: params.orgAmt,
     });
 
-    debugPayment('amexSmartCancelOrRefund Refund response:', response);
+    debugPayment('amexSmartCancelOrRefund Refund response:', redactCardData(response));
   } else if (action === 'Pending') {
-    throw new Error('Transaction is still pending, cannot proceed with cancellation or refund.');
+    throw new CTBCRefundNotExecutedError('Transaction is still pending, cannot proceed with cancellation or refund.');
   } else if (action === 'Forbidden') {
-    throw new Error('Transaction is in a forbidden state for cancellation or refund.');
+    throw new CTBCRefundNotExecutedError('Transaction is in a forbidden state for cancellation or refund.');
   } else if (action === 'Failed') {
-    throw new Error('Transaction has failed, cannot proceed with cancellation or refund.');
+    throw new CTBCRefundNotExecutedError('Transaction has failed, cannot proceed with cancellation or refund.');
   } else {
+    // 查詢成功時，只有授權已取消（VD）能證明款項已取消；RV（退款取消）、BV（請款取消）的授權仍然有效
+    const isVoided = inquiry.txnType === 'VD' || (inquiry.txnType === 'AU' && inquiry.status === 'VD');
+
+    if (inquiry.RespCode === '0' && !isVoided) {
+      throw new CTBCRefundNotExecutedError(
+        `Cannot determine the transaction state (txnType: ${inquiry.txnType}, status: ${inquiry.status}), no refund was requested.`,
+      );
+    }
+
     response = { ...inquiry };
   }
 

@@ -213,27 +213,43 @@ describe('delivery-adapter-ctc', () => {
       }
     });
 
-    it('should return empty statusHistory on axios error with ignoreNotFound true', async () => {
-      const logisticsService = new CtcLogisticsService({
-        url: 'https://tms2.ctc-express.cloud/api/v1/customer/orders',
-        apiToken: 'test-token',
-        ignoreNotFound: true,
-      });
-
-      const axiosError = new Error('Server Error') as Error & {
-        isAxiosError: boolean;
-        response: { status: number; data: unknown };
+    describe('with ignoreNotFound', () => {
+      const failWith = (status?: number): void => {
+        mockedAxios.get.mockRejectedValueOnce(
+          Object.assign(new Error('timeout of 0ms exceeded'), {
+            isAxiosError: true,
+            response: status ? { status, data: { error: 'reason' } } : undefined,
+          }),
+        );
       };
 
-      axiosError.isAxiosError = true;
-      axiosError.response = { status: 500, data: { error: 'Internal' } };
+      it.each([403, 404])('should return an empty history when CTC does not know the order (%s)', async status => {
+        failWith(status);
 
-      mockedAxios.get.mockRejectedValueOnce(axiosError);
+        const [result] = await new CtcLogisticsService(CtcLogistics).trace('R25061100009');
 
-      const result = await logisticsService.trace(['R25061100009']);
+        expect(result.statusHistory).toEqual([]);
+      });
 
-      expect(result).toHaveLength(1);
-      expect(result[0].statusHistory).toHaveLength(0);
+      it('should report a rejected token instead of an empty history', async () => {
+        failWith(401);
+
+        await expect(new CtcLogisticsService(CtcLogistics).trace('R25061100009')).rejects.toMatchObject({
+          code: ErrorCode.PERMISSION_DENIED,
+          message: 'CTC rejected the apiToken.',
+        });
+      });
+
+      it.each([
+        ['an outage', 500, 'reason'],
+        ['a timeout', undefined, 'timeout of 0ms exceeded'],
+      ])('should report %s instead of an empty history', async (_label, status, message) => {
+        failWith(status);
+
+        await expect(new CtcLogisticsService(CtcLogistics).trace('R25061100009')).rejects.toMatchObject({
+          message: expect.stringContaining(message),
+        });
+      });
     });
 
     it('should rethrow unknown errors in catch block', async () => {
@@ -695,6 +711,12 @@ describe('delivery-adapter-ctc', () => {
 describe('CTC api token', () => {
   it('should not ship a token in the shared defaults', () => {
     expect(defaults).not.toHaveProperty('apiToken');
+  });
+
+  it('should refuse to start without an endpoint', () => {
+    expect(() => new CtcLogisticsService({ ...CtcLogistics, url: undefined as unknown as string })).toThrow(
+      'url is required.',
+    );
   });
 
   it('should refuse to start without a token', () => {
