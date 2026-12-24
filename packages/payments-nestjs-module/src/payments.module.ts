@@ -1,6 +1,6 @@
 import { DynamicModule, Global, Module, Provider, Type } from '@nestjs/common';
 import { PaymentsModuleAsyncOptionsDto } from './typings/payments-module-async-options.dto';
-import { PAYMENTS_MODULE_OPTIONS } from './typings/symbol';
+import { PAYMENTS_GATEWAY, PAYMENTS_MODULE_OPTIONS } from './typings/symbol';
 import { PaymentsModuleOptionFactory } from './typings/payments-option-factory';
 import { PaymentsModuleOptionsDto } from './typings/payments-module-options.dto';
 import { OptionsProviders } from './typings/options.provider';
@@ -13,7 +13,7 @@ export class PaymentsModule {
       module: PaymentsModule,
       imports: options?.imports ?? [],
       providers: [...this.createAsyncProvider(options), ...OptionsProviders],
-      exports: [],
+      exports: [PAYMENTS_GATEWAY],
     };
   }
 
@@ -27,7 +27,7 @@ export class PaymentsModule {
         },
         ...OptionsProviders,
       ],
-      exports: [],
+      exports: [PAYMENTS_GATEWAY],
     };
   }
 
