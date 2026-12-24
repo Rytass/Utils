@@ -81,7 +81,12 @@ export class CloudflareTransport {
       body: JSON.stringify(payload),
     });
 
-    const body = (await response.json()) as CloudflareSendResponse;
+    // A gateway or proxy may answer with HTML or nothing; keep the HTTP status in that case.
+    const body = (await response.json().catch(() => null)) as CloudflareSendResponse | null;
+
+    if (body === null) {
+      throw CloudflareEmailError.unreadableResponse(response.status);
+    }
 
     if (!response.ok || !body.success || body.result === null) {
       throw CloudflareEmailError.fromResponse(response.status, body);
