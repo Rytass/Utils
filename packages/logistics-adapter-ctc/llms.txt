@@ -1,6 +1,6 @@
 # @rytass/logistics-adapter-ctc
 
-CTC Express (中華快捷) logistics adapter for Taiwan business logistics services.
+CTC Express (全統物流) logistics adapter for Taiwan business logistics services.
 
 ## Package Overview
 
@@ -58,11 +58,15 @@ const orderData = {
   receiverAddress: '新北市板橋區...',
   receiverMobile: '0987654321',
   
+  // Account settings provided by CTC
+  customerDepartmentId: Number(process.env.CTC_DEPARTMENT_ID),
+  paidCode: '客戶宅配', // Use the code configured for your account
+  
   // Optional tracking number for reference
   trackingNumber: 'MY-ORDER-001'
 };
 
-const result = await ctcLogistics.createOrder(orderData);
+const result = await ctcLogistics.create(orderData);
 console.log('Shipping Number:', result.shippingNumber);
 ```
 
@@ -90,10 +94,15 @@ trackingResult.forEach(result => {
 - **senderCompany**: Company name for sender (required)
 - **receiverCompany**: Company name for receiver (required) 
 - **receiverContactName**: Contact person name (required)
+- **paidCode**: Payment code, assigned by CTC (required)
+- **customerDepartmentId**: Department ID, assigned by CTC (optional in the types, but CTC rejects the order when the account needs it)
+- **phone numbers**: Digits only; tel or mobile is required for both sender and receiver
 - **addresses**: Complete Taiwan addresses for pickup and delivery
 
 ### Default Settings
-The adapter uses CTC Express production defaults:
+`CtcLogistics.url` points at the CTC test environment; override `url` in production.
+
+Shipping order defaults:
 - **Transportation**: 'truck' (固定)
 - **Shipping Method**: 'land' (固定)
 - **Payment Method**: 'monthly' (月結)
@@ -102,7 +111,7 @@ The adapter uses CTC Express production defaults:
 
 ## Business Context
 
-### CTC Express (中華快捷)
+### CTC Express (全統物流)
 CTC Express is a leading Taiwan logistics provider focusing on:
 - **B2B Services**: Commercial freight and logistics
 - **Island-wide Coverage**: Comprehensive Taiwan delivery network

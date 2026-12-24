@@ -26,9 +26,12 @@ export class CtcLogisticsService<T extends CtcLogisticsInterface<LogisticsStatus
   private readonly configuration: T;
 
   constructor(configuration: T extends CtcLogisticsInterface<LogisticsStatus<T>> ? T : never) {
-    // With `ignoreNotFound` a rejected token looks like an empty history, so a missing one has to fail here.
     if (!configuration.apiToken) {
       throw new LogisticsError(ErrorCode.INVALID_PARAMETER, 'apiToken is required.');
+    }
+
+    if (!configuration.url) {
+      throw new LogisticsError(ErrorCode.INVALID_PARAMETER, 'url is required.');
     }
 
     this.configuration = configuration;
@@ -103,21 +106,29 @@ export class CtcLogisticsService<T extends CtcLogisticsInterface<LogisticsStatus
       }
 
       if (axios.isAxiosError(err)) {
-        if (!this.configuration.ignoreNotFound) {
-          if (err.response?.status === 403) {
-            throw new LogisticsError(ErrorCode.PERMISSION_DENIED, `No Permission to view ID:${trackingNumber}`);
-          }
+        const status = err.response?.status;
 
-          throw new LogisticsError(
-            ErrorCode.INVALID_PARAMETER,
-            `Failed to fetch logistics status for ID: ${trackingNumber}, ${JSON.stringify(err.response?.data)}`,
-          );
-        } else {
+        // CTC answers 403 for both unknown and foreign orders. Any other failure (rejected token, outage, timeout)
+        // says nothing about the shipment, so it must not look like an empty history.
+        if (this.configuration.ignoreNotFound && (status === 403 || status === 404)) {
           return {
             logisticsId: trackingNumber,
             statusHistory: [],
           };
         }
+
+        if (status === 401) {
+          throw new LogisticsError(ErrorCode.PERMISSION_DENIED, 'CTC rejected the apiToken.');
+        }
+
+        if (status === 403) {
+          throw new LogisticsError(ErrorCode.PERMISSION_DENIED, `No Permission to view ID:${trackingNumber}`);
+        }
+
+        throw new LogisticsError(
+          ErrorCode.INVALID_PARAMETER,
+          `Failed to fetch logistics status for ID: ${trackingNumber}, ${JSON.stringify(err.response?.data) ?? err.message}`,
+        );
       }
 
       throw err;
@@ -210,9 +221,11 @@ export class CtcLogisticsService<T extends CtcLogisticsInterface<LogisticsStatus
       if (axios.isAxiosError(err)) {
         const response = err.response;
 
+        const reason = response?.data?.error ?? err.message;
+
         const errorMessage = options.trackingNumber
-          ? `Failed to create logistics with tracking number: ${options.trackingNumber}, ${response?.data.error}`
-          : `Failed to create logistics, ${response?.data.error}`;
+          ? `Failed to create logistics with tracking number: ${options.trackingNumber}, ${reason}`
+          : `Failed to create logistics, ${reason}`;
 
         throw new LogisticsError(ErrorCode.INVALID_PARAMETER, errorMessage);
       }

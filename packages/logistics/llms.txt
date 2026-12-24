@@ -61,7 +61,7 @@ The package is designed to be extended by specific logistics provider adapters (
 ## Taiwan Logistics Context
 
 Taiwan's logistics ecosystem includes major providers:
-- CTC Express (中華快捷) - Business logistics services
+- CTC Express (全統物流) - Business logistics services
 - TCat (黑貓宅急便) - Consumer delivery services
 - 7-ELEVEN logistics
 - FamilyMart logistics
