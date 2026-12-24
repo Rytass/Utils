@@ -32,6 +32,7 @@ import {
   setSSLAuthIV,
 } from './ctbc-crypto-core';
 import { CTBCOrder } from './ctbc-order';
+import { redactCardData } from './ctbc-redact';
 import { posApiQuery } from './ctbc-pos-api-utils';
 import { CtbcPaymentFailedError, CTBCPosQueryFailedError } from './errors';
 import {
@@ -536,7 +537,7 @@ export class CTBCPayment<CM extends CTBCOrderCommitMessage = CTBCOrderCommitMess
         this.serverHost = forwarder.url() as string;
 
         debugPayment(`CTBCPayment Callback Server Listen on port ${port} with ngrok url: ${this.serverHost}`);
-      } else /* istanbul ignore next: debug statement for non-ngrok mode */ {
+      } /* istanbul ignore next: debug statement for non-ngrok mode */ else {
         debugPayment(`CTBCPayment Callback Server Listen on port ${port}`);
       }
 
@@ -588,6 +589,11 @@ export class CTBCPayment<CM extends CTBCOrderCommitMessage = CTBCOrderCommitMess
 
     if (totalPrice <= 0) {
       throw new Error('Total price must be greater than 0');
+    }
+
+    // AMEX 查詢與退款 API 不接受底線，放行會造成付款後無法退款
+    if (options.cardType === CardType.AE && options.id?.includes('_')) {
+      throw new Error('AMEX order ID can only contain alphanumeric characters');
     }
 
     const orderId = options.id ?? randomBytes(8).toString('hex');
@@ -653,6 +659,16 @@ export class CTBCPayment<CM extends CTBCOrderCommitMessage = CTBCOrderCommitMess
     return order as Order<N>;
   }
 
+  private mapAmexAuthorizationState(id: string, status: string): OrderState {
+    if (['AP', 'B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'RV'].includes(status)) return OrderState.COMMITTED;
+
+    if (status === 'VD') return OrderState.REFUNDED;
+
+    if (['DC', 'TO'].includes(status)) return OrderState.FAILED;
+
+    throw new Error(`Unexpected AMEX authorization status "${status}": ${id}`);
+  }
+
   async query<OO extends CTBCOrder>(id: string): Promise<OO> {
     // 先嘗試從快取中獲取訂單
     const order = await this.orderCache.get(id);
@@ -691,7 +707,7 @@ export class CTBCPayment<CM extends CTBCOrderCommitMessage = CTBCOrderCommitMess
         );
       }
 
-      debugPayment(`AMEX Query successful for order ${id}: ${JSON.stringify(result)}`);
+      debugPayment(`AMEX Query successful for order ${id}: ${redactCardData(result)}`);
 
       // 如果交易成功，直接設定已提交狀態（不使用 commit 方法以避免重複觸發事件）
       if (result.RespCode === '0') {
@@ -719,12 +735,21 @@ export class CTBCPayment<CM extends CTBCOrderCommitMessage = CTBCOrderCommitMess
         // ◼ BV -請款取消
         // ◼ RF -退貨交易
         // ◼ RV -退款取消
+        // 授權交易須再看 status：DC 拒絕、TO 逾時、VD 已取消、AP 與 B1~B6（請款）及 RV（退貨取消）為已付款
+        const status = result.status?.trim();
+
+        if (result.txnType === 'AU' && !status) {
+          throw new Error(`AMEX transaction is still waiting for the authorization result: ${id}`);
+        }
+
         const state =
-          result.txnType && ['AU', 'BQ', 'RV'].includes(result.txnType)
-            ? OrderState.COMMITTED
-            : result.txnType && ['VD', 'RF', 'BV'].includes(result.txnType)
-              ? OrderState.REFUNDED
-              : OrderState.FAILED;
+          result.txnType === 'AU'
+            ? this.mapAmexAuthorizationState(id, status as string)
+            : result.txnType && ['BQ', 'RV'].includes(result.txnType)
+              ? OrderState.COMMITTED
+              : result.txnType && ['VD', 'RF', 'BV'].includes(result.txnType)
+                ? OrderState.REFUNDED
+                : OrderState.FAILED;
 
         // 從查詢結果重建訂單物件
         const reconstructedOrder = new CTBCOrder<CM>({
@@ -732,6 +757,14 @@ export class CTBCPayment<CM extends CTBCOrderCommitMessage = CTBCOrderCommitMess
           gateway: this,
           committedAt: state === OrderState.COMMITTED ? now : null,
           refundedAt: state === OrderState.REFUNDED ? now : null,
+          ...(state === OrderState.FAILED
+            ? {
+                failure: {
+                  code: result.status?.trim() || 'x9999',
+                  message: `AMEX transaction is not paid (${result.txnType})`,
+                },
+              }
+            : {}),
           additionalInfo: additionalInfo,
           items: [
             {
@@ -787,7 +820,7 @@ export class CTBCPayment<CM extends CTBCOrderCommitMessage = CTBCOrderCommitMess
         throw new CTBCPosQueryFailedError(result.RespCode, result.ErrCode, result.ERRDESC);
       }
 
-      debugPayment(`Query successful for order ${id}: ${JSON.stringify(result)}`);
+      debugPayment(`Query successful for order ${id}: ${redactCardData(result)}`);
 
       // 如果交易成功，直接設定已提交狀態（不使用 commit 方法以避免重複觸發事件）
       if (result.RespCode === '0' && result.QueryCode && ['1', '2'].includes(result.QueryCode)) {
@@ -824,9 +857,9 @@ export class CTBCPayment<CM extends CTBCOrderCommitMessage = CTBCOrderCommitMess
         // ◼ 20 -已退款(退款結帳中)
         // ◼ 21 -已退款(退款中)
         // ◼ 22 -已退款(退款成功)
-        // ◼ 23 -已退款(退款失敗)
+        // ◼ 23 -已退款(退款失敗)，款項仍在，視為已付款
         const state =
-          result.CurrentState && ['1', '10', '11', '12'].includes(result.CurrentState)
+          result.CurrentState && ['1', '10', '11', '12', '23'].includes(result.CurrentState)
             ? OrderState.COMMITTED
             : result.CurrentState && ['0', '20', '21', '22'].includes(result.CurrentState)
               ? OrderState.REFUNDED
@@ -838,6 +871,14 @@ export class CTBCPayment<CM extends CTBCOrderCommitMessage = CTBCOrderCommitMess
           gateway: this,
           committedAt: state === OrderState.COMMITTED ? now : null,
           refundedAt: state === OrderState.REFUNDED ? now : null,
+          ...(state === OrderState.FAILED
+            ? {
+                failure: {
+                  code: result.CurrentState || 'x9999',
+                  message: result.CurrentState === '13' ? 'Capture failed' : 'Transaction is not paid',
+                },
+              }
+            : {}),
           additionalInfo: additionalInfo,
           items: [
             {
