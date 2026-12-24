@@ -22,6 +22,15 @@ export const calculateCopyOffset = (
   };
 };
 
+let lastCopyStamp = 0;
+
+/** 一次複製多個節點會落在同一毫秒，時間戳需嚴格遞增才不會產生重複的節點 id。 */
+const nextCopyStamp = (): number => {
+  lastCopyStamp = Math.max(Date.now(), lastCopyStamp + 1);
+
+  return lastCopyStamp;
+};
+
 /**
  * Create a copy of a rectangle node
  */
@@ -30,7 +39,7 @@ export const createRectangleCopy = (options: CopyNodeOptions): Node => {
   const { offsetX, offsetY } = calculateCopyOffset(data.width, data.height, offsetPercentage);
 
   return {
-    id: `rectangle-${Date.now()}`,
+    id: `rectangle-${nextCopyStamp()}`,
     type: 'rectangleNode',
     position: {
       x: currentNode.position.x + offsetX,
@@ -66,7 +75,7 @@ export const createPathCopy = (options: CopyNodeOptions): Node => {
   const { offsetX, offsetY } = calculateCopyOffset(pathWidth, pathHeight, offsetPercentage);
 
   return {
-    id: `path-${Date.now()}`,
+    id: `path-${nextCopyStamp()}`,
     type: 'pathNode',
     position: {
       x: currentNode.position.x + offsetX,
@@ -89,7 +98,7 @@ export const createImageCopy = (options: CopyNodeOptions): Node => {
   const { offsetX, offsetY } = calculateCopyOffset(data.width, data.height, offsetPercentage);
 
   return {
-    id: `image-${Date.now()}`,
+    id: `image-${nextCopyStamp()}`,
     type: 'imageNode',
     position: {
       x: currentNode.position.x + offsetX,
