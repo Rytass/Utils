@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.4.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fpayments-adapter-newebpay%400.4.0...%40rytass%2Fpayments-adapter-newebpay%400.4.1) (2026-12-24)
+
+### Bug Fixes
+
+- declare the runtime dependencies of the every8d, hwanan and newebpay adapters ([1a4a0a9](https://github.com/Rytass/Utils/commit/1a4a0a9dba94402803701ecee777693460643a5b))
+
 # [0.4.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fpayments-adapter-newebpay%400.3.1...%40rytass%2Fpayments-adapter-newebpay%400.4.0) (2026-12-24)
 
 - fix(payments-adapter-newebpay)!: use Asia/Taipei for every provider date ([e958737](https://github.com/Rytass/Utils/commit/e958737428b079c7dc9a617e6f7bbfbd74564a07))

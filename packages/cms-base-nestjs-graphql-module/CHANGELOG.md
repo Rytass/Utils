@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.5.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fcms-base-nestjs-graphql-module%400.5.0...%40rytass%2Fcms-base-nestjs-graphql-module%400.5.1) (2026-12-24)
+
+### Bug Fixes
+
+- correct the peer dependency ranges of the nestjs modules ([84e80e0](https://github.com/Rytass/Utils/commit/84e80e0d1fa288e7aabba7f865d7b57e32cc17f9))
+
 # [0.5.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fcms-base-nestjs-graphql-module%400.4.0...%40rytass%2Fcms-base-nestjs-graphql-module%400.5.0) (2026-12-24)
 
 - fix(cms-base-nestjs-graphql-module)!: require the submit permission for submitted articles ([f8f0844](https://github.com/Rytass/Utils/commit/f8f0844a207fab7c7555e332e83505731e9811b8))

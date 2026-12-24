@@ -1,6 +1,6 @@
 {
   "name": "@rytass/sms-adapter-every8d",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Rytass Utils SMS every8d adapter",
   "keywords": [
     "rytass",
