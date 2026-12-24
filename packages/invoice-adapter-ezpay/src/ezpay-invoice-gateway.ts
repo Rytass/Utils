@@ -49,6 +49,8 @@ import {
 } from './typings';
 import { EZPayInvoiceAllowance } from './ezpay-allowance';
 
+const TAIPEI_TIME_ZONE = 'Asia/Taipei';
+
 export class EZPayInvoiceGateway implements InvoiceGateway<EZPayPaymentItem, EZPayInvoice, EZPayInvoiceQueryOptions> {
   private readonly hashKey: string = 'yoRs5AfTfAWe9HI4DlEYKRorr9YvV3Kr';
   private readonly hashIv: string = 'CrJMQLwDF6zKOeaP';
@@ -352,7 +354,7 @@ export class EZPayInvoiceGateway implements InvoiceGateway<EZPayPaymentItem, EZP
 
     return new EZPayInvoice({
       items: options.items,
-      issuedOn: DateTime.fromFormat(payload.CreateTime, 'yyyy-MM-dd HH:mm:ss').toJSDate(),
+      issuedOn: DateTime.fromFormat(payload.CreateTime, 'yyyy-MM-dd HH:mm:ss', { zone: TAIPEI_TIME_ZONE }).toJSDate(),
       invoiceNumber: payload.InvoiceNumber,
       randomCode: payload.RandomNum,
       platformId: payload.InvoiceTransNo,
@@ -486,7 +488,9 @@ export class EZPayInvoiceGateway implements InvoiceGateway<EZPayPaymentItem, EZP
       throw new Error('Invalid CheckCode');
     }
 
-    invoice.setVoid(DateTime.fromFormat(responsePayload.CreateTime, 'yyyy-MM-dd HH:mm:ss').toJSDate());
+    invoice.setVoid(
+      DateTime.fromFormat(responsePayload.CreateTime, 'yyyy-MM-dd HH:mm:ss', { zone: TAIPEI_TIME_ZONE }).toJSDate(),
+    );
 
     return invoice;
   }
@@ -638,7 +642,9 @@ export class EZPayInvoiceGateway implements InvoiceGateway<EZPayPaymentItem, EZP
       throw new Error('Invalid CheckCode');
     }
 
-    allowance.invalid(DateTime.fromFormat(responsePayload.CreateTime, 'yyyy-MM-dd HH:mm:ss').toJSDate());
+    allowance.invalid(
+      DateTime.fromFormat(responsePayload.CreateTime, 'yyyy-MM-dd HH:mm:ss', { zone: TAIPEI_TIME_ZONE }).toJSDate(),
+    );
 
     return allowance.parentInvoice;
   }
@@ -721,7 +727,9 @@ export class EZPayInvoiceGateway implements InvoiceGateway<EZPayPaymentItem, EZP
             }
           })(item.ItemTaxType),
         })),
-        issuedOn: DateTime.fromFormat(responsePayload.CreateTime, 'yyyy-MM-dd HH:mm:ss').toJSDate(),
+        issuedOn: DateTime.fromFormat(responsePayload.CreateTime, 'yyyy-MM-dd HH:mm:ss', {
+          zone: TAIPEI_TIME_ZONE,
+        }).toJSDate(),
         invoiceNumber: responsePayload.InvoiceNumber,
         randomCode: responsePayload.RandomNum,
         platformId: responsePayload.InvoiceTransNo,
