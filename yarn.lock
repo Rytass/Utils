@@ -7986,11 +7986,13 @@ __metadata:
     lru-cache: "npm:^11.6.6"
   peerDependencies:
     "@nestjs/common": "*"
+    "@nestjs/graphql": "*"
     "@nestjs/typeorm": "*"
     "@node-rs/jieba": "*"
     "@quadrats/core": "*"
     "@rytass/cms-base-nestjs-module": ">=0.2.17"
     "@rytass/member-base-nestjs-module": ">=0.4.0"
+    graphql: "*"
     typeorm: "*"
   languageName: unknown
   linkType: soft
@@ -8156,7 +8158,7 @@ __metadata:
     "@nestjs/core": "*"
     "@nestjs/graphql": "*"
     "@nestjs/typeorm": "*"
-    "@rytass/member-base-nestjs-module": ^0.15.1
+    "@rytass/member-base-nestjs-module": ">=0.15.1"
     graphql: "*"
     typeorm: "*"
   peerDependenciesMeta:
@@ -8236,7 +8238,7 @@ __metadata:
     "@nestjs/common": "*"
     "@nestjs/core": "*"
     "@nestjs/typeorm": "*"
-    "@rytass/member-base-nestjs-module": ^0.15.1
+    "@rytass/member-base-nestjs-module": ">=0.15.1"
     typeorm: "*"
   peerDependenciesMeta:
     "@rytass/member-base-nestjs-module":
