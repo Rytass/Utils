@@ -637,7 +637,7 @@ export class AppModule {}
 | 選項                   | 預設 | 說明                                       |
 | ---------------------- | ---- | ------------------------------------------ |
 | `defaultAdminAccount`  | -    | 設定後於啟動時建立該帳號並授予 super-admin |
-| `defaultAdminPassword` | -    | 省略時產生符合策略的隨機密碼並記錄一次     |
+| `defaultAdminPassword` | -    | 建立帳號時必填；未提供則不建立並記錄錯誤   |
 
 ## 作為 OIDC Provider（`/oidc-provider` 子路徑）
 
