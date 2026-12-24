@@ -1,5 +1,5 @@
 import { Args, ID, Mutation, Resolver } from '@nestjs/graphql';
-import { CategoryBaseService, MULTIPLE_LANGUAGE_MODE } from '@rytass/cms-base-nestjs-module';
+import { CategoryBaseService, DEFAULT_LANGUAGE, MULTIPLE_LANGUAGE_MODE } from '@rytass/cms-base-nestjs-module';
 import { CreateCategoryArgs } from '../dto/create-category.args';
 import { AllowActions } from '@rytass/member-base-nestjs-module';
 import { BackstageCategoryDto } from '../dto/backstage-category.dto';
@@ -44,7 +44,9 @@ export class CategoryMutations {
       };
     }
 
-    const multiLanguageNames = Object.fromEntries(args.multiLanguageNames.map(name => [name.language, name.name]));
+    const multiLanguageNames = Object.fromEntries(
+      args.multiLanguageNames.map(name => [name.language ?? DEFAULT_LANGUAGE, name.name]),
+    );
 
     return {
       ...basePayload,

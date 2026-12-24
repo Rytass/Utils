@@ -128,26 +128,31 @@ export class ArticleMutations {
   @Mutation(() => BackstageArticleDto)
   @AllowActions([[BaseResource.ARTICLE, BaseAction.APPROVE]])
   async approveArticle(
+    @MemberId() memberId: string,
     @Args('id', { type: () => ID }) id: string,
     @Args('version', { type: () => Int, nullable: true })
     version?: number | null,
   ): Promise<BackstageArticleDto> {
     const article = await this.articleService.findById(id);
 
-    return this.articleService.approveVersion({
-      id,
-      version: version ?? article.version,
-    });
+    return this.articleService.approveVersion(
+      {
+        id,
+        version: version ?? article.version,
+      },
+      { signerId: memberId },
+    );
   }
 
   @Mutation(() => BackstageArticleDto)
   @AllowActions([[BaseResource.ARTICLE, BaseAction.REJECT]])
   async rejectArticle(
+    @MemberId() memberId: string,
     @Args('id', { type: () => ID }) id: string,
     @Args('reason', { type: () => String, nullable: true })
     reason?: string | null,
   ): Promise<BackstageArticleDto> {
-    return this.articleService.rejectVersion({ id }, { reason });
+    return this.articleService.rejectVersion({ id }, { reason, signerId: memberId });
   }
 
   @Mutation(() => BackstageArticleDto)
