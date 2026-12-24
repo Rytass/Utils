@@ -31,7 +31,7 @@ describe('Amego Taipei time', () => {
       state: InvoiceState.ISSUED,
     });
 
-    await new AmegoInvoiceGateway().allowance(invoice, [
+    await new AmegoInvoiceGateway({ appKey: 'sHeq7t8G1wiQvhAuIM27', vatNumber: '12345678' }).allowance(invoice, [
       { name: 'Pen', quantity: 1, unitPrice: 30, taxType: TaxType.TAXED },
     ]);
 
@@ -59,7 +59,9 @@ describe('Amego Taipei time', () => {
       },
     });
 
-    const invoice = await new AmegoInvoiceGateway().query({ orderId: 'ORDER1' });
+    const invoice = await new AmegoInvoiceGateway({ appKey: 'sHeq7t8G1wiQvhAuIM27', vatNumber: '12345678' }).query({
+      orderId: 'ORDER1',
+    });
 
     expect(invoice.issuedOn.toISOString()).toBe('2026-01-01T17:30:00.000Z');
     expect(invoice.allowances[0].allowancedOn.toISOString()).toBe('2026-01-01T16:00:00.000Z');

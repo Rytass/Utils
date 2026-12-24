@@ -16,7 +16,7 @@ describe('AmegoInvoiceGateway', () => {
   let gateway: AmegoInvoiceGateway;
 
   beforeEach(() => {
-    gateway = new AmegoInvoiceGateway();
+    gateway = new AmegoInvoiceGateway({ appKey: 'sHeq7t8G1wiQvhAuIM27', vatNumber: '12345678' });
   });
 
   describe('getInvoiceState', () => {
@@ -209,13 +209,15 @@ describe('AmegoInvoiceGateway', () => {
   });
 
   describe('constructor', () => {
-    it('should use default values when no options provided', () => {
-      const gateway = new AmegoInvoiceGateway();
-
-      // Access private properties via any to test default values
-      expect((gateway as AmegoInvoiceGatewayWithPrivates).baseUrl).toBe(AmegoBaseUrls.DEVELOPMENT);
-      expect((gateway as AmegoInvoiceGatewayWithPrivates).vatNumber).toBe('12345678');
-      expect((gateway as AmegoInvoiceGatewayWithPrivates).appKey).toBe('sHeq7t8G1wiQvhAuIM27');
+    it.each([
+      ['no options', undefined],
+      ['no appKey', { vatNumber: '87654321' }],
+      ['no vatNumber', { appKey: 'customAppKey' }],
+      ['empty credentials', { vatNumber: '', appKey: '' }],
+    ])('should not fall back to the public test account with %s', (_label, options) => {
+      expect(() => new AmegoInvoiceGateway(options as AmegoInvoiceGatewayOptions)).toThrow(
+        'Amego vatNumber and appKey are required',
+      );
     });
 
     it('should use provided options', () => {

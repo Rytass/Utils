@@ -4,7 +4,7 @@ import { AmegoInvoice, AmegoInvoiceGateway } from '../src';
 
 describe('AmegoInvoiceGateway allowance amounts', () => {
   const post = jest.spyOn(axios, 'post');
-  const gateway = new AmegoInvoiceGateway();
+  const gateway = new AmegoInvoiceGateway({ appKey: 'sHeq7t8G1wiQvhAuIM27', vatNumber: '12345678' });
 
   afterEach(() => {
     post.mockReset();

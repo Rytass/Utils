@@ -247,13 +247,11 @@ const mixedTaxInvoice = await gateway.issue({
 // Manual tax calculation (detailVat: false)
 const customTaxInvoice = await gateway.issue({
   orderId: 'CUSTOM-2024-001',
+  vatNumber: '28080623', // Required when detailVat is false
   buyerEmail: 'customer@example.com',
   carrier: InvoiceCarriers.PRINT,
   taxType: TaxType.TAXED,
-  detailVat: false, // Prices exclude tax
-  salesAmount: 10000, // Sales amount (excluding tax)
-  taxAmount: 500, // Tax amount
-  totalAmount: 10500, // Total amount (including tax)
+  detailVat: false, // Prices exclude tax: sales 10000 + tax 500 = total 10500
   items: [
     {
       name: 'Custom Product',
@@ -1013,7 +1011,7 @@ Queries an invoice by order ID or invoice number.
 
 ##### `allowance(invoice: AmegoInvoice, items: AmegoPaymentItem[], options?: AmegoAllowanceOptions): Promise<AmegoInvoice>`
 
-Creates an allowance (partial refund) for an existing invoice.
+Creates an allowance (partial refund) for an existing invoice. Item prices follow the invoice: untaxed when it was issued with `detailVat: false`, tax-included otherwise.
 
 **Parameters:**
 
@@ -1048,7 +1046,7 @@ Validates a mobile carrier barcode format and existence.
 
 **Returns:**
 
-- `Promise<boolean>` - Whether the barcode is valid
+- `Promise<boolean>` - Whether the barcode is valid; throws when the query itself fails (e.g. a wrong `appKey`)
 
 ### Type Definitions
 
