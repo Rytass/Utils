@@ -74,7 +74,7 @@
     "@typescript-eslint/parser": "^8.77.0",
     "@xyflow/react": "^12.12.1",
     "@zxing/library": "^0.23.0",
-    "argon2": "^0.45.3",
+    "argon2": "^0.44.0",
     "axios": "^1.23.0",
     "bwip-js": "^4.11.4",
     "clsx": "^2.1.1",
