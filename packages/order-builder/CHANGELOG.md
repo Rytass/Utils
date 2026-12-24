@@ -13,7 +13,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 ### BREAKING CHANGES
 
 - freeConditions no longer turn matched goods free.
-- itemRecords can differ by the remainder. Repeated ids are numbered across lines.
+- itemRecords can differ by the remainder. Repeated ids are numbered across lines, which can change order.price when such an order also gets a gift discount.
 - Node.js 20 is no longer supported.
 - orders with overlapping conditions in one policy get the discount once.
 

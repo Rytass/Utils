@@ -1,6 +1,6 @@
 # Member Base System for NestJS Projects
 
-## Security migration (unreleased)
+## Upgrading to 0.19
 
 This update changes authentication defaults. Review the following before upgrading:
 
