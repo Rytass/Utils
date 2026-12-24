@@ -32,16 +32,21 @@ export class ArticleMutations {
     private readonly signatureLevels: readonly unknown[],
   ) {}
 
-  // `releasedAt` publishes (and signs as approved) and `signatureLevel` signs, so
-  // CREATE / UPDATE alone must not carry them. Checked on the resolved payload
+  // `submitted` sends the version to review, `releasedAt` publishes (and signs as
+  // approved) and `signatureLevel` signs, so CREATE / UPDATE alone must not carry them. Checked on the resolved payload
   // because custom field mapping can set the same keys. Without the global guard
   // this module enforces no permission at all, so none is enforced here either.
   private async assertPublishingAllowed(
     payload: ResolvedCreateArticleArgsDto,
+    canSubmit: boolean | Promise<boolean>,
     canRelease: boolean | Promise<boolean>,
     canApprove: boolean | Promise<boolean>,
   ): Promise<void> {
     if (!this.enableGlobalGuard) return;
+
+    if (payload.submitted && !(await canSubmit)) {
+      throw new ForbiddenException('Submitting an article requires the article submit permission');
+    }
 
     if (payload.releasedAt && !(await canRelease)) {
       throw new ForbiddenException('Setting releasedAt requires the article release permission');
@@ -104,12 +109,13 @@ export class ArticleMutations {
   async createArticle(
     @MemberId() memberId: string,
     @Args() args: CreateArticleArgs,
+    @HasPermission([BaseResource.ARTICLE, BaseAction.SUBMIT]) canSubmit: boolean | Promise<boolean>,
     @HasPermission([BaseResource.ARTICLE, BaseAction.RELEASE]) canRelease: boolean | Promise<boolean>,
     @HasPermission([BaseResource.ARTICLE, BaseAction.APPROVE]) canApprove: boolean | Promise<boolean>,
   ): Promise<BackstageArticleDto> {
     const payload = await this.resolveCreateArticleArgs(args);
 
-    await this.assertPublishingAllowed(payload, canRelease, canApprove);
+    await this.assertPublishingAllowed(payload, canSubmit, canRelease, canApprove);
 
     return this.articleService.create({ ...payload, userId: memberId });
   }
@@ -119,12 +125,13 @@ export class ArticleMutations {
   async updateArticle(
     @MemberId() memberId: string,
     @Args() args: UpdateArticleArgs,
+    @HasPermission([BaseResource.ARTICLE, BaseAction.SUBMIT]) canSubmit: boolean | Promise<boolean>,
     @HasPermission([BaseResource.ARTICLE, BaseAction.RELEASE]) canRelease: boolean | Promise<boolean>,
     @HasPermission([BaseResource.ARTICLE, BaseAction.APPROVE]) canApprove: boolean | Promise<boolean>,
   ): Promise<BackstageArticleDto> {
     const payload = await this.resolveCreateArticleArgs(args);
 
-    await this.assertPublishingAllowed(payload, canRelease, canApprove);
+    await this.assertPublishingAllowed(payload, canSubmit, canRelease, canApprove);
 
     return this.articleService.addVersion(args.id, { ...payload, userId: memberId });
   }
