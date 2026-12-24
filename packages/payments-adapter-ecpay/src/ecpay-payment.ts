@@ -60,13 +60,17 @@ import {
   ECPayBoundCardQueryResponsePayload,
   ECPayBindCardWithTransactionRequestPayload,
   ECPayBoundCardWithTransactionResponsePayload,
+  ECPayCallbackSimulatePaidState,
 } from './typings';
 import { ECPayChannel, ECPayCVS, ECPayPaymentPeriodType, NUMERIC_CALLBACK_KEYS } from './constants';
 import { ECPayOrder } from './ecpay-order';
 import { ECPayBindCardRequest } from './ecpay-bind-card-request';
 import { ecpaySha256, ecpayUrlEncode, isSameCheckMacValue, readCallbackBody } from './ecpay-utils';
 
+const TAIPEI_TIME_ZONE = 'Asia/Taipei';
+
 const debugPayment = debug('Rytass:Payment:ECPay');
+const ECPAY_STAGE_HOSTNAME = 'payment-stage.ecpay.com.tw';
 
 export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
   implements PaymentGateway<CM, ECPayOrder<CM>>, BindCardPaymentGateway<CM>
@@ -204,6 +208,16 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
     return isSameCheckMacValue(computedMac, mac);
   }
 
+  // ECPay: orders paid through the merchant console's simulated payment must not be fulfilled.
+  private isIgnoredSimulatedPayment(payload: object): boolean {
+    if (!('SimulatePaid' in payload) || Number(payload.SimulatePaid) !== ECPayCallbackSimulatePaidState.YES) {
+      return false;
+    }
+
+    // Only the stage endpoint commits simulated payments; any other base URL is treated as production.
+    return new URL(this.baseUrl).hostname !== ECPAY_STAGE_HOSTNAME;
+  }
+
   private createServer(useNgrok: boolean): void {
     const url = new URL(this.serverHost);
 
@@ -336,6 +350,13 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
           case this.asyncInfoPath:
           case this.callbackPath: {
             const paymentPayload = payload as ECPayPaymentCallbackPayload;
+
+            if (req.url === this.callbackPath && this.isIgnoredSimulatedPayment(paymentPayload)) {
+              debugPayment(`ECPayment ignored simulated payment for order ${paymentPayload.MerchantTradeNo}`);
+
+              break;
+            }
+
             const order = await this.pendingOrdersCache.get(paymentPayload.MerchantTradeNo);
 
             if (!order || !order.committable) {
@@ -418,6 +439,12 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
   }
 
   public handlePaymentResult(order: ECPayOrder<ECPayCommitMessage>, payload: ECPayPaymentCallbackPayload): void {
+    if (this.isIgnoredSimulatedPayment(payload)) {
+      debugPayment(`ECPayment ignored simulated payment for order ${payload.MerchantTradeNo}`);
+
+      return;
+    }
+
     if (payload.RtnCode !== 1) {
       order.fail(payload.RtnCode.toString(), payload.RtnMsg);
 
@@ -431,10 +458,14 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
         order.commit<ECPayOrderBarcodeCommitMessage>({
           id: payload.MerchantTradeNo,
           totalPrice: payload.TradeAmt,
-          committedAt: DateTime.fromFormat(barcodePayload.PaymentDate, 'yyyy/MM/dd HH:mm:ss').toJSDate(),
+          committedAt: DateTime.fromFormat(barcodePayload.PaymentDate, 'yyyy/MM/dd HH:mm:ss', {
+            zone: TAIPEI_TIME_ZONE,
+          }).toJSDate(),
           merchantId: payload.MerchantID,
           tradeNumber: payload.TradeNo,
-          tradeDate: DateTime.fromFormat(payload.TradeDate, 'yyyy/MM/dd HH:mm:ss').toJSDate(),
+          tradeDate: DateTime.fromFormat(payload.TradeDate, 'yyyy/MM/dd HH:mm:ss', {
+            zone: TAIPEI_TIME_ZONE,
+          }).toJSDate(),
           paymentType: payload.PaymentType,
         });
 
@@ -452,10 +483,14 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
           {
             id: payload.MerchantTradeNo,
             totalPrice: payload.TradeAmt,
-            committedAt: DateTime.fromFormat(cvsInfo.PaymentDate, 'yyyy/MM/dd HH:mm:ss').toJSDate(),
+            committedAt: DateTime.fromFormat(cvsInfo.PaymentDate, 'yyyy/MM/dd HH:mm:ss', {
+              zone: TAIPEI_TIME_ZONE,
+            }).toJSDate(),
             merchantId: payload.MerchantID,
             tradeNumber: payload.TradeNo,
-            tradeDate: DateTime.fromFormat(payload.TradeDate, 'yyyy/MM/dd HH:mm:ss').toJSDate(),
+            tradeDate: DateTime.fromFormat(payload.TradeDate, 'yyyy/MM/dd HH:mm:ss', {
+              zone: TAIPEI_TIME_ZONE,
+            }).toJSDate(),
             paymentType: payload.PaymentType,
           },
           {
@@ -483,10 +518,14 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
           {
             id: payload.MerchantTradeNo,
             totalPrice: payload.TradeAmt,
-            committedAt: DateTime.fromFormat(virtualAccountInfo.PaymentDate, 'yyyy/MM/dd HH:mm:ss').toJSDate(),
+            committedAt: DateTime.fromFormat(virtualAccountInfo.PaymentDate, 'yyyy/MM/dd HH:mm:ss', {
+              zone: TAIPEI_TIME_ZONE,
+            }).toJSDate(),
             merchantId: payload.MerchantID,
             tradeNumber: payload.TradeNo,
-            tradeDate: DateTime.fromFormat(payload.TradeDate, 'yyyy/MM/dd HH:mm:ss').toJSDate(),
+            tradeDate: DateTime.fromFormat(payload.TradeDate, 'yyyy/MM/dd HH:mm:ss', {
+              zone: TAIPEI_TIME_ZONE,
+            }).toJSDate(),
             paymentType: payload.PaymentType,
           },
           {
@@ -506,15 +545,21 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
           {
             id: payload.MerchantTradeNo,
             totalPrice: payload.TradeAmt,
-            committedAt: DateTime.fromFormat(creditCardInfo.PaymentDate, 'yyyy/MM/dd HH:mm:ss').toJSDate(),
+            committedAt: DateTime.fromFormat(creditCardInfo.PaymentDate, 'yyyy/MM/dd HH:mm:ss', {
+              zone: TAIPEI_TIME_ZONE,
+            }).toJSDate(),
             merchantId: payload.MerchantID,
             tradeNumber: payload.TradeNo,
-            tradeDate: DateTime.fromFormat(payload.TradeDate, 'yyyy/MM/dd HH:mm:ss').toJSDate(),
+            tradeDate: DateTime.fromFormat(payload.TradeDate, 'yyyy/MM/dd HH:mm:ss', {
+              zone: TAIPEI_TIME_ZONE,
+            }).toJSDate(),
             paymentType: payload.PaymentType,
           },
           {
             channel: Channel.CREDIT_CARD,
-            processDate: DateTime.fromFormat(creditCardInfo.process_date, 'yyyy/MM/dd HH:mm:ss').toJSDate(),
+            processDate: DateTime.fromFormat(creditCardInfo.process_date, 'yyyy/MM/dd HH:mm:ss', {
+              zone: TAIPEI_TIME_ZONE,
+            }).toJSDate(),
             authCode: creditCardInfo.auth_code,
             amount: creditCardInfo.amount,
             eci: creditCardInfo.eci,
@@ -545,7 +590,9 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
           order.infoRetrieved<ECPayOrderBarcodeCommitMessage>({
             channel: Channel.CVS_BARCODE,
             barcodes: [asyncInfo.Barcode1, asyncInfo.Barcode2, asyncInfo.Barcode3],
-            expiredAt: DateTime.fromFormat(asyncInfo.ExpireDate, 'yyyy/MM/dd HH:mm:ss').toJSDate(),
+            expiredAt: DateTime.fromFormat(asyncInfo.ExpireDate, 'yyyy/MM/dd HH:mm:ss', {
+              zone: TAIPEI_TIME_ZONE,
+            }).toJSDate(),
           } as BarcodeInfo);
         } else {
           order.fail(payload.RtnCode.toString(), payload.RtnMsg);
@@ -567,7 +614,9 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
             channel: Channel.CVS_KIOSK,
             paymentType: payload.PaymentType,
             paymentCode: asyncInfo.PaymentNo,
-            expiredAt: DateTime.fromFormat(asyncInfo.ExpireDate, 'yyyy/MM/dd HH:mm:ss').toJSDate(),
+            expiredAt: DateTime.fromFormat(asyncInfo.ExpireDate, 'yyyy/MM/dd HH:mm:ss', {
+              zone: TAIPEI_TIME_ZONE,
+            }).toJSDate(),
           } as CVSInfo);
         } else {
           order.fail(payload.RtnCode.toString(), payload.RtnMsg);
@@ -595,7 +644,7 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
               channel: Channel.VIRTUAL_ACCOUNT,
               bankCode: asyncInfo.BankCode,
               account: asyncInfo.vAccount,
-              expiredAt: DateTime.fromFormat(asyncInfo.ExpireDate, 'yyyy/MM/dd').toJSDate(),
+              expiredAt: DateTime.fromFormat(asyncInfo.ExpireDate, 'yyyy/MM/dd', { zone: TAIPEI_TIME_ZONE }).toJSDate(),
             } as VirtualAccountInfo,
             payload.PaymentType,
           );
@@ -663,7 +712,7 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
     const payload = {
       MerchantID: this.merchantId,
       MerchantTradeNo: orderId,
-      MerchantTradeDate: DateTime.fromJSDate(now).toFormat('yyyy/MM/dd HH:mm:ss'),
+      MerchantTradeDate: DateTime.fromJSDate(now, { zone: TAIPEI_TIME_ZONE }).toFormat('yyyy/MM/dd HH:mm:ss'),
       PaymentType: 'aio',
       TotalAmount: totalAmount.toString(),
       TradeDesc: orderInput.description || '-',
@@ -931,9 +980,9 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
       id: response.MerchantTradeNo,
       items,
       gateway: this as ECPayPayment<ECPayCommitMessage>,
-      createdAt: DateTime.fromFormat(response.TradeDate, 'yyyy/MM/dd HH:mm:ss').toJSDate(),
+      createdAt: DateTime.fromFormat(response.TradeDate, 'yyyy/MM/dd HH:mm:ss', { zone: TAIPEI_TIME_ZONE }).toJSDate(),
       committedAt: response.PaymentDate
-        ? DateTime.fromFormat(response.PaymentDate, 'yyyy/MM/dd HH:mm:ss').toJSDate()
+        ? DateTime.fromFormat(response.PaymentDate, 'yyyy/MM/dd HH:mm:ss', { zone: TAIPEI_TIME_ZONE }).toJSDate()
         : null,
       platformTradeNumber: response.MerchantTradeNo,
       paymentType: response.PaymentType,
@@ -944,7 +993,9 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
       case ECPayCallbackPaymentType.CREDIT_CARD:
         return new ECPayOrder<ECPayOrderCreditCardCommitMessage>(baseOrderInfo, {
           channel: Channel.CREDIT_CARD,
-          processDate: DateTime.fromFormat(response.process_date, 'yyyy/MM/dd HH:mm:ss').toJSDate(),
+          processDate: DateTime.fromFormat(response.process_date, 'yyyy/MM/dd HH:mm:ss', {
+            zone: TAIPEI_TIME_ZONE,
+          }).toJSDate(),
           authCode: response.auth_code,
           amount: Number(response.amount),
           eci: response.eci,
@@ -996,14 +1047,14 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
           TradeID: Date.now().toString(),
           amount: amount.toString(),
           clsamt: amount.toString(),
-          authtime: DateTime.local().toFormat('yyyy/M/dd tt'),
+          authtime: DateTime.now().setZone(TAIPEI_TIME_ZONE).toFormat('yyyy/M/dd tt'),
           status: ECPayCreditCardOrderStatus.CLOSED,
           close_data: [
             {
               status: ECPayCreditCardOrderCloseStatus.COMMITTED,
               sno: Date.now().toString(),
               amount: amount.toString(),
-              datetime: DateTime.local().toFormat('yyyy/M/dd tt'),
+              datetime: DateTime.now().setZone(TAIPEI_TIME_ZONE).toFormat('yyyy/M/dd tt'),
             },
           ],
         },
@@ -1124,7 +1175,9 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
         cardId: responsePayload.CardID,
         cardNumberPrefix: responsePayload.Card6No,
         cardNumberSuffix: responsePayload.Card4No,
-        bindingDate: DateTime.fromFormat(responsePayload.BindingDate, 'yyyy/MM/dd HH:mm:ss').toJSDate(),
+        bindingDate: DateTime.fromFormat(responsePayload.BindingDate, 'yyyy/MM/dd HH:mm:ss', {
+          zone: TAIPEI_TIME_ZONE,
+        }).toJSDate(),
       },
       this,
     );
@@ -1171,7 +1224,9 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
       MerchantID: this.merchantId,
       MerchantMemberID: `${this.merchantId}${options.memberId}`,
       MerchantTradeNo: orderId,
-      MerchantTradeDate: DateTime.fromJSDate(options.tradeTime || new Date()).toFormat('yyyy/MM/dd HH:mm:ss'),
+      MerchantTradeDate: DateTime.fromJSDate(options.tradeTime || new Date(), { zone: TAIPEI_TIME_ZONE }).toFormat(
+        'yyyy/MM/dd HH:mm:ss',
+      ),
       TotalAmount: totalAmount.toString(),
       TradeDesc: encodeURIComponent(options.items.map(item => item.name).join(', ')),
       CardID: options.cardId,
@@ -1203,10 +1258,14 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
     order.commit<CM>({
       id: order.id,
       totalPrice: totalAmount,
-      committedAt: DateTime.fromFormat(responsePayload.process_date, 'yyyy/MM/dd HH:mm:ss').toJSDate(),
+      committedAt: DateTime.fromFormat(responsePayload.process_date, 'yyyy/MM/dd HH:mm:ss', {
+        zone: TAIPEI_TIME_ZONE,
+      }).toJSDate(),
       merchantId: this.merchantId,
       tradeNumber: responsePayload.AllpayTradeNo,
-      tradeDate: DateTime.fromFormat(responsePayload.process_date, 'yyyy/MM/dd HH:mm:ss').toJSDate(),
+      tradeDate: DateTime.fromFormat(responsePayload.process_date, 'yyyy/MM/dd HH:mm:ss', {
+        zone: TAIPEI_TIME_ZONE,
+      }).toJSDate(),
       paymentType: ECPayCallbackPaymentType.CREDIT_CARD,
     } as CM);
 
@@ -1252,8 +1311,12 @@ export class ECPayPayment<CM extends ECPayCommitMessage = ECPayCommitMessage>
       cardId: jsonPayload.CardID,
       cardNumberPrefix: jsonPayload.Card6No,
       cardNumberSuffix: jsonPayload.Card4No,
-      bindingDate: DateTime.fromFormat(jsonPayload.BindingDate, 'yyyy/MM/dd HH:mm:ss').toJSDate(),
-      expireDate: DateTime.fromFormat(jsonPayload.CardExpireDate, 'yyMM').startOf('month').toJSDate(),
+      bindingDate: DateTime.fromFormat(jsonPayload.BindingDate, 'yyyy/MM/dd HH:mm:ss', {
+        zone: TAIPEI_TIME_ZONE,
+      }).toJSDate(),
+      expireDate: DateTime.fromFormat(jsonPayload.CardExpireDate, 'yyMM', { zone: TAIPEI_TIME_ZONE })
+        .startOf('month')
+        .toJSDate(),
     };
   }
 }

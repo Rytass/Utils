@@ -2,7 +2,13 @@ import { OAuthCallbacksController } from '../src/controllers/oauth-callbacks.con
 
 describe('OAuthCallbacksController query delivery', () => {
   it('should not let state add parameters to the destination', async () => {
-    const res = { redirect: jest.fn() };
+    const nonce = 'n'.repeat(43);
+    const res = {
+      req: { headers: { cookie: `member_oauth_state=${nonce}` } },
+      clearCookie: jest.fn(),
+      redirect: jest.fn(),
+    };
+
     const controller = new OAuthCallbacksController(
       [{ channel: 'google' } as never],
       '/login',
@@ -21,7 +27,7 @@ describe('OAuthCallbacksController query delivery', () => {
       } as never,
     );
 
-    await controller.callback('code', 'x&accessToken=planted', 'google', res as never);
+    await controller.callback('code', `x&accessToken=planted.${nonce}`, 'google', res as never);
 
     expect(res.redirect).toHaveBeenCalledWith('/login?accessToken=at&refreshToken=rt&state=x%26accessToken%3Dplanted');
   });

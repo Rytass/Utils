@@ -24,6 +24,8 @@ import axios from 'axios';
 import debug from 'debug';
 import { iCashPayDebug, iCashPayDebugInfo, iCashPayDebugError } from './debug';
 
+const TAIPEI_TIME_ZONE = 'Asia/Taipei';
+
 // debug.enable() replaces the whole namespace list, so keep whatever the host application enabled
 const enableDebugNamespace = (namespace: string): void => {
   const enabled = debug.disable()?.split(',') ?? [];
@@ -114,7 +116,7 @@ export class ICashPayPayment<CM extends ICashPayCommitMessage = ICashPayCommitMe
       throw new Error('Total amount must be greater than 0');
     }
 
-    const now = DateTime.now();
+    const now = DateTime.now().setZone(TAIPEI_TIME_ZONE);
 
     const payload: ICashPayDeductRequestPayloadBody = {
       PlatformID: this.merchantId,
@@ -224,7 +226,7 @@ export class ICashPayPayment<CM extends ICashPayCommitMessage = ICashPayCommitMe
     iCashPayDebug(`Query Response: ${JSON.stringify(data)}`);
     iCashPayDebug(`Query Response Headers: ${JSON.stringify(headers)}`);
 
-    const now = DateTime.now();
+    const now = DateTime.now().setZone(TAIPEI_TIME_ZONE);
 
     if (data.RtnCode !== I_CASH_PAY_SUCCESS_CODE) {
       return new ICashPayOrder<CM>({
@@ -307,8 +309,12 @@ export class ICashPayPayment<CM extends ICashPayCommitMessage = ICashPayCommitMe
       paidAmount: Number(responsePayload.ICPAmount ?? responsePayload.OICPAmount ?? '0') / 100,
       bonusAmount: Number(responsePayload.BonusAmt ?? responsePayload.OBonusAmt ?? '0') / 100,
       gateway: this,
-      createdAt: DateTime.fromFormat(responsePayload.PaymentDate, 'yyyy/MM/dd HH:mm:ss').toJSDate(),
-      committedAt: DateTime.fromFormat(responsePayload.PaymentDate, 'yyyy/MM/dd HH:mm:ss').toJSDate(),
+      createdAt: DateTime.fromFormat(responsePayload.PaymentDate, 'yyyy/MM/dd HH:mm:ss', {
+        zone: TAIPEI_TIME_ZONE,
+      }).toJSDate(),
+      committedAt: DateTime.fromFormat(responsePayload.PaymentDate, 'yyyy/MM/dd HH:mm:ss', {
+        zone: TAIPEI_TIME_ZONE,
+      }).toJSDate(),
       transactionId: responsePayload.TransactionID,
       icpAccount: responsePayload.ICPAccount,
       paymentType: responsePayload.PaymentType,
@@ -355,7 +361,7 @@ export class ICashPayPayment<CM extends ICashPayCommitMessage = ICashPayCommitMe
       RefundItemAmt: Math.round(options.requestRefundAmount * 100).toString(),
       RefundUtilityAmt: Math.round(options.requestRefundCollectedAmount ?? 0).toString(),
       RefundCommAmt: Math.round(options.requestRefundConsignmentAmount ?? 0).toString(),
-      MerchantTradeDate: DateTime.now().toFormat('yyyy/MM/dd HH:mm:ss'),
+      MerchantTradeDate: DateTime.now().setZone(TAIPEI_TIME_ZONE).toFormat('yyyy/MM/dd HH:mm:ss'),
     };
 
     iCashPayDebug(`Refund Payload: ${JSON.stringify(payload)}`);
@@ -379,7 +385,7 @@ export class ICashPayPayment<CM extends ICashPayCommitMessage = ICashPayCommitMe
     iCashPayDebug(`Refund Response: ${JSON.stringify(data)}`);
     iCashPayDebug(`Refund Response Headers: ${JSON.stringify(headers)}`);
 
-    const now = DateTime.now();
+    const now = DateTime.now().setZone(TAIPEI_TIME_ZONE);
 
     if (data.RtnCode !== I_CASH_PAY_SUCCESS_CODE) {
       return new ICashPayOrder<CM>({

@@ -4,6 +4,8 @@ import { ICashPayPayment } from './icash-pay-payment';
 import { ICashPayCommitMessage, ICashPayPaymentType, ICashPayOrderInitOptions, ICashPayRefundOptions } from './typing';
 import { DateTime } from 'luxon';
 
+const TAIPEI_TIME_ZONE = 'Asia/Taipei';
+
 export class ICashPayOrder<OCM extends ICashPayCommitMessage = ICashPayCommitMessage> implements Order<OCM> {
   private readonly _id: string;
   private readonly _items: ICashPayOrderItem[];
@@ -142,7 +144,9 @@ export class ICashPayOrder<OCM extends ICashPayCommitMessage = ICashPayCommitMes
     try {
       const response = await this._gateway.commit(this._deductEncData as string);
 
-      this._committedAt = DateTime.fromFormat(response.PaymentDate, 'yyyy/MM/dd HH:mm:ss').toJSDate();
+      this._committedAt = DateTime.fromFormat(response.PaymentDate, 'yyyy/MM/dd HH:mm:ss', {
+        zone: TAIPEI_TIME_ZONE,
+      }).toJSDate();
 
       this.transactionId = response.TransactionID;
       this.icpAccount = response.ICPAccount;

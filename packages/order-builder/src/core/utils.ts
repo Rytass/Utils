@@ -1,8 +1,10 @@
 import { Condition, ItemIncluded, PriceThreshold } from '../conditions';
 import { ItemGiveawayDiscount } from '../policies';
+import { getOrderItems } from '../policies/discount/utils';
 import { uuid } from '../utils/uuid';
+import { Order } from './order';
 import { OrderBuilder } from './order-builder';
-import { OrderItem, OrderLogistics } from './typings';
+import { FlattenOrderItem, OrderItem, OrderLogistics } from './typings';
 
 /** ------------------- Order ------------------- */
 export function generateNewOrderId(): string {
@@ -21,6 +23,13 @@ function getConditions(target: Condition | Condition[] | undefined): Condition[]
   if (typeof target === 'undefined') return [];
 
   return [target];
+}
+
+// The free conditions only decide whether shipping is free; they never make the matched goods free.
+class FreeLogisticsDiscount extends ItemGiveawayDiscount {
+  matchedItems(order: Order): FlattenOrderItem[] {
+    return getOrderItems(order).filter(item => item.id === ORDER_LOGISTICS_ID);
+  }
 }
 
 export function applyOrderLogisticAndReturnLogisticsItem<Item extends OrderItem>(
@@ -43,7 +52,7 @@ export function applyOrderLogisticAndReturnLogisticsItem<Item extends OrderItem>
   if (freeConditions.length > 0) {
     orderBuilder.removePolicy(ORDER_LOGISTICS_ID);
     orderBuilder.addPolicy(
-      new ItemGiveawayDiscount(
+      new FreeLogisticsDiscount(
         1,
         [
           ...freeConditions,

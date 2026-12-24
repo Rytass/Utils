@@ -60,6 +60,13 @@ import { SignatureInfoDto } from '../typings/signature-info.dto';
 import { ArticleDataLoader } from '../data-loaders/article.dataloader';
 import { SignatureService } from './signature.service';
 
+// TypeORM returns every row for `take(0)` on a query with joins, so a limit that
+// is not positive has to fall back to the default instead of reaching it.
+const resolvePagination = (options?: ArticleFindAllDto): { offset: number; limit: number } => ({
+  offset: Math.max(options?.offset ?? 0, 0),
+  limit: options?.limit && options.limit > 0 ? Math.min(options.limit, 100) : 20,
+});
+
 @Injectable()
 export class ArticleBaseService<
   ArticleEntity extends BaseArticleEntity = BaseArticleEntity,
@@ -689,8 +696,10 @@ export class ArticleBaseService<
 
     const qb = await this.getFindAllQueryBuilder<A>(options);
 
-    qb.skip(options?.offset ?? 0);
-    qb.take(Math.min(options?.limit ?? 20, 100));
+    const { offset, limit } = resolvePagination(options);
+
+    qb.skip(offset);
+    qb.take(limit);
 
     const [articles, total] = await qb.getManyAndCount();
 
@@ -722,8 +731,8 @@ export class ArticleBaseService<
           };
         }),
         total,
-        offset: options?.offset ?? 0,
-        limit: Math.min(options?.limit ?? 20, 100),
+        offset,
+        limit,
       } as SingleArticleCollectionDto<A, AV, AVC>;
     }
 
@@ -741,8 +750,8 @@ export class ArticleBaseService<
           }) as MultiLanguageArticleBaseDto<A, AV, AVC>,
       ),
       total,
-      offset: options?.offset ?? 0,
-      limit: Math.min(options?.limit ?? 20, 100),
+      offset,
+      limit,
     };
   }
 
@@ -767,8 +776,10 @@ export class ArticleBaseService<
 
     const qb = await this.getFindAllQueryBuilder<A>(options);
 
-    qb.skip(options?.offset ?? 0);
-    qb.take(Math.min(options?.limit ?? 20, 100));
+    const { offset, limit } = resolvePagination(options);
+
+    qb.skip(offset);
+    qb.take(limit);
 
     const articles = await qb.getMany();
 

@@ -3,7 +3,6 @@ import { Repository } from 'typeorm';
 import { Enforcer } from 'casbin';
 import { DefaultAdminBootstrapService } from '../src/services/default-admin-bootstrap.service';
 import { MemberBaseService } from '../src/services/member-base.service';
-import { PasswordValidatorService } from '../src/services/password-validator.service';
 import { BaseMemberEntity } from '../src/models/base-member.entity';
 import { DEFAULT_CASBIN_DOMAIN } from '../src/constants/default-casbin-domain';
 import { SUPER_ADMIN_ROLE } from '../src/constants/super-admin-role';
@@ -17,8 +16,6 @@ type Mocks = {
   enforcer: Enforcer | null;
   addGroupingPolicy: jest.Mock;
   register: jest.Mock;
-  generateValidPassword: jest.Mock;
-  validatePassword: jest.Mock;
 };
 
 const buildService = (
@@ -28,7 +25,6 @@ const buildService = (
     existing?: BaseMemberEntity | null;
     withEnforcer?: boolean;
     registerImpl?: jest.Mock;
-    validatePasswordImpl?: jest.Mock;
   } = {},
 ): { service: DefaultAdminBootstrapService; mocks: Mocks } => {
   const findOne = jest.fn(async () => opts.existing ?? null);
@@ -48,14 +44,7 @@ const buildService = (
       return member;
     });
 
-  const generateValidPassword = jest.fn(() => 'Gener4tedPass');
-  const validatePassword = opts.validatePasswordImpl ?? jest.fn(async () => true);
-
   const memberBaseService = { register } as unknown as MemberBaseService;
-  const passwordValidatorService = {
-    generateValidPassword,
-    validatePassword,
-  } as unknown as PasswordValidatorService;
 
   const service = new DefaultAdminBootstrapService(
     account,
@@ -63,14 +52,13 @@ const buildService = (
     baseMemberRepo,
     enforcer,
     memberBaseService,
-    passwordValidatorService,
     SUPER_ADMIN_ROLE,
     DEFAULT_CASBIN_DOMAIN,
   );
 
   return {
     service,
-    mocks: { baseMemberRepo, findOne, enforcer, addGroupingPolicy, register, generateValidPassword, validatePassword },
+    mocks: { baseMemberRepo, findOne, enforcer, addGroupingPolicy, register },
   };
 };
 
@@ -98,18 +86,15 @@ describe('DefaultAdminBootstrapService', () => {
     expect(mocks.register).not.toHaveBeenCalled();
   });
 
-  it('generates a compliant password, creates the account, logs the password once, and grants super-admin', async () => {
+  it('creates no account without a password, says so, and never logs one', async () => {
     const { service, mocks } = buildService('root', null);
 
     await service.onApplicationBootstrap();
 
-    expect(mocks.generateValidPassword).toHaveBeenCalled();
-    expect(mocks.register).toHaveBeenCalledWith('root', 'Gener4tedPass');
-    expect(mocks.addGroupingPolicy).toHaveBeenCalledWith(MEMBER_ID, SUPER_ADMIN_ROLE, DEFAULT_CASBIN_DOMAIN);
-
-    const passwordLogs = warnSpy.mock.calls.filter(([msg]) => typeof msg === 'string' && msg.includes('Gener4tedPass'));
-
-    expect(passwordLogs).toHaveLength(1);
+    expect(mocks.register).not.toHaveBeenCalled();
+    expect(mocks.addGroupingPolicy).not.toHaveBeenCalled();
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('set defaultAdminPassword'));
+    expect(warnSpy).not.toHaveBeenCalled();
   });
 
   it('uses a supplied valid password without logging it, and grants super-admin', async () => {
@@ -117,7 +102,6 @@ describe('DefaultAdminBootstrapService', () => {
 
     await service.onApplicationBootstrap();
 
-    expect(mocks.generateValidPassword).not.toHaveBeenCalled();
     expect(mocks.register).toHaveBeenCalledWith('root', 'Suppli3dPass');
     expect(mocks.addGroupingPolicy).toHaveBeenCalledWith(MEMBER_ID, SUPER_ADMIN_ROLE, DEFAULT_CASBIN_DOMAIN);
 

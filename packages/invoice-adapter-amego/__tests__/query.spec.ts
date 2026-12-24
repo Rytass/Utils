@@ -3,7 +3,10 @@
  */
 import axios from 'axios';
 import { AmegoBaseUrls, AmegoInvoiceGateway, InvoiceCarrierType, InvoiceState, TaxType } from '../src';
-import { DateTime } from 'luxon';
+import { DateTime, Settings } from 'luxon';
+
+// Expected values are Taipei time, which the adapter must use on any host.
+Settings.defaultZone = 'Asia/Taipei';
 
 const DEFAULT_VAT_NUMBER = '12345678';
 const DEFAULT_APP_KEY = 'sHeq7t8G1wiQvhAuIM27';

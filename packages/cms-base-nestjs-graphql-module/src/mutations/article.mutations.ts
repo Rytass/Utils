@@ -1,10 +1,15 @@
-import { ArticleBaseService, DEFAULT_LANGUAGE, MULTIPLE_LANGUAGE_MODE } from '@rytass/cms-base-nestjs-module';
+import {
+  ArticleBaseService,
+  DEFAULT_LANGUAGE,
+  MULTIPLE_LANGUAGE_MODE,
+  SIGNATURE_LEVELS,
+} from '@rytass/cms-base-nestjs-module';
 import { Args, ID, Int, Mutation, Resolver } from '@nestjs/graphql';
 import { BackstageArticleDto } from '../dto/backstage-article.dto';
 import { CreateArticleArgs } from '../dto/create-article.args';
-import { AllowActions, MemberId } from '@rytass/member-base-nestjs-module';
+import { AllowActions, ENABLE_GLOBAL_GUARD, HasPermission, MemberId } from '@rytass/member-base-nestjs-module';
 import { UpdateArticleArgs } from '../dto/update-article.args';
-import { Inject } from '@nestjs/common';
+import { ForbiddenException, Inject } from '@nestjs/common';
 import { BaseAction } from '../constants/enum/base-action.enum';
 import { BaseResource } from '../constants/enum/base-resource.enum';
 import { MAP_ARTICLE_CUSTOM_FIELDS_TO_ENTITY_COLUMNS } from '../typings/cms-graphql-base-providers';
@@ -21,7 +26,33 @@ export class ArticleMutations {
       customFields: CustomFieldInput[],
     ) => Promise<Record<string, string>>,
     private readonly articleService: ArticleBaseService,
+    @Inject(ENABLE_GLOBAL_GUARD)
+    private readonly enableGlobalGuard: boolean,
+    @Inject(SIGNATURE_LEVELS)
+    private readonly signatureLevels: readonly unknown[],
   ) {}
+
+  // `releasedAt` publishes (and signs as approved) and `signatureLevel` signs, so
+  // CREATE / UPDATE alone must not carry them. Checked on the resolved payload
+  // because custom field mapping can set the same keys. Without the global guard
+  // this module enforces no permission at all, so none is enforced here either.
+  private async assertPublishingAllowed(
+    payload: ResolvedCreateArticleArgsDto,
+    canRelease: boolean | Promise<boolean>,
+    canApprove: boolean | Promise<boolean>,
+  ): Promise<void> {
+    if (!this.enableGlobalGuard) return;
+
+    if (payload.releasedAt && !(await canRelease)) {
+      throw new ForbiddenException('Setting releasedAt requires the article release permission');
+    }
+
+    const signs = payload.signatureLevel || (payload.releasedAt && this.signatureLevels.length);
+
+    if (signs && !(await canApprove)) {
+      throw new ForbiddenException('Signing an article version requires the article approve permission');
+    }
+  }
 
   private async resolveCreateArticleArgs(args: CreateArticleArgs): Promise<ResolvedCreateArticleArgsDto> {
     const extraArgsInput: Record<string, string | object> = {};
@@ -70,20 +101,32 @@ export class ArticleMutations {
 
   @Mutation(() => BackstageArticleDto)
   @AllowActions([[BaseResource.ARTICLE, BaseAction.CREATE]])
-  async createArticle(@MemberId() memberId: string, @Args() args: CreateArticleArgs): Promise<BackstageArticleDto> {
-    return this.articleService.create({
-      ...(await this.resolveCreateArticleArgs(args)),
-      userId: memberId,
-    });
+  async createArticle(
+    @MemberId() memberId: string,
+    @Args() args: CreateArticleArgs,
+    @HasPermission([BaseResource.ARTICLE, BaseAction.RELEASE]) canRelease: boolean | Promise<boolean>,
+    @HasPermission([BaseResource.ARTICLE, BaseAction.APPROVE]) canApprove: boolean | Promise<boolean>,
+  ): Promise<BackstageArticleDto> {
+    const payload = await this.resolveCreateArticleArgs(args);
+
+    await this.assertPublishingAllowed(payload, canRelease, canApprove);
+
+    return this.articleService.create({ ...payload, userId: memberId });
   }
 
   @Mutation(() => BackstageArticleDto)
   @AllowActions([[BaseResource.ARTICLE, BaseAction.UPDATE]])
-  async updateArticle(@MemberId() memberId: string, @Args() args: UpdateArticleArgs): Promise<BackstageArticleDto> {
-    return this.articleService.addVersion(args.id, {
-      ...(await this.resolveCreateArticleArgs(args)),
-      userId: memberId,
-    });
+  async updateArticle(
+    @MemberId() memberId: string,
+    @Args() args: UpdateArticleArgs,
+    @HasPermission([BaseResource.ARTICLE, BaseAction.RELEASE]) canRelease: boolean | Promise<boolean>,
+    @HasPermission([BaseResource.ARTICLE, BaseAction.APPROVE]) canApprove: boolean | Promise<boolean>,
+  ): Promise<BackstageArticleDto> {
+    const payload = await this.resolveCreateArticleArgs(args);
+
+    await this.assertPublishingAllowed(payload, canRelease, canApprove);
+
+    return this.articleService.addVersion(args.id, { ...payload, userId: memberId });
   }
 
   @Mutation(() => Boolean)

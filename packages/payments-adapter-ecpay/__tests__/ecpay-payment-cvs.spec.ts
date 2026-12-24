@@ -7,9 +7,12 @@ import { CVS, OrderState } from '@rytass/payments';
 import { getAddMac } from '../__utils__/add-mac';
 import { Channel, ECPayCallbackPaymentType, ECPayPayment } from '@rytass/payments-adapter-ecpay';
 import http, { createServer } from 'http';
-import { DateTime } from 'luxon';
+import { DateTime, Settings } from 'luxon';
 import { ECPayChannelCVS } from 'payments-adapter-ecpay/src/typings';
 import { App } from 'supertest/types';
+
+// Expected values are Taipei time, which the adapter must use on any host.
+Settings.defaultZone = 'Asia/Taipei';
 
 const addMac = getAddMac();
 

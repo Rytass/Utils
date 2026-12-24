@@ -59,6 +59,8 @@ import axios from 'axios';
 import { NewebPayBindCardRequest } from './newebpay-bind-card-request';
 import { isSameHash, readCallbackBody, truncate } from './newebpay-utils';
 
+const TAIPEI_TIME_ZONE = 'Asia/Taipei';
+
 const debugPayment = debug('Rytass:Payment:NewebPay');
 
 // NewebPay's edge (Akamai) returns 403 Access Denied for requests carrying
@@ -372,10 +374,9 @@ export class NewebPayPayment<CM extends NewebPayCommitMessage = NewebPayCommitMe
           channel: Channel.VIRTUAL_ACCOUNT,
           bankCode: payload.BankCode!,
           account: payload.CodeNo!,
-          expiredAt: DateTime.fromFormat(
-            `${payload.ExpireDate!} ${payload.ExpireTime!}`,
-            'yyyy-MM-dd HH:mm:ss',
-          ).toJSDate(),
+          expiredAt: DateTime.fromFormat(`${payload.ExpireDate!} ${payload.ExpireTime!}`, 'yyyy-MM-dd HH:mm:ss', {
+            zone: TAIPEI_TIME_ZONE,
+          }).toJSDate(),
         });
 
         break;
@@ -394,7 +395,9 @@ export class NewebPayPayment<CM extends NewebPayCommitMessage = NewebPayCommitMe
           {
             id: payload.MerchantOrderNo,
             totalPrice: payload.Amt,
-            committedAt: DateTime.fromFormat(payload.PayTime, 'yyyy-MM-dd HH:mm:ss').toJSDate(),
+            committedAt: DateTime.fromFormat(payload.PayTime, 'yyyy-MM-dd HH:mm:ss', {
+              zone: TAIPEI_TIME_ZONE,
+            }).toJSDate(),
             platformTradeNumber: payload.TradeNo,
             channel: NewebPaymentChannel.WEBATM,
           },
@@ -412,7 +415,9 @@ export class NewebPayPayment<CM extends NewebPayCommitMessage = NewebPayCommitMe
           {
             id: payload.MerchantOrderNo,
             totalPrice: payload.Amt,
-            committedAt: DateTime.fromFormat(payload.PayTime, 'yyyy-MM-dd HH:mm:ss').toJSDate(),
+            committedAt: DateTime.fromFormat(payload.PayTime, 'yyyy-MM-dd HH:mm:ss', {
+              zone: TAIPEI_TIME_ZONE,
+            }).toJSDate(),
             platformTradeNumber: payload.TradeNo,
             channel: NewebPaymentChannel.VACC,
           },
@@ -430,13 +435,17 @@ export class NewebPayPayment<CM extends NewebPayCommitMessage = NewebPayCommitMe
           {
             id: payload.MerchantOrderNo,
             totalPrice: payload.Amt,
-            committedAt: DateTime.fromFormat(payload.PayTime, 'yyyy-MM-dd HH:mm:ss').toJSDate(),
+            committedAt: DateTime.fromFormat(payload.PayTime, 'yyyy-MM-dd HH:mm:ss', {
+              zone: TAIPEI_TIME_ZONE,
+            }).toJSDate(),
             platformTradeNumber: payload.TradeNo,
             channel: NewebPaymentChannel.CREDIT,
           },
           {
             channel: Channel.CREDIT_CARD,
-            processDate: DateTime.fromFormat(payload.PayTime, 'yyyy-MM-dd HH:mm:ss').toJSDate(),
+            processDate: DateTime.fromFormat(payload.PayTime, 'yyyy-MM-dd HH:mm:ss', {
+              zone: TAIPEI_TIME_ZONE,
+            }).toJSDate(),
             authCode: payload.Auth!,
             amount: payload.Amt,
             eci: payload.ECI!,
@@ -566,7 +575,11 @@ export class NewebPayPayment<CM extends NewebPayCommitMessage = NewebPayCommitMe
       throw new Error('`tradeLimit` should between 60 and 900 (seconds)');
     }
 
-    if ('expireDate' in input && input.expireDate && !DateTime.fromFormat(input.expireDate, 'yyyyMMdd').isValid) {
+    if (
+      'expireDate' in input &&
+      input.expireDate &&
+      !DateTime.fromFormat(input.expireDate, 'yyyyMMdd', { zone: TAIPEI_TIME_ZONE }).isValid
+    ) {
       throw new Error('`expireDate` should be in format of `YYYYMMDD`');
     }
 
@@ -661,9 +674,11 @@ export class NewebPayPayment<CM extends NewebPayCommitMessage = NewebPayCommitMe
         },
       ],
       gateway: this,
-      createdAt: DateTime.fromFormat(data.Result.CreateTime, 'yyyy-MM-dd HH:mm:ss').toJSDate(),
+      createdAt: DateTime.fromFormat(data.Result.CreateTime, 'yyyy-MM-dd HH:mm:ss', {
+        zone: TAIPEI_TIME_ZONE,
+      }).toJSDate(),
       committedAt: data.Result.PayTime
-        ? DateTime.fromFormat(data.Result.PayTime, 'yyyy-MM-dd HH:mm:ss').toJSDate()
+        ? DateTime.fromFormat(data.Result.PayTime, 'yyyy-MM-dd HH:mm:ss', { zone: TAIPEI_TIME_ZONE }).toJSDate()
         : null,
       platformTradeNumber: data.Result.TradeNo,
       channel: ((paymentType): NewebPaymentChannel => {
@@ -702,10 +717,9 @@ export class NewebPayPayment<CM extends NewebPayCommitMessage = NewebPayCommitMe
         },
         {
           channel: Channel.CREDIT_CARD,
-          processDate: DateTime.fromFormat(
-            data.Result.PayTime || data.Result.CreateTime,
-            'yyyy-MM-dd HH:mm:ss',
-          ).toJSDate(),
+          processDate: DateTime.fromFormat(data.Result.PayTime || data.Result.CreateTime, 'yyyy-MM-dd HH:mm:ss', {
+            zone: TAIPEI_TIME_ZONE,
+          }).toJSDate(),
           authCode: data.Result.Auth,
           amount: data.Result.Amt,
           eci: data.Result.ECI,

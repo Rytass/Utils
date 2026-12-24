@@ -613,6 +613,10 @@ query SearchArticles($query: String!, $filters: SearchFiltersInput, $page: Int, 
 
 ## Permission-Based Access
 
+### Publishing fields on `createArticle` / `updateArticle`
+
+On top of `CREATE` / `UPDATE`, a non-null `releasedAt` requires the article `RELEASE` permission, and `signatureLevel` requires `APPROVE`. With signature levels configured, `releasedAt` also signs the version, so it requires both. Otherwise the mutation fails with a 403 `ForbiddenException`. Not checked when `enableGlobalGuard` is `false`.
+
 ### Role-Based Queries
 
 ```typescript

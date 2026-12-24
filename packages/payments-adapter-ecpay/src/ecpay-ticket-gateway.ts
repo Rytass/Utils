@@ -40,6 +40,8 @@ import {
   parseTicketUseStatus,
 } from './ecpay-ticket-typings';
 
+const TAIPEI_TIME_ZONE = 'Asia/Taipei';
+
 const debugTicket = debug('Rytass:Payment:ECPay:Ticket');
 
 const DEFAULT_POLL_INTERVAL_MS = 30_000;
@@ -219,13 +221,13 @@ export class ECPayTicketGateway {
   private formatDate(date?: Date): string | undefined {
     if (!date) return undefined;
 
-    return DateTime.fromJSDate(date).toFormat('yyyyMMdd');
+    return DateTime.fromJSDate(date, { zone: TAIPEI_TIME_ZONE }).toFormat('yyyyMMdd');
   }
 
   private parseDateYMD(s?: string): Date | undefined {
     if (!s) return undefined;
 
-    const dt = DateTime.fromFormat(s, 'yyyyMMdd');
+    const dt = DateTime.fromFormat(s, 'yyyyMMdd', { zone: TAIPEI_TIME_ZONE });
 
     return dt.isValid ? dt.toJSDate() : undefined;
   }
@@ -233,7 +235,7 @@ export class ECPayTicketGateway {
   private parseTimestamp(s?: string): Date | undefined {
     if (!s) return undefined;
 
-    const dt = DateTime.fromFormat(s, 'yyyy/MM/dd HH:mm:ss');
+    const dt = DateTime.fromFormat(s, 'yyyy/MM/dd HH:mm:ss', { zone: TAIPEI_TIME_ZONE });
 
     return dt.isValid ? dt.toJSDate() : undefined;
   }
