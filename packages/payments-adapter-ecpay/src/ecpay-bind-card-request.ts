@@ -1,5 +1,6 @@
 import { DateTime } from 'luxon';
 import { ECPayPayment } from './ecpay-payment';
+import { escapeHtmlAttribute } from './ecpay-utils';
 import {
   ECPayBindCardCallbackPayload,
   ECPayBindCardRequestPayload,
@@ -7,6 +8,8 @@ import {
   ECPayBindCardWithTransactionRequestOptions,
 } from './typings';
 import { BindCardRequest, OrderFailMessage, PaymentEvents } from '@rytass/payments';
+
+const TAIPEI_TIME_ZONE = 'Asia/Taipei';
 
 export class ECPayBindCardRequest implements BindCardRequest {
   private readonly _form: ECPayBindCardRequestPayload | undefined;
@@ -65,7 +68,7 @@ export class ECPayBindCardRequest implements BindCardRequest {
   <body>
     <form action="${this._gateway.baseUrl}/MerchantMember/BindingCardID" method="POST">
       ${Object.entries(this.form)
-        .map(([key, value]) => `<input name="${key}" value="${value}" type="hidden" />`)
+        .map(([key, value]) => `<input name="${key}" value="${escapeHtmlAttribute(String(value))}" type="hidden" />`)
         .join('\n')}
     </form>
     <script>
@@ -134,7 +137,9 @@ export class ECPayBindCardRequest implements BindCardRequest {
     this._cardId = payload.CardID;
     this._cardNumberPrefix = payload.Card6No;
     this._cardNumberSuffix = payload.Card4No;
-    this._bindingDate = DateTime.fromFormat(payload.BindingDate, 'yyyy/MM/dd HH:mm:ss').toJSDate();
+    this._bindingDate = DateTime.fromFormat(payload.BindingDate, 'yyyy/MM/dd HH:mm:ss', {
+      zone: TAIPEI_TIME_ZONE,
+    }).toJSDate();
 
     this._gateway.emitter.emit(PaymentEvents.CARD_BOUND, this);
   }
@@ -147,7 +152,9 @@ export class ECPayBindCardRequest implements BindCardRequest {
       this._cardId = additionalPayload.CardID;
       this._cardNumberPrefix = additionalPayload.Card6No;
       this._cardNumberSuffix = additionalPayload.Card4No;
-      this._bindingDate = DateTime.fromFormat(additionalPayload.BindingDate, 'yyyy/MM/dd HH:mm:ss').toJSDate();
+      this._bindingDate = DateTime.fromFormat(additionalPayload.BindingDate, 'yyyy/MM/dd HH:mm:ss', {
+        zone: TAIPEI_TIME_ZONE,
+      }).toJSDate();
     }
 
     this._gateway.emitter.emit(PaymentEvents.CARD_BINDING_FAILED, this);

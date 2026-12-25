@@ -1,6 +1,6 @@
 {
   "name": "@rytass/payments-adapter-ecpay",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Rytass Payment Gateway",
   "keywords": [
     "rytass",
@@ -24,18 +24,21 @@
   "bugs": {
     "url": "https://github.com/Rytass/Utils/issues"
   },
+  "engines": {
+    "node": ">=22.15.0"
+  },
   "dependencies": {
-    "@rytass/payments": "^0.3.0",
-    "axios": "^1.16.1",
+    "@rytass/payments": "^0.4.0",
+    "axios": "^1.23.0",
     "debug": "^4.4.3",
-    "lru-cache": "^11.2.6",
+    "lru-cache": "^11.6.6",
     "luxon": "^3.7.2"
   },
   "peerDependencies": {
     "@ngrok/ngrok": ">=1"
   },
   "devDependencies": {
-    "@types/debug": "^4.1.12"
+    "@types/debug": "^4.1.13"
   },
   "peerDependenciesMeta": {
     "@ngrok/ngrok": {

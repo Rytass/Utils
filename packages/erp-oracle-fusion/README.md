@@ -1151,7 +1151,7 @@ Genuine transport problems (a 500 with no fault body, 502-504, network errors) s
 
 ## Requirements
 
-- Node.js 18 or later, for the built-in `fetch`, `Buffer` and `URLSearchParams`
+- Node.js 22.15 or later, for the built-in `fetch`, `Buffer` and `URLSearchParams`
 - One runtime dependency, `fast-xml-parser`, used to read SOAP responses. ZIP archives are still
   produced by a hand-rolled STORED implementation with CRC-32, so no compression library is
   required, and no SOAP library is involved either — envelopes are built directly and Fusion accepts

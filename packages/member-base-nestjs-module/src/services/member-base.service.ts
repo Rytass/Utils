@@ -26,6 +26,7 @@ import jwt from 'jsonwebtoken';
 import type { AuthTokenPayloadBase } from '../typings/auth-token-payload';
 import type { SignTokenOptions } from '../typings/sign-token-options';
 import { currentEpochSeconds } from '../utils/current-epoch-seconds';
+import { isMissing } from '../utils/is-missing';
 import { toStorableCidr } from '../utils/to-inet-cidr';
 import type { PasswordHashOptions } from '../typings/password-hash-options';
 import { MemberLoginLogEntity, MemberLoginLogRepo } from '../models/member-login-log.entity';
@@ -315,6 +316,8 @@ export class MemberBaseService<
    * the next refresh then refuses.
    */
   private async findMemberOnPrimary(where: FindOptionsWhere<BaseMemberEntity>): Promise<BaseMemberEntity | null> {
+    if (isMissing(where.id)) return null;
+
     const runner = this.baseMemberRepo.manager.connection.createQueryRunner('master');
 
     try {
@@ -375,7 +378,10 @@ export class MemberBaseService<
       },
       this.refreshTokenSecret,
       {
-        expiresIn: this.validateExpiration(this.refreshTokenExpiration, 'REFRESH_TOKEN_EXPIRATION'),
+        expiresIn:
+          options?.refreshExpiresAt === undefined
+            ? this.validateExpiration(this.refreshTokenExpiration, 'REFRESH_TOKEN_EXPIRATION')
+            : Math.min(this.refreshTokenExpiration, options.refreshExpiresAt - currentEpochSeconds()),
       },
     );
   }
@@ -491,13 +497,26 @@ export class MemberBaseService<
       throw new PasswordChangedError();
     }
 
-    const binding = await this.memberSessionService.rotateUnconditionally(member, sessionId);
+    // With a fixed expiry only a password change opens a new window. One that
+    // happened since the last rotation is what this call completes; anything
+    // else, a step-up included, stays within the session's current one.
+    const passwordChangedAt = epochMsOrNull(member.passwordChangedAt);
+    const followsPasswordChange =
+      passwordChangedAt !== null && passwordChangedAt >= new Date(session.lastRefreshedAt).getTime();
+
+    const absoluteExpiresAt =
+      this.onlyResetRefreshTokenExpirationByPassword && !followsPasswordChange
+        ? new Date(session.expiresAt)
+        : undefined;
+
+    const binding = await this.memberSessionService.rotateUnconditionally(member, sessionId, absoluteExpiresAt);
     const domain = options?.domain ?? session.domain ?? undefined;
     // Not "now": this method authenticates nobody, so it must not let a token
     // claim a fresh authentication it never saw.
     const signOptions: SignTokenOptions = {
       session: binding,
       authTime: options?.authTime ?? null,
+      ...(absoluteExpiresAt ? { refreshExpiresAt: Math.floor(absoluteExpiresAt.getTime() / 1000) } : {}),
       ...(options?.amr === undefined ? { multiFactor: 'bypass' } : { amr: options.amr }),
     };
 
@@ -608,9 +627,7 @@ export class MemberBaseService<
   }
 
   async getResetPasswordToken(account: string): Promise<string> {
-    const member = await this.baseMemberRepo.findOne({
-      where: { account },
-    });
+    const member = isMissing(account) ? null : await this.baseMemberRepo.findOne({ where: { account } });
 
     if (!member) {
       throw new MemberNotFoundError();
@@ -646,7 +663,7 @@ export class MemberBaseService<
       throw new PasswordDoesNotMeetPolicyError();
     }
 
-    const member = await this.baseMemberRepo.findOne({ where: { id } });
+    const member = isMissing(id) ? null : await this.baseMemberRepo.findOne({ where: { id } });
 
     if (!member) {
       throw new MemberNotFoundError();
@@ -658,6 +675,8 @@ export class MemberBaseService<
           password: await hash(newPassword, this.passwordHashOptions),
           passwordChangedAt: new Date(),
           shouldUpdatePassword: false,
+          // A reset link asked for before this change must not overwrite it.
+          resetPasswordRequestedAt: null,
         };
 
         await this.baseMemberRepo.update({ id: member.id }, changes);
@@ -743,6 +762,10 @@ export class MemberBaseService<
         requestedOn: number;
       };
 
+      // Signed with our secret is not enough: without both claims the lookup
+      // below would lose a condition and match a member it was not issued for.
+      if (typeof id !== 'string' || !Number.isSafeInteger(requestedOn)) throw new InvalidToken();
+
       if (!(await this.passwordValidatorService.validatePassword(newPassword, id))) {
         throw new PasswordDoesNotMeetPolicyError();
       }
@@ -768,7 +791,12 @@ export class MemberBaseService<
         loginFailedCounter: 0,
       };
 
-      await this.baseMemberRepo.update({ id: member.id }, changes);
+      // Conditional on the password this request read, so that of two
+      // submissions of one link only the first takes effect. A string rather
+      // than the timestamp, which not every driver compares the same in a write.
+      const { affected } = await this.baseMemberRepo.update({ id: member.id, password: member.password }, changes);
+
+      if (affected === 0) throw new InvalidToken();
 
       Object.assign(member, changes);
 
@@ -891,21 +919,28 @@ export class MemberBaseService<
 
     const loaded: { member?: BaseMemberEntity } = {};
 
-    const session = await this.memberSessionService.rotate({ sessionId: sid, tokenId: jti }, id, async () => {
-      const member = await this.findMemberOnPrimary({ id, account });
+    if (this.onlyResetRefreshTokenExpirationByPassword && !Number.isSafeInteger(claims.exp)) throw new InvalidToken();
 
-      if (!member) {
-        throw new MemberNotFoundError();
-      }
+    const session = await this.memberSessionService.rotate(
+      { sessionId: sid, tokenId: jti },
+      id,
+      async () => {
+        const member = await this.findMemberOnPrimary({ id, account });
 
-      if (epochMsOrNull(member.passwordChangedAt) !== passwordChangedAt) {
-        throw new PasswordChangedError();
-      }
+        if (!member) {
+          throw new MemberNotFoundError();
+        }
 
-      await this.registeredLoginGate?.authorizeRefresh(member, { amr });
+        if (epochMsOrNull(member.passwordChangedAt) !== passwordChangedAt) {
+          throw new PasswordChangedError();
+        }
 
-      loaded.member = member;
-    });
+        await this.registeredLoginGate?.authorizeRefresh(member, { amr });
+
+        loaded.member = member;
+      },
+      this.onlyResetRefreshTokenExpirationByPassword ? new Date(claims.exp * 1000) : undefined,
+    );
 
     // Carry the original authentication time forward. Re-stamping it here
     // would make every refresh look like a fresh login to anything that
@@ -915,6 +950,7 @@ export class MemberBaseService<
     const signOptions: SignTokenOptions = {
       authTime: authTime ?? null,
       session,
+      ...(this.onlyResetRefreshTokenExpirationByPassword ? { refreshExpiresAt: claims.exp } : {}),
       ...(amr === undefined ? { multiFactor: 'bypass' } : { amr }),
     };
 
@@ -1013,12 +1049,16 @@ export class MemberBaseService<
   }
 
   async findById<T extends MemberEntity = MemberEntity>(id: string): Promise<T | null> {
+    if (isMissing(id)) return null;
+
     const member = await this.baseMemberRepo.findOne({ where: { id } });
 
     return (member as T) ?? null;
   }
 
   async findByAccount<T extends MemberEntity = MemberEntity>(account: string): Promise<T | null> {
+    if (isMissing(account)) return null;
+
     const member = await this.baseMemberRepo.findOne({ where: { account } });
 
     return (member as T) ?? null;
@@ -1034,9 +1074,7 @@ export class MemberBaseService<
         }
       | string,
   ): Promise<MemberEntity> {
-    const member = await this.baseMemberRepo.findOne({
-      where: { account },
-    });
+    const member = isMissing(account) ? null : await this.baseMemberRepo.findOne({ where: { account } });
 
     if (!member) {
       throw new MemberNotFoundError();
@@ -1234,7 +1272,7 @@ export class MemberBaseService<
   }
 
   async resetLoginFailedCounter<T extends MemberEntity = MemberEntity>(id: string): Promise<T> {
-    const member = await this.baseMemberRepo.findOne({ where: { id } });
+    const member = isMissing(id) ? null : await this.baseMemberRepo.findOne({ where: { id } });
 
     if (!member) {
       throw new MemberNotFoundError();

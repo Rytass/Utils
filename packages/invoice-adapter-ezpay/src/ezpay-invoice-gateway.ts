@@ -49,6 +49,8 @@ import {
 } from './typings';
 import { EZPayInvoiceAllowance } from './ezpay-allowance';
 
+const TAIPEI_TIME_ZONE = 'Asia/Taipei';
+
 export class EZPayInvoiceGateway implements InvoiceGateway<EZPayPaymentItem, EZPayInvoice, EZPayInvoiceQueryOptions> {
   private readonly hashKey: string = 'yoRs5AfTfAWe9HI4DlEYKRorr9YvV3Kr';
   private readonly hashIv: string = 'CrJMQLwDF6zKOeaP';
@@ -72,7 +74,11 @@ export class EZPayInvoiceGateway implements InvoiceGateway<EZPayPaymentItem, EZP
 
     decipher.setAutoPadding(false);
 
-    return [decipher.update(secret, 'hex', 'utf8'), decipher.final('utf8')].join('').replace(/\x1b/g, '') as T;
+    // ezPay pads with 1-32 bytes (PKCS7, 32-byte block); all of them are control characters or spaces
+    return [decipher.update(secret, 'hex', 'utf8'), decipher.final('utf8')]
+      .join('')
+      .replace(/\x1b/g, '')
+      .replace(/[\x00-\x20]+$/, '') as T;
   }
 
   private getResponseCheckCode<T extends Record<string, unknown>>(response: T): string {
@@ -348,7 +354,7 @@ export class EZPayInvoiceGateway implements InvoiceGateway<EZPayPaymentItem, EZP
 
     return new EZPayInvoice({
       items: options.items,
-      issuedOn: DateTime.fromFormat(payload.CreateTime, 'yyyy-MM-dd HH:mm:ss').toJSDate(),
+      issuedOn: DateTime.fromFormat(payload.CreateTime, 'yyyy-MM-dd HH:mm:ss', { zone: TAIPEI_TIME_ZONE }).toJSDate(),
       invoiceNumber: payload.InvoiceNumber,
       randomCode: payload.RandomNum,
       platformId: payload.InvoiceTransNo,
@@ -482,7 +488,9 @@ export class EZPayInvoiceGateway implements InvoiceGateway<EZPayPaymentItem, EZP
       throw new Error('Invalid CheckCode');
     }
 
-    invoice.setVoid(DateTime.fromFormat(responsePayload.CreateTime, 'yyyy-MM-dd HH:mm:ss').toJSDate());
+    invoice.setVoid(
+      DateTime.fromFormat(responsePayload.CreateTime, 'yyyy-MM-dd HH:mm:ss', { zone: TAIPEI_TIME_ZONE }).toJSDate(),
+    );
 
     return invoice;
   }
@@ -634,7 +642,9 @@ export class EZPayInvoiceGateway implements InvoiceGateway<EZPayPaymentItem, EZP
       throw new Error('Invalid CheckCode');
     }
 
-    allowance.invalid(DateTime.fromFormat(responsePayload.CreateTime, 'yyyy-MM-dd HH:mm:ss').toJSDate());
+    allowance.invalid(
+      DateTime.fromFormat(responsePayload.CreateTime, 'yyyy-MM-dd HH:mm:ss', { zone: TAIPEI_TIME_ZONE }).toJSDate(),
+    );
 
     return allowance.parentInvoice;
   }
@@ -717,7 +727,9 @@ export class EZPayInvoiceGateway implements InvoiceGateway<EZPayPaymentItem, EZP
             }
           })(item.ItemTaxType),
         })),
-        issuedOn: DateTime.fromFormat(responsePayload.CreateTime, 'yyyy-MM-dd HH:mm:ss').toJSDate(),
+        issuedOn: DateTime.fromFormat(responsePayload.CreateTime, 'yyyy-MM-dd HH:mm:ss', {
+          zone: TAIPEI_TIME_ZONE,
+        }).toJSDate(),
         invoiceNumber: responsePayload.InvoiceNumber,
         randomCode: responsePayload.RandomNum,
         platformId: responsePayload.InvoiceTransNo,
@@ -741,8 +753,8 @@ export class EZPayInvoiceGateway implements InvoiceGateway<EZPayPaymentItem, EZP
           }
         })(responsePayload.TaxType),
       });
-    } catch (_ex) {
-      throw new Error('Item Parse Failed');
+    } catch (ex) {
+      throw new Error('Item Parse Failed', { cause: ex });
     }
   }
 }

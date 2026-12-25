@@ -134,19 +134,19 @@ export interface ICashPayQueryRequestPayloadBody {
 }
 
 export enum ICashPayTradeStatus {
-  'INITED' = '0',
-  'COMMITTED' = '1',
-  'REFUNDED' = '2',
-  'PARTIAL_REFUNDED' = '3',
-  'CANCELLED' = '4',
-  'WAITING_SETTLEMENT' = '5',
-  'SETTLEMENT_FAILED' = '6',
-  'FAILED' = '7',
+  INITED = '0',
+  COMMITTED = '1',
+  REFUNDED = '2',
+  PARTIAL_REFUNDED = '3',
+  CANCELLED = '4',
+  WAITING_SETTLEMENT = '5',
+  SETTLEMENT_FAILED = '6',
+  FAILED = '7',
 }
 
 export enum ICashPayTradeType {
-  'DEDUCT' = '0',
-  'REFUND' = '1',
+  DEDUCT = '0',
+  REFUND = '1',
 }
 
 export interface ICashPayQueryResponsePayloadBody {

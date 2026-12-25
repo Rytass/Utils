@@ -19,6 +19,17 @@ const DEFAULT_SIGNED_URL_EXPIRES_IN = 3600;
 // of the configured lifetime, so callers never receive an almost-expired URL.
 const SIGNED_URL_REFRESH_THRESHOLD = 0.1;
 
+// Upper bound of each URL cache; the oldest entry is dropped first and simply looked up again later.
+const MAX_CACHED_URLS = 10000;
+
+const setBounded = <V>(cache: Map<string, V>, key: string, value: V): void => {
+  if (!cache.has(key) && cache.size >= MAX_CACHED_URLS) {
+    cache.delete(cache.keys().next().value as string);
+  }
+
+  cache.set(key, value);
+};
+
 interface CachedSignedUrl {
   url: string;
   expiresAt: number;
@@ -76,21 +87,33 @@ export class StorageVercelBlobService extends Storage<StorageVercelBlobOptions> 
       return cached;
     }
 
-    const result = await list({
-      token: this.token,
-      prefix: `${this.pathPrefix}/`,
-      limit: 1000,
-    });
-
-    const blob = result.blobs.find(b => b.pathname.endsWith(key));
+    const blob = await this.findBlob(key);
 
     if (!blob) {
       throw new StorageError(ErrorCode.FILE_NOT_FOUND, `File not found: ${key}`);
     }
 
-    this.keyUrlCache.set(key, blob.url);
+    setBounded(this.keyUrlCache, key, blob.url);
 
     return blob.url;
+  }
+
+  private async findBlob(key: string): Promise<{ url: string; pathname: string } | undefined> {
+    const pathname = this.pathnameOf(key);
+
+    // Narrow lookup first, so blobs beyond the first 1000 of the folder are still found
+    const exact = (await list({ token: this.token, prefix: pathname, limit: 1000 })).blobs.find(
+      blob => blob.pathname === pathname,
+    );
+
+    if (exact) return exact;
+
+    // Keys may name a file nested below the prefix; match whole path segments only
+    const { blobs } = await list({ token: this.token, prefix: `${this.pathPrefix}/`, limit: 1000 });
+
+    const relativeKey = key.replace(/^\/+/, '');
+
+    return blobs.find(blob => blob.pathname === key || blob.pathname.endsWith(`/${relativeKey}`));
   }
 
   private async issuePresignedUrl(key: string): Promise<CachedSignedUrl> {
@@ -123,7 +146,7 @@ export class StorageVercelBlobService extends Storage<StorageVercelBlobOptions> 
 
     const fresh = await this.issuePresignedUrl(key);
 
-    this.signedUrlCache.set(key, fresh);
+    setBounded(this.signedUrlCache, key, fresh);
 
     return fresh.url;
   }
@@ -253,7 +276,7 @@ export class StorageVercelBlobService extends Storage<StorageVercelBlobOptions> 
   // raw private URL.
   private cacheWrittenUrl(key: string, url: string): void {
     if (this.access === 'public') {
-      this.keyUrlCache.set(key, url);
+      setBounded(this.keyUrlCache, key, url);
     }
   }
 

@@ -30,7 +30,7 @@ npm install nodemailer nodemailer-cloudflare-transport
 yarn add nodemailer nodemailer-cloudflare-transport
 ```
 
-`nodemailer` is a peer dependency. Requires Node.js 18+ (uses the global
+`nodemailer` is a peer dependency. Requires Node.js 22.15+ (uses the global
 `fetch`).
 
 ## Prerequisites

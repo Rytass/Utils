@@ -3,6 +3,26 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.4.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fcms-base-nestjs-module%400.3.1...%40rytass%2Fcms-base-nestjs-module%400.4.0) (2026-12-24)
+
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+- fix(cms-base-nestjs-module)!: fall back to the default page for non-positive limits ([a985fc0](https://github.com/Rytass/Utils/commit/a985fc0c067ec15450b892f31fb74377c0bc126b))
+
+### BREAKING CHANGES
+
+- article queries treat a limit of 0 or below as 20 and a negative offset as 0.
+- Node.js 20 is no longer supported.
+
+## [0.3.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fcms-base-nestjs-module%400.3.0...%40rytass%2Fcms-base-nestjs-module%400.3.1) (2026-12-24)
+
+### Bug Fixes
+
+- **cms-base-nestjs-module:** cache signature levels created on the first start ([87ddd58](https://github.com/Rytass/Utils/commit/87ddd5848bdb642ff5a62daf00c2573b60d1dcb2))
+- **cms-base-nestjs-module:** load relations with the object syntax TypeORM 1 requires ([f8ae21b](https://github.com/Rytass/Utils/commit/f8ae21bb8c3fd521bc2638b9d3c17a3d44456706))
+- **cms-base-nestjs-module:** reject circular categories despite cached parents ([2e19659](https://github.com/Rytass/Utils/commit/2e19659b0baff6e7679d4600adde2ed7777a744b))
+- **cms-base-nestjs-module:** repair signing across levels and full text search ([7f8c75d](https://github.com/Rytass/Utils/commit/7f8c75d351b5c9d7cb58623bb3efba25b3f37ed1))
+- **cms-base-nestjs-module:** report each version its own creation time and author ([3cf1e87](https://github.com/Rytass/Utils/commit/3cf1e87896cde9b71347670562d5513ad1b2021a))
+
 # [0.3.0](https://github.com/Rytass/Utils/compare/@rytass/cms-base-nestjs-module@0.2.17...@rytass/cms-base-nestjs-module@0.3.0) (2026-08-02)
 
 **Note:** Version bump only for package @rytass/cms-base-nestjs-module

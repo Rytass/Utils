@@ -3,6 +3,20 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.2.0](https://github.com/Rytass/Utils/compare/%40rytass%2Finvoice-adapter-turnkey%400.1.3...%40rytass%2Finvoice-adapter-turnkey%400.2.0) (2026-12-24)
+
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+
+### BREAKING CHANGES
+
+- Node.js 20 is no longer supported.
+
+## [0.1.3](https://github.com/Rytass/Utils/compare/%40rytass%2Finvoice-adapter-turnkey%400.1.2...%40rytass%2Finvoice-adapter-turnkey%400.1.3) (2026-12-24)
+
+### Bug Fixes
+
+- **invoice-adapter-turnkey:** send a new void after the previous one was rejected ([fcf6ec0](https://github.com/Rytass/Utils/commit/fcf6ec0d2b63587784a914495f14173ad56391d3))
+
 ## [0.1.2](https://github.com/Rytass/Utils/compare/@rytass/invoice-adapter-turnkey@0.1.1...@rytass/invoice-adapter-turnkey@0.1.2) (2026-10-23)
 
 **Note:** Version bump only for package @rytass/invoice-adapter-turnkey

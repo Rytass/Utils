@@ -3,6 +3,21 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.4.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fcms-react-components%400.3.1...%40rytass%2Fcms-react-components%400.4.0) (2026-12-24)
+
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+
+### BREAKING CHANGES
+
+- Node.js 20 is no longer supported.
+
+## [0.3.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fcms-react-components%400.3.0...%40rytass%2Fcms-react-components%400.3.1) (2026-12-24)
+
+### Bug Fixes
+
+- **cms-react-components:** keep a dialog opened while the previous one closes ([2188f29](https://github.com/Rytass/Utils/commit/2188f29f7ee76d550880b177656e03d5752fb788))
+- **cms-react-components:** stop loading when an action callback fails and key the row actions ([905880c](https://github.com/Rytass/Utils/commit/905880cb5e5dc079e952baf9d60ffa24ed3d56f6))
+
 # [0.3.0](https://github.com/Rytass/Utils/compare/@rytass/cms-react-components@0.2.5...@rytass/cms-react-components@0.3.0) (2026-08-02)
 
 **Note:** Version bump only for package @rytass/cms-react-components

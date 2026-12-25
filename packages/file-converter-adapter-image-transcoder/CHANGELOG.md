@@ -3,6 +3,24 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.4.0](https://github.com/Rytass/Utils/compare/%40rytass%2Ffile-converter-adapter-image-transcoder%400.3.2...%40rytass%2Ffile-converter-adapter-image-transcoder%400.4.0) (2026-12-24)
+
+- build!: upgrade the dependencies that require Node.js 22 ([8a4f568](https://github.com/Rytass/Utils/commit/8a4f5684493c4f71933a7b60afc0ac1a5880f05e))
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+
+### BREAKING CHANGES
+
+- Google Cloud Storage errors are GaxiosError instead of
+  ApiError, with the same code and message. More file formats are recognized,
+  so the generated extension of iWork, iso, caf, dff and cpio files changes.
+- Node.js 20 is no longer supported.
+
+## [0.3.2](https://github.com/Rytass/Utils/compare/%40rytass%2Ffile-converter-adapter-image-transcoder%400.3.1...%40rytass%2Ffile-converter-adapter-image-transcoder%400.3.2) (2026-12-24)
+
+### Bug Fixes
+
+- **file-converter-adapter-image-transcoder:** forward source stream errors ([072546e](https://github.com/Rytass/Utils/commit/072546e6763a596ab8d7029764f6ea69c396793f))
+
 ## [0.3.1](https://github.com/Rytass/Utils/compare/@rytass/file-converter-adapter-image-transcoder@0.3.0...@rytass/file-converter-adapter-image-transcoder@0.3.1) (2026-10-21)
 
 ### Bug Fixes

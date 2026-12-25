@@ -1,6 +1,7 @@
 import { TurnkeyCarrierType, TurnkeyDeliveryMode, TurnkeyTaxType } from '../typings/turnkey-enums';
 import { TurnkeyInvoiceAmounts, TurnkeyInvoiceIssueInput } from '../typings/turnkey-invoice.types';
 import { computeInvoiceAmounts, roundTo, itemAmount } from '../utils/amounts';
+import { isScalarText } from '../utils/scalar-text';
 import { isTaxIdValid } from '../utils/tax-id';
 import { TurnkeyValidationCode, TurnkeyValidationIssue } from './turnkey-validation-error';
 
@@ -120,6 +121,29 @@ export const validateInvoiceShape = (input: TurnkeyInvoiceIssueInput): readonly 
   if (!Array.isArray(input.items) || input.items.length === 0) {
     return [issue(TurnkeyValidationCode.ITEM_SUM_MISMATCH, '至少要有一筆明細', 'items')];
   }
+
+  const textFields: readonly (readonly [string, unknown])[] = [
+    ['externalId', input.externalId],
+    ['mainRemark', input.mainRemark],
+    ['buyer.taxId', input.buyer?.taxId],
+    ['buyer.name', input.buyer?.name],
+    ['buyer.address', input.buyer?.address],
+    ['carrier.code', input.carrier?.code],
+    ['carrier.hiddenCode', input.carrier?.hiddenCode],
+    ['carrier.typeCode', input.carrier?.typeCode],
+    ['donation.npoCode', input.donation?.npoCode],
+    ['zeroRated.reasonCode', input.zeroRated?.reasonCode],
+    ...input.items.flatMap((item, index): readonly (readonly [string, unknown])[] => [
+      [`items[${index}].unit`, item?.unit],
+      [`items[${index}].remark`, item?.remark],
+    ]),
+  ];
+
+  const textIssues = textFields
+    .filter(([, value]) => !isScalarText(value))
+    .map(([field]) => issue(TurnkeyValidationCode.INVALID_STATE, '欄位需為字串', field));
+
+  if (textIssues.length) return textIssues;
 
   return input.items
     .map((item, index) => ({ item, index }))

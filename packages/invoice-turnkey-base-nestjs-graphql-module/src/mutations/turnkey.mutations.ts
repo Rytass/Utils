@@ -53,7 +53,7 @@ import { assertCompanyAccess, requireIdempotencyKey, runTurnkey } from '../turnk
 import { TurnkeyApiAction } from '../turnkey-graphql.options';
 import type { TurnkeyGraphQLContext, TurnkeyRouteAccess } from '../turnkey-graphql.options';
 
-const UUID_PATTERN = /^[0-9a-f-]{36}$/i;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * 依 access 產生 Mutation resolver。每個 mutation 都需要 idempotencyKey，

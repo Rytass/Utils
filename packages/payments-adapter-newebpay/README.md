@@ -475,6 +475,10 @@ export class AppModule {}
 - Implement proper error messages in user's language
 - Offer payment retry mechanisms
 
+## Behavior Notes
+
+- All dates sent to and read from the provider use `Asia/Taipei`, regardless of the host time zone.
+
 ## License
 
 MIT

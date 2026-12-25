@@ -3,6 +3,29 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.6.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fpayments-adapter-ecpay%400.5.1...%40rytass%2Fpayments-adapter-ecpay%400.6.0) (2026-12-24)
+
+- fix(payments-adapter-ecpay)!: ignore simulated payments and pin dates to Asia/Taipei ([359f698](https://github.com/Rytass/Utils/commit/359f69849017b8fd240b6053117f7152d53d7e48))
+- fix(payments-adapter-ecpay)!: reject non-positive refund amounts ([042c94f](https://github.com/Rytass/Utils/commit/042c94f9061e7b4c2c2d2c1a35a977460a0c040d))
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+
+### BREAKING CHANGES
+
+- Node.js 20 is no longer supported.
+- refund() throws for 0, negative and non-finite amounts. Only an omitted amount
+  refunds in full.
+- SimulatePaid=1 commits an order only on the ECPay stage endpoint. Also, dates
+  are read and written as Asia/Taipei on every host. Hosts already in Taipei see no change. On
+  other hosts, stored dates from earlier versions are off by the host offset.
+
+## [0.5.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fpayments-adapter-ecpay%400.5.0...%40rytass%2Fpayments-adapter-ecpay%400.5.1) (2026-12-24)
+
+### Bug Fixes
+
+- **payments-adapter-ecpay:** escape form values and guard order state and concurrent refunds ([b2945ff](https://github.com/Rytass/Utils/commit/b2945ff19885b7febcaeec32cbe2c57725e0dd3d))
+- **payments-adapter-ecpay:** parse DoAction responses and harden the callback server ([2463b4f](https://github.com/Rytass/Utils/commit/2463b4fdf32489afdab49e83c08df2aa3a7ba325))
+- **payments-adapter-ecpay:** settle pending issuance polls when the ticket gateway is destroyed ([cb814a9](https://github.com/Rytass/Utils/commit/cb814a93e01dacb0a94244c6c16d7338b304253d))
+
 # [0.5.0](https://github.com/Rytass/Utils/compare/@rytass/payments-adapter-ecpay@0.4.16...@rytass/payments-adapter-ecpay@0.5.0) (2026-08-02)
 
 ### Bug Fixes

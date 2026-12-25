@@ -20,6 +20,8 @@ const matches = (member: BaseMemberEntity, where: Where): boolean =>
       }
     }
 
+    if (expected instanceof Date) return actual instanceof Date && +actual === +expected;
+
     return actual === expected;
   });
 
@@ -61,9 +63,8 @@ export const memberRepoWrites = (
       });
 
   return {
-    update: jest.fn(
-      async (where: Where, changes: Partial<BaseMemberEntity>): Promise<UpdateResult> =>
-        apply(where, member => Object.assign(member, changes)),
+    update: jest.fn(async (where: Where, changes: Partial<BaseMemberEntity>): Promise<UpdateResult> =>
+      apply(where, member => Object.assign(member, changes)),
     ),
     increment: jest.fn(step(1)),
     decrement: jest.fn(step(-1)),

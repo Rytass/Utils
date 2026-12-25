@@ -83,32 +83,52 @@ const VerifyReleaseModal = ({
       case VerifyReleaseModalRadio.Now:
         return async (): Promise<void> => {
           setActing(true);
-          await onRelease(dayjs(Date.now()).toISOString());
-          setActing(false);
+
+          try {
+            await onRelease(dayjs(Date.now()).toISOString());
+          } finally {
+            setActing(false);
+          }
+
           closeModal();
         };
 
       case VerifyReleaseModalRadio.Schedule:
         return async (): Promise<void> => {
           setActing(true);
-          await onRelease(dayjs(releasedAt).toISOString());
-          setActing(false);
+
+          try {
+            await onRelease(dayjs(releasedAt).toISOString());
+          } finally {
+            setActing(false);
+          }
+
           closeModal();
         };
 
       case VerifyReleaseModalRadio.Approve:
         return async (): Promise<void> => {
           setActing(true);
-          await onApprove?.();
-          setActing(false);
+
+          try {
+            await onApprove?.();
+          } finally {
+            setActing(false);
+          }
+
           closeModal();
         };
 
       case VerifyReleaseModalRadio.Reject:
         return async (): Promise<void> => {
           setActing(true);
-          await onReject?.(rejectReason);
-          setActing(false);
+
+          try {
+            await onReject?.(rejectReason);
+          } finally {
+            setActing(false);
+          }
+
           closeModal();
         };
 

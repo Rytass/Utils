@@ -179,7 +179,7 @@ describe('ArticleBaseService.signature', () => {
   });
 
   it('should save new signature and update article if placedArticle exists', async () => {
-    service.findById = jest.fn().mockResolvedValue({ id: 'a1', version: 1 });
+    service.findById = jest.fn().mockResolvedValue({ id: 'a1', version: 2 });
 
     runner.manager.createQueryBuilder = jest.fn(() => ({
       andWhere: jest.fn().mockReturnThis(),
@@ -196,10 +196,19 @@ describe('ArticleBaseService.signature', () => {
     expect(runner.manager.save).toHaveBeenCalled();
     expect(runner.manager.softDelete).toHaveBeenCalledWith('version', {
       articleId: 'a1',
-      version: 1,
+      version: 2,
     });
 
     expect(result).toBeDefined();
+  });
+
+  it('should not remove the version being signed when it is also the placed one', async () => {
+    service.findById = jest.fn().mockResolvedValue({ id: 'a1', version: 1 });
+
+    await service['signature'](ArticleSignatureResult.APPROVED, { id: 'a1', version: 1 }, { signatureLevel: 'REVIEW' });
+
+    expect(runner.manager.save).toHaveBeenCalled();
+    expect(runner.manager.softDelete).not.toHaveBeenCalledWith('version', expect.anything());
   });
 
   it('should rollback transaction on error', async () => {

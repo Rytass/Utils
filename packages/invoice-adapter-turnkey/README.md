@@ -133,6 +133,8 @@ await gateway.allowance(invoice, [{ name: '退貨', quantity: 1, unitPrice: 350,
 const allowance = invoice.allowances[0];
 await gateway.invalidAllowance(allowance); // default reason: 作廢折讓
 await gateway.invalidAllowance(allowance, '客戶取消');
+// If the platform rejects a void, call void() / invalidAllowance() again to send a new one
+// (needs permission to read submissions). retry() does not apply to voids.
 
 const raw = await gateway.queryAllowance('AL0000001'); // raw GET /allowances/{allowanceNumber}
 ```

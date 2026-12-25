@@ -34,7 +34,7 @@ const PROBES_DIR = path.resolve(__dirname, 'probes');
 const REPO_NODE_MODULES = path.resolve(REPO_ROOT, 'node_modules');
 
 const TS_MATRIX = [
-  { id: 'node10', module: 'commonjs', moduleResolution: 'node' },
+  { id: 'node10', module: 'commonjs', moduleResolution: 'node', ignoreDeprecations: '6.0' },
   { id: 'node16', module: 'node16', moduleResolution: 'node16' },
   { id: 'nodenext', module: 'nodenext', moduleResolution: 'nodenext' },
   { id: 'bundler', module: 'esnext', moduleResolution: 'bundler' },
@@ -392,6 +392,7 @@ function runTypeMatrix(pkg, scratch) {
               types: ['node'],
               module: profile.module,
               moduleResolution: profile.moduleResolution,
+              ...(profile.ignoreDeprecations && { ignoreDeprecations: profile.ignoreDeprecations }),
             },
             include: ['src'],
           },

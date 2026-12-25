@@ -3,6 +3,24 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.4.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fstorages%400.3.2...%40rytass%2Fstorages%400.4.0) (2026-12-24)
+
+- build!: upgrade the dependencies that require Node.js 22 ([8a4f568](https://github.com/Rytass/Utils/commit/8a4f5684493c4f71933a7b60afc0ac1a5880f05e))
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+
+### BREAKING CHANGES
+
+- Google Cloud Storage errors are GaxiosError instead of
+  ApiError, with the same code and message. More file formats are recognized,
+  so the generated extension of iWork, iso, caf, dff and cpio files changes.
+- Node.js 20 is no longer supported.
+
+## [0.3.2](https://github.com/Rytass/Utils/compare/%40rytass%2Fstorages%400.3.1...%40rytass%2Fstorages%400.3.2) (2026-12-24)
+
+### Performance Improvements
+
+- **storages:** stop rescanning the whole prefix while detecting stream types ([c3ee9f2](https://github.com/Rytass/Utils/commit/c3ee9f2d629a68189bba722e4d1a97f9222412ae))
+
 ## [0.3.1](https://github.com/Rytass/Utils/compare/@rytass/storages@0.3.0...@rytass/storages@0.3.1) (2026-10-19)
 
 ### Bug Fixes

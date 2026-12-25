@@ -13,6 +13,7 @@ import { OidcClientEntity, OidcClientRepo } from './models/oidc-client.entity';
 import { DEFAULT_CLIENT_GRANT_TYPES, DEFAULT_CLIENT_RESPONSE_TYPES } from './oidc-adapter';
 import { MEMBER_BASE_OIDC_OPTIONS } from './oidc.tokens';
 import type { MemberBaseOidcProviderOptions, OidcClientValidationContext } from './oidc-provider.options';
+import { isMissing } from '../utils/is-missing';
 
 /** A client as it may be shown: everything except the stored secret. */
 export interface OidcClientView extends Omit<OidcClientEntity, 'clientSecret'> {
@@ -92,7 +93,7 @@ export class OidcClientService {
 
   /** Null when no such client exists; use get() to raise instead. */
   async findOne(clientId: string): Promise<OidcClientView | null> {
-    const client = await this.clientRepo.findOne({ where: { clientId } });
+    const client = isMissing(clientId) ? null : await this.clientRepo.findOne({ where: { clientId } });
 
     return client ? this.toView(client) : null;
   }
@@ -172,7 +173,7 @@ export class OidcClientService {
 
   /** Returns what was removed, so a caller can report it without re-reading. */
   async remove(clientId: string): Promise<OidcClientView> {
-    const client = await this.clientRepo.findOne({ where: { clientId } });
+    const client = isMissing(clientId) ? null : await this.clientRepo.findOne({ where: { clientId } });
 
     if (!client) throw new OidcClientNotFoundError(clientId);
 
@@ -188,7 +189,9 @@ export class OidcClientService {
    * key, so the id can never be registered again.
    */
   async restore(clientId: string): Promise<OidcClientView> {
-    const client = await this.clientRepo.findOne({ where: { clientId }, withDeleted: true });
+    const client = isMissing(clientId)
+      ? null
+      : await this.clientRepo.findOne({ where: { clientId }, withDeleted: true });
 
     if (!client) throw new OidcClientNotFoundError(clientId);
 

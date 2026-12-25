@@ -3,6 +3,23 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.4.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fpayments-adapter-happy-card%400.3.1...%40rytass%2Fpayments-adapter-happy-card%400.4.0) (2026-12-24)
+
+- fix(payments-adapter-happy-card)!: use Asia/Taipei for every provider date ([dc82c57](https://github.com/Rytass/Utils/commit/dc82c57b6ed0a325cf4ae5d29f2619d122dc16d4))
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+
+### BREAKING CHANGES
+
+- dates are read and written as Asia/Taipei on every host. Hosts already in Taipei
+  see no change. On other hosts, stored dates from earlier versions are off by the host offset.
+- Node.js 20 is no longer supported.
+
+## [0.3.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fpayments-adapter-happy-card%400.3.0...%40rytass%2Fpayments-adapter-happy-card%400.3.1) (2026-12-24)
+
+### Bug Fixes
+
+- **payments-adapter-happy-card:** block overlapping requests and stale error codes ([c4c11a6](https://github.com/Rytass/Utils/commit/c4c11a6d1e948f14811c85be7ea7e4298dd24e5f))
+
 # [0.3.0](https://github.com/Rytass/Utils/compare/@rytass/payments-adapter-happy-card@0.2.11...@rytass/payments-adapter-happy-card@0.3.0) (2026-08-02)
 
 ### Bug Fixes

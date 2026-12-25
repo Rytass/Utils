@@ -1,6 +1,15 @@
 import { BadRequestException, Inject, Injectable, InternalServerErrorException } from '@nestjs/common';
 import { BaseCategoryEntity } from '../models/base-category.entity';
-import { DataSource, DeepPartial, FindOneOptions, FindOptionsWhere, In, Repository, SelectQueryBuilder } from 'typeorm';
+import {
+  DataSource,
+  DeepPartial,
+  FindOneOptions,
+  FindOptionsRelations,
+  FindOptionsWhere,
+  In,
+  Repository,
+  SelectQueryBuilder,
+} from 'typeorm';
 import {
   CATEGORY_DATA_LOADER,
   CIRCULAR_CATEGORY_MODE,
@@ -101,7 +110,10 @@ export class CategoryBaseService<
   }
 
   private async getParentCategoryIdSet(id: string, givenSet = new Set<string>()): Promise<Set<string>> {
-    const foundCategory = (await this.categoryDataLoader.withParentsLoader.load(id)) as C;
+    if (givenSet.has(id)) return givenSet;
+
+    // The loader is a singleton with a TTL cache; a stale parent list would let a cycle through.
+    const foundCategory = (await this.categoryDataLoader.withParentsLoader.clear(id).load(id)) as C;
 
     givenSet.add(id);
 
@@ -246,7 +258,7 @@ export class CategoryBaseService<
         where: {
           id: In(options.parentIds?.length ? options.parentIds : [options.parentId]),
         } as FindOptionsWhere<C>,
-        relations: ['parents'],
+        relations: { parents: true } as FindOptionsRelations<C>,
       })) as C[];
 
       if (parentCategories.length !== (options.parentIds?.length ?? 1)) {
@@ -259,7 +271,7 @@ export class CategoryBaseService<
         where: {
           id: options.parentId,
         } as FindOptionsWhere<C>,
-        relations: ['parents'],
+        relations: { parents: true } as FindOptionsRelations<C>,
       })) as C;
 
       if (!parentCategory) {
@@ -274,7 +286,7 @@ export class CategoryBaseService<
     }
 
     let willRemoveLanguages: U[] = [];
-    let willCreateOrUpdateLanguages: U[] = [];
+    let willCreateOrUpdateLanguages: U[];
 
     if ('multiLanguageNames' in options) {
       if (!this.multipleLanguageMode) throw new InternalServerErrorException('Multiple language mode is not enabled');

@@ -169,58 +169,68 @@ export class UniversalInvoiceGateway implements InvoiceGateway<
     return Math.round(item.unitPrice * item.quantity);
   }
 
-  private getUntaxedAmount(item: UniversalPaymentItem, invoiceTaxType: TaxType): number {
+  private isTaxedItem(item: UniversalPaymentItem, invoiceTaxType: TaxType): boolean {
     const itemTaxType = item.taxType ?? (invoiceTaxType === TaxType.MIXED ? TaxType.TAXED : invoiceTaxType);
 
-    if (itemTaxType !== TaxType.TAXED && itemTaxType !== TaxType.SPECIAL) {
-      return this.getItemAmount(item);
-    }
+    return itemTaxType !== TaxType.TAX_FREE && itemTaxType !== TaxType.ZERO_TAX;
+  }
 
-    return Math.round(this.getItemAmount(item) / (1 + UNIVERSAL_TAX_RATE));
+  // Tax is derived once from the taxed total; rounding each line would drift from the invoice total.
+  private getUntaxedTotal(taxedTotal: number): number {
+    return Math.round(taxedTotal / (1 + UNIVERSAL_TAX_RATE));
+  }
+
+  // Splits the untaxed total over the lines (largest remainder) so line amounts and taxes add up to the header.
+  private getUntaxedAmounts(items: UniversalPaymentItem[], invoiceTaxType: TaxType): number[] {
+    const lines = items.map(item => {
+      const total = this.getItemAmount(item);
+      const taxed = this.isTaxedItem(item, invoiceTaxType);
+      const exact = taxed ? total / (1 + UNIVERSAL_TAX_RATE) : total;
+
+      return { total, taxed, base: Math.floor(exact), fraction: exact - Math.floor(exact) };
+    });
+
+    const taxedLines = lines.filter(line => line.taxed);
+    const residual =
+      this.getUntaxedTotal(taxedLines.reduce((sum, line) => sum + line.total, 0)) -
+      taxedLines.reduce((sum, line) => sum + line.base, 0);
+
+    const roundedUp = new Set(
+      lines
+        .map((line, index) => ({ ...line, index }))
+        .filter(line => line.taxed)
+        .sort((a, b) => b.fraction - a.fraction || a.index - b.index)
+        .slice(0, residual)
+        .map(line => line.index),
+    );
+
+    return lines.map((line, index) => line.base + (roundedUp.has(index) ? 1 : 0));
   }
 
   private getAmountSummary(items: UniversalPaymentItem[], taxType: TaxType): UniversalAmountSummary {
-    return items.reduce(
-      (summary, item) => {
+    const sumByType = (predicate: (itemTaxType: TaxType) => boolean): number =>
+      items.reduce((sum, item) => {
         const itemTaxType = item.taxType ?? (taxType === TaxType.MIXED ? TaxType.TAXED : taxType);
-        const itemTotal = this.getItemAmount(item);
-        const untaxedAmount = this.getUntaxedAmount(item, taxType);
-        const taxAmount = itemTotal - untaxedAmount;
 
-        switch (itemTaxType) {
-          case TaxType.TAX_FREE:
-            return {
-              ...summary,
-              freetaxSalesamount: summary.freetaxSalesamount + itemTotal,
-              totalAmount: summary.totalAmount + itemTotal,
-            };
+        return predicate(itemTaxType) ? sum + this.getItemAmount(item) : sum;
+      }, 0);
 
-          case TaxType.ZERO_TAX:
-            return {
-              ...summary,
-              zerotaxSalesamount: summary.zerotaxSalesamount + itemTotal,
-              totalAmount: summary.totalAmount + itemTotal,
-            };
-
-          case TaxType.SPECIAL:
-          case TaxType.TAXED:
-          default:
-            return {
-              ...summary,
-              salesAmount: summary.salesAmount + untaxedAmount,
-              taxAmount: summary.taxAmount + taxAmount,
-              totalAmount: summary.totalAmount + itemTotal,
-            };
-        }
-      },
-      {
-        salesAmount: 0,
-        freetaxSalesamount: 0,
-        zerotaxSalesamount: 0,
-        taxAmount: 0,
-        totalAmount: 0,
-      },
+    const taxedTotal = items.reduce(
+      (sum, item) => (this.isTaxedItem(item, taxType) ? sum + this.getItemAmount(item) : sum),
+      0,
     );
+
+    const salesAmount = this.getUntaxedTotal(taxedTotal);
+    const freetaxSalesamount = sumByType(itemTaxType => itemTaxType === TaxType.TAX_FREE);
+    const zerotaxSalesamount = sumByType(itemTaxType => itemTaxType === TaxType.ZERO_TAX);
+
+    return {
+      salesAmount,
+      freetaxSalesamount,
+      zerotaxSalesamount,
+      taxAmount: taxedTotal - salesAmount,
+      totalAmount: taxedTotal + freetaxSalesamount + zerotaxSalesamount,
+    };
   }
 
   private getDetailTaxType(item: UniversalPaymentItem, invoiceTaxType: TaxType): UniversalDetailTaxTypeCode {
@@ -538,6 +548,7 @@ export class UniversalInvoiceGateway implements InvoiceGateway<
       throw new Error('No enough amount for allowance');
     }
 
+    const untaxedAmounts = this.getUntaxedAmounts(allowanceItems, taxType);
     const salesReturnID = options?.salesReturnID ?? `${invoice.orderId}-A${invoice.allowances.length + 1}`;
     const payload: UniversalOpenAllowancePayload = {
       salesReturnID,
@@ -553,7 +564,7 @@ export class UniversalInvoiceGateway implements InvoiceGateway<
       unitCode: options?.unitCode ?? this.unitCode,
       salesReturnDetail: allowanceItems.map((item, index): UniversalAllowanceDetailPayload => {
         const itemTaxType = item.taxType ?? (taxType === TaxType.MIXED ? TaxType.TAXED : taxType);
-        const amount = this.getUntaxedAmount(item, taxType);
+        const amount = untaxedAmounts[index];
 
         return {
           originalinvDate: this.getInvoiceDate(invoice),

@@ -24,6 +24,8 @@ import {
 import { DateTime } from 'luxon';
 import axios from 'axios';
 
+const TAIPEI_TIME_ZONE = 'Asia/Taipei';
+
 export class HappyCardPayment<CM extends HappyCardCommitMessage = HappyCardCommitMessage> implements PaymentGateway<
   CM,
   HappyCardOrder<CM>
@@ -39,7 +41,7 @@ export class HappyCardPayment<CM extends HappyCardCommitMessage = HappyCardCommi
   readonly emitter = new EventEmitter();
 
   getBaseData(isIsland = false): HappyCardAPIBaseData {
-    const now = DateTime.now();
+    const now = DateTime.now().setZone(TAIPEI_TIME_ZONE);
 
     return {
       check: createHash('md5')
@@ -50,7 +52,7 @@ export class HappyCardPayment<CM extends HappyCardCommitMessage = HappyCardCommi
       version: this.VERSION,
       store_id: this.STORE_ID,
       pos_id: this.POS_ID,
-      createdate: now.toISO({ includeOffset: false }),
+      createdate: now.toISO({ includeOffset: false }) as string,
       area: isIsland ? 2 : 1,
     };
   }
@@ -66,7 +68,7 @@ export class HappyCardPayment<CM extends HappyCardCommitMessage = HappyCardCommi
   }
 
   async prepare<P_OCM extends CM>(options: HappyCardPayOptions): Promise<HappyCardOrder<P_OCM>> {
-    const now = DateTime.now();
+    const now = DateTime.now().setZone(TAIPEI_TIME_ZONE);
 
     const totalItemPrice = options.items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
 
@@ -108,7 +110,7 @@ export class HappyCardPayment<CM extends HappyCardCommitMessage = HappyCardCommi
       isIsland: options.isIsland,
       payload: {
         request_no: orderId,
-        trade_date: now.toISO(),
+        trade_date: now.toISO() as string,
         is_own_cup: 0,
         cup_count: 0,
         pos_trade_no: options.posTradeNo ?? '',

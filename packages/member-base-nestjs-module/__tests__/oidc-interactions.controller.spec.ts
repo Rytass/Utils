@@ -289,7 +289,7 @@ describe('OidcInteractionsController login prompt', () => {
 
   it('should let an existing member session stand in for the login page', async () => {
     const harness = buildHarness({
-      skippableLogin: { member: MEMBER },
+      skippableLogin: { member: MEMBER, authTime: INTERACTION_IAT - 600 },
       interaction: { loginPageUrl: '/sign-in' },
     });
 
@@ -298,7 +298,7 @@ describe('OidcInteractionsController login prompt', () => {
     expect(harness.interactionFinished).toHaveBeenCalledWith(
       expect.anything(),
       expect.anything(),
-      { login: { accountId: 'member-1' } },
+      { login: { accountId: 'member-1', ts: INTERACTION_IAT - 600 } },
       { mergeWithLastSubmission: false },
     );
 

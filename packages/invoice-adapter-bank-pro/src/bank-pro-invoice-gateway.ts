@@ -36,6 +36,8 @@ import {
   BankProVoidInvoiceResponse,
 } from './typings';
 
+const TAIPEI_TIME_ZONE = 'Asia/Taipei';
+
 // 開立發票時，部分錯誤碼（如 ER016「會員地址欄位不可空白！」）在正式環境仍會回傳有效的發票資料，視為非致命警告
 const NON_FATAL_ISSUE_ERROR_CODES: readonly string[] = ['ER016'];
 
@@ -136,7 +138,7 @@ export class BankProInvoiceGateway implements InvoiceGateway<
       throw new Error('Invoice amount should more than zero');
     }
 
-    const date = DateTime.now().toFormat('yyyy/MM/dd');
+    const date = DateTime.now().setZone(TAIPEI_TIME_ZONE).toFormat('yyyy/MM/dd');
 
     const carrierId = ((): string | undefined => {
       switch (options.carrier?.type) {
@@ -244,7 +246,7 @@ export class BankProInvoiceGateway implements InvoiceGateway<
     }
 
     return new BankProInvoice({
-      issuedOn: DateTime.fromFormat(data[0].InvoiceDate, 'yyyy/MM/dd HH:mm:ss').toJSDate(),
+      issuedOn: DateTime.fromFormat(data[0].InvoiceDate, 'yyyy/MM/dd HH:mm:ss', { zone: TAIPEI_TIME_ZONE }).toJSDate(),
       items: options.items,
       randomCode: data[0].RandomNumber,
       invoiceNumber: data[0].InvoiceNo,
@@ -274,9 +276,9 @@ export class BankProInvoiceGateway implements InvoiceGateway<
         {
           No: invoice.orderId,
           OrderStatus: BankProInvoiceStatus.DELETE,
-          OrderDate: DateTime.fromJSDate(invoice.issuedOn).toFormat('yyyy/MM/dd'),
-          ExpectedShipDate: DateTime.now().toFormat('yyyy/MM/dd'),
-          UpdateOrderDate: DateTime.now().toFormat('yyyy/MM/dd'),
+          OrderDate: DateTime.fromJSDate(invoice.issuedOn, { zone: TAIPEI_TIME_ZONE }).toFormat('yyyy/MM/dd'),
+          ExpectedShipDate: DateTime.now().setZone(TAIPEI_TIME_ZONE).toFormat('yyyy/MM/dd'),
+          UpdateOrderDate: DateTime.now().setZone(TAIPEI_TIME_ZONE).toFormat('yyyy/MM/dd'),
           RateType: BankProRateType[invoice.taxType],
           Amount: 0,
           TaxAmount: 0,
@@ -373,9 +375,9 @@ export class BankProInvoiceGateway implements InvoiceGateway<
         {
           No: invoice.orderId,
           OrderStatus: BankProInvoiceStatus.ALLOWANCE,
-          OrderDate: DateTime.fromJSDate(invoice.issuedOn).toFormat('yyyy/MM/dd'),
-          ExpectedShipDate: DateTime.now().toFormat('yyyy/MM/dd'),
-          UpdateOrderDate: DateTime.now().toFormat('yyyy/MM/dd'),
+          OrderDate: DateTime.fromJSDate(invoice.issuedOn, { zone: TAIPEI_TIME_ZONE }).toFormat('yyyy/MM/dd'),
+          ExpectedShipDate: DateTime.now().setZone(TAIPEI_TIME_ZONE).toFormat('yyyy/MM/dd'),
+          UpdateOrderDate: DateTime.now().setZone(TAIPEI_TIME_ZONE).toFormat('yyyy/MM/dd'),
           RateType: BankProRateType[invoice.taxType],
           Amount: 0,
           TaxAmount: 0,
@@ -447,7 +449,9 @@ export class BankProInvoiceGateway implements InvoiceGateway<
     invoice.allowances.push(
       new BankProAllowance({
         allowanceNumber: data[0].AllowanceNo.trim(),
-        allowancedOn: DateTime.fromFormat(data[0].AllowanceDate, 'yyyy/MM/dd HH:mm:ss').toJSDate(),
+        allowancedOn: DateTime.fromFormat(data[0].AllowanceDate, 'yyyy/MM/dd HH:mm:ss', {
+          zone: TAIPEI_TIME_ZONE,
+        }).toJSDate(),
         allowancePrice: allowanceAmount,
         items: allowanceItems,
         status: InvoiceAllowanceState.ISSUED,
@@ -455,6 +459,8 @@ export class BankProInvoiceGateway implements InvoiceGateway<
         parentInvoice: invoice,
       }),
     );
+
+    invoice.nowAmount -= allowanceAmount;
 
     return invoice;
   }
@@ -475,9 +481,11 @@ export class BankProInvoiceGateway implements InvoiceGateway<
         {
           No: allowance.parentInvoice.orderId,
           OrderStatus: BankProInvoiceStatus.INVALID_ALLOWANCE,
-          OrderDate: DateTime.fromJSDate(allowance.parentInvoice.issuedOn).toFormat('yyyy/MM/dd'),
-          ExpectedShipDate: DateTime.now().toFormat('yyyy/MM/dd'),
-          UpdateOrderDate: DateTime.now().toFormat('yyyy/MM/dd'),
+          OrderDate: DateTime.fromJSDate(allowance.parentInvoice.issuedOn, { zone: TAIPEI_TIME_ZONE }).toFormat(
+            'yyyy/MM/dd',
+          ),
+          ExpectedShipDate: DateTime.now().setZone(TAIPEI_TIME_ZONE).toFormat('yyyy/MM/dd'),
+          UpdateOrderDate: DateTime.now().setZone(TAIPEI_TIME_ZONE).toFormat('yyyy/MM/dd'),
           RateType: BankProRateType[allowance.parentInvoice.taxType],
           Amount: 0,
           TaxAmount: 0,
@@ -546,8 +554,7 @@ export class BankProInvoiceGateway implements InvoiceGateway<
       throw new Error(data.map(response => response.ErrorMessage).join(', '));
     }
 
-    allowance.invalidOn = DateTime.now().toJSDate();
-    allowance.status = InvoiceAllowanceState.INVALID;
+    allowance.invalid();
 
     return allowance.parentInvoice;
   }
@@ -583,7 +590,9 @@ export class BankProInvoiceGateway implements InvoiceGateway<
     if (data.length !== 1) throw new Error('Invoice not found');
 
     return new BankProInvoice({
-      issuedOn: DateTime.fromFormat(data[0].InvoiceDate, 'yyyy/MM/dd').startOf('day').toJSDate(),
+      issuedOn: DateTime.fromFormat(data[0].InvoiceDate, 'yyyy/MM/dd', { zone: TAIPEI_TIME_ZONE })
+        .startOf('day')
+        .toJSDate(),
       items: data[0].InvoiceDetails.map(item => ({
         name: item.ProductName,
         unitPrice: Number(item.UnitPrice),
@@ -592,6 +601,7 @@ export class BankProInvoiceGateway implements InvoiceGateway<
       randomCode: data[0].RandomNumber,
       invoiceNumber: data[0].InvoiceNo,
       orderId: data[0].OrderNo,
+      state: data[0].IsNillify === 'Y' ? InvoiceState.VOID : InvoiceState.ISSUED,
       taxType: ((): TaxType => {
         switch (data[0].RateType) {
           case '零稅':

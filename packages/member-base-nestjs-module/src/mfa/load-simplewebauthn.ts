@@ -4,8 +4,7 @@ export type SimpleWebAuthn = typeof import('@simplewebauthn/server');
 
 export const SIMPLEWEBAUTHN_MISSING_MESSAGE =
   '[MemberBase] passkey is configured but "@simplewebauthn/server" could not be resolved. ' +
-  'Install it (npm i @simplewebauthn/server). It is an optional peer dependency: only passkeys need it. ' +
-  'Version 14 requires Node 22; use version 13 on Node 20.';
+  'Install it (npm i @simplewebauthn/server). It is an optional peer dependency: only passkeys need it.';
 
 /** Only what is missing is reported as missing; its own failures pass through. */
 export const toSimpleWebAuthnLoadError = (error: unknown): unknown =>

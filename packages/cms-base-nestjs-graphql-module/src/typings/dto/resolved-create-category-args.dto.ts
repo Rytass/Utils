@@ -15,5 +15,4 @@ export type MultiLanguageResolvedCreateCategoryArgsDto = BaseResolvedCreateCateg
 };
 
 export type ResolvedCreateCategoryArgsDto =
-  | SingleLanguageResolvedCreateCategoryArgsDto
-  | MultiLanguageResolvedCreateCategoryArgsDto;
+  SingleLanguageResolvedCreateCategoryArgsDto | MultiLanguageResolvedCreateCategoryArgsDto;

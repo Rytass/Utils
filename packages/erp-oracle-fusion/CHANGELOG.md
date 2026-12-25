@@ -3,6 +3,22 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.6.0](https://github.com/Rytass/Utils/compare/%40rytass%2Ferp-oracle-fusion%400.5.2...%40rytass%2Ferp-oracle-fusion%400.6.0) (2026-12-24)
+
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+
+### BREAKING CHANGES
+
+- Node.js 20 is no longer supported.
+
+## [0.5.2](https://github.com/Rytass/Utils/compare/%40rytass%2Ferp-oracle-fusion%400.5.1...%40rytass%2Ferp-oracle-fusion%400.5.2) (2026-12-24)
+
+### Bug Fixes
+
+- **erp-oracle-fusion:** apply the request timeout to OAuth token requests ([e08f92d](https://github.com/Rytass/Utils/commit/e08f92dbfd2000f0db3931bdafc89798e0b20ce6))
+- **erp-oracle-fusion:** reject commas in journal parameters and copy less while zipping ([ce90297](https://github.com/Rytass/Utils/commit/ce90297b5a61870e06692a90ea1cdeee724a7bca))
+- **erp-oracle-fusion:** reject SOAP element names that would inject markup ([4d9fdd2](https://github.com/Rytass/Utils/commit/4d9fdd20f7462129c1a40d5e5af2fa27daee4b75))
+
 ## [0.5.1](https://github.com/Rytass/Utils/compare/@rytass/erp-oracle-fusion@0.5.0...@rytass/erp-oracle-fusion@0.5.1) (2026-12-11)
 
 **Note:** Version bump only for package @rytass/erp-oracle-fusion

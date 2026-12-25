@@ -3,6 +3,21 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.3.0](https://github.com/Rytass/Utils/compare/%40rytass%2Finvoice-adapter-universal%400.2.1...%40rytass%2Finvoice-adapter-universal%400.3.0) (2026-12-24)
+
+- fix(invoice-adapter-universal)!: compute tax from the taxed total ([5d11c3b](https://github.com/Rytass/Utils/commit/5d11c3b0389e3362d537967d06b7cd4d9dce7181))
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+
+### BREAKING CHANGES
+
+- Node.js 20 is no longer supported.
+- sales and tax amounts sent for multi-line invoices can differ by the former
+  rounding error.
+
+## [0.2.1](https://github.com/Rytass/Utils/compare/%40rytass%2Finvoice-adapter-universal%400.2.0...%40rytass%2Finvoice-adapter-universal%400.2.1) (2026-12-24)
+
+**Note:** Version bump only for package @rytass/invoice-adapter-universal
+
 # [0.2.0](https://github.com/Rytass/Utils/compare/@rytass/invoice-adapter-universal@0.1.2...@rytass/invoice-adapter-universal@0.2.0) (2026-08-02)
 
 ### Bug Fixes

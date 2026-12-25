@@ -39,6 +39,8 @@ export class ImageWatermark implements FileConverter<ImageWatermarkOptions> {
 
     // Stream cannot throw when format not supported
     if (file instanceof Readable) {
+      // `pipe` does not forward source errors, propagate them to the output stream
+      file.on('error', error => converter.destroy(error));
       file.pipe(converter);
     }
 

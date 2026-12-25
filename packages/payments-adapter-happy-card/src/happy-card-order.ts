@@ -18,6 +18,7 @@ export class HappyCardOrder<OCM extends HappyCardCommitMessage> implements Order
   private _committedAt: Date | null;
   private _failedCode: string | undefined;
   private _failedMessage: string | undefined;
+  private _isRequesting = false;
 
   constructor(options: HappyCardOrderInitOptions) {
     this._id = options.id;
@@ -89,8 +90,17 @@ export class HappyCardOrder<OCM extends HappyCardCommitMessage> implements Order
     this._gateway.emitter.emit(PaymentEvents.ORDER_FAILED, this);
   }
 
+  // Gateway errors look like "[code] message"; anything else (network, TLS...) has no code
+  private failWithError(error: Error): void {
+    const matched = /^\[(.+?)\]\s([\s\S]*)$/.exec(error.message);
+
+    this.fail(matched?.[1] ?? '', matched?.[2] ?? error.message);
+  }
+
   async commit(): Promise<void> {
-    if (!this.committable) throw new Error('Order is not committable');
+    if (!this.committable || this._isRequesting) throw new Error('Order is not committable');
+
+    this._isRequesting = true;
 
     try {
       await this._gateway.commit({
@@ -100,19 +110,23 @@ export class HappyCardOrder<OCM extends HappyCardCommitMessage> implements Order
 
       this._committedAt = new Date();
       this._state = OrderState.COMMITTED;
+      // Released before the event, so a listener can refund right away
+      this._isRequesting = false;
 
       this._gateway.emitter.emit(PaymentEvents.ORDER_COMMITTED, this);
     } catch (ex) {
-      /^\[(.+)\]\s(.*)$/.test((ex as Error).message);
-
-      await this.fail(RegExp.$1, RegExp.$2);
+      this.failWithError(ex as Error);
+    } finally {
+      this._isRequesting = false;
     }
   }
 
   async refund(): Promise<void> {
-    if (this._state !== OrderState.COMMITTED) {
+    if (this._state !== OrderState.COMMITTED || this._isRequesting) {
       throw new Error('Order is not committed');
     }
+
+    this._isRequesting = true;
 
     try {
       await this._gateway.refund({
@@ -124,9 +138,9 @@ export class HappyCardOrder<OCM extends HappyCardCommitMessage> implements Order
 
       this._state = OrderState.REFUNDED;
     } catch (ex) {
-      /^\[(.+)\]\s(.*)$/.test((ex as Error).message);
-
-      await this.fail(RegExp.$1, RegExp.$2);
+      this.failWithError(ex as Error);
+    } finally {
+      this._isRequesting = false;
     }
   }
 }

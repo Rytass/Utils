@@ -83,11 +83,7 @@ export const EZPayTaxTypeCode = {
 };
 
 export type EZPayAvailableCarrier =
-  | InvoicePrintCarrier
-  | InvoiceLoveCodeCarrier
-  | InvoiceMobileCarrier
-  | InvoiceMoicaCarrier
-  | InvoicePlatformCarrier;
+  InvoicePrintCarrier | InvoiceLoveCodeCarrier | InvoiceMobileCarrier | InvoiceMoicaCarrier | InvoicePlatformCarrier;
 
 export interface EZPayInvoiceMobileValidationPayload {
   TimeStamp: string;

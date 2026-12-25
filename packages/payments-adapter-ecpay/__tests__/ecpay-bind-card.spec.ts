@@ -10,6 +10,10 @@ import { ECPayPayment } from '../src/ecpay-payment';
 import { ECPayBindCardRequest } from '../src/ecpay-bind-card-request';
 import { ECPayBindCardRequestState, ECPayCheckoutWithBoundCardRequestPayload } from '../src/typings';
 import { App } from 'supertest/types';
+import { DateTime, Settings } from 'luxon';
+
+// Expected values are Taipei time, which the adapter must use on any host.
+Settings.defaultZone = 'Asia/Taipei';
 
 const BASE_URL = 'https://payment-stage.ecpay.com.tw';
 const MERCHANT_ID = '2000214';
@@ -178,7 +182,10 @@ describe('ECPayPayment Card Binding', () => {
             expect(bindCardRequest.cardId).toEqual('187794');
             expect(bindCardRequest.cardNumberPrefix).toEqual('431195');
             expect(bindCardRequest.cardNumberSuffix).toEqual('2222');
-            expect(bindCardRequest.bindingDate?.getTime()).toEqual(new Date('2023/11/25 19:42:31').getTime());
+            expect(bindCardRequest.bindingDate?.getTime()).toEqual(
+              DateTime.fromFormat('2023/11/25 19:42:31', 'yyyy/MM/dd HH:mm:ss').toMillis(),
+            );
+
             expect(bindCardRequest.state).toEqual(ECPayBindCardRequestState.BOUND);
             expect(bindCardRequest.failedMessage).toBeNull();
 
