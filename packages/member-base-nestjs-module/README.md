@@ -62,7 +62,7 @@ It is long because the package covers a lot; you are not meant to read it start 
 | Log in from a native app      | [Native apps: why a cookie cannot reach them](#native-apps-why-a-cookie-cannot-reach-them)                                                                      |
 | Reconcile against a directory | [Reading a directory through the gateway](#reading-a-directory-through-the-gateway)                                                                             |
 | Become an issuer yourself     | [Acting as an OpenID Connect Provider](#acting-as-an-openid-connect-provider)                                                                                   |
-| Upgrade an existing install   | [CHANGELOG.md](./CHANGELOG.md) — each release carries its own migration notes; see also [from 0.17](#upgrading-from-017), [from 0.14](#upgrading-from-014)      |
+| Upgrade an existing install   | [CHANGELOG.md](./CHANGELOG.md) — each release carries its own migration notes; see also [from 0.19](#upgrading-from-019), [from 0.14](#upgrading-from-014)      |
 | Find what something is called | [Type Aliases and Injection Tokens](#type-aliases-and-injection-tokens)                                                                                         |
 
 ## Installation
@@ -110,9 +110,9 @@ means your `typeorm` version is the only one installed.
 Setting `casbinAdapterOptions` without installing it throws at startup with an explicit
 message rather than booting into a broken authorization state.
 
-### Upgrading from 0.17
+### Upgrading from 0.19
 
-These columns changed from `timestamp` (without time zone) to `timestamptz` on PostgreSQL. Every other date column of the package already was `timestamptz`.
+This applies to every version up to 0.19. These columns changed from `timestamp` (without time zone) to `timestamptz` on PostgreSQL. Every other date column of the package already was `timestamptz`.
 
 | Table                                                                 | Columns                               | Created by                      |
 | --------------------------------------------------------------------- | ------------------------------------- | ------------------------------- |
