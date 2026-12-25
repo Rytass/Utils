@@ -427,7 +427,7 @@ When ECPay rejects a request, `issue`, `void`, `query`, `allowance`, `invalidAll
 - `error.code`: ECPay's `RtnCode` (or `TransCode` when the request was rejected before reaching the invoice service), as a number
 - `error.ecpayMessage`: ECPay's `RtnMsg` (or `TransMsg`)
 
-Input validation done by this package before calling ECPay (for example an invalid `customer.id`) still throws a plain `Error`.
+Input validation done by this package before calling ECPay (for example an invalid `customer.id`) still throws a plain `Error`. When ECPay answers with an HTTP error status, the Axios error is thrown unchanged; ECPay's `TransMsg`, if it sent one, is in `error.response.data`.
 
 ```typescript
 import { ECPayInvoiceError } from '@rytass/invoice-adapter-ecpay';
