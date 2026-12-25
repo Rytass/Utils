@@ -178,16 +178,14 @@ export class TurnkeyReconciliationService {
 
     const missing = writtenThatDay
       .filter(submission => !submission.turnkeyUuid || !inSummary.has(submission.turnkeyUuid))
-      .map(
-        (submission): TurnkeyReconciliationIssue => ({
-          kind: 'MISSING_FROM_SUMMARY',
-          turnkeyUuid: submission.turnkeyUuid,
-          submissionId: submission.id,
-          messageType: submission.messageType,
-          documentNumbers: [submission.documentNumber],
-          localStatus: submission.status,
-        }),
-      );
+      .map((submission): TurnkeyReconciliationIssue => ({
+        kind: 'MISSING_FROM_SUMMARY',
+        turnkeyUuid: submission.turnkeyUuid,
+        submissionId: submission.id,
+        messageType: submission.messageType,
+        documentNumbers: [submission.documentNumber],
+        localStatus: submission.status,
+      }));
 
     const companyOf = (issue: TurnkeyReconciliationIssue): string =>
       (issue.turnkeyUuid && byUuid.get(issue.turnkeyUuid)?.companyTaxId) ||

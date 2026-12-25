@@ -46,57 +46,57 @@ static forRoot(options?: MemberBaseModuleOptions);
 
 **Parameters:**
 
-| Name                                      | Type                       | Default           | Description                                                       |
-| ----------------------------------------- | -------------------------- | ----------------- | ----------------------------------------------------------------- |
-| loginFailedBanThreshold                   | number                     | 5                 | Number of allowed password attempts                               |
-| loginFailedAutoUnlockSeconds              | number                     | null              | Auto-unlock a banned account after this many seconds              |
-| forceRejectLoginOnPasswordExpired         | boolean                    | false             | Reject login when the password has expired                        |
-| loginLogEnabled                           | boolean                    | true              | Write a row to `member_login_logs` on every attempt               |
-| loginLogRecordIp                          | boolean                    | true              | Store the caller's address with that row                          |
-| resetPasswordTokenExpiration              | number                     | 3600              | Seconds of reset password token expiration                        |
-| resetPasswordTokenSecret                  | string                     | random            | Reset password token secret                                       |
-| accessTokenSecret                         | string                     | random            | Access token secret                                               |
-| accessTokenExpiration                     | number                     | 900               | Seconds of access token expiration                                |
-| refreshTokenSecret                        | string                     | random            | Refresh token secret                                              |
-| refreshTokenExpiration                    | number                     | 7776000           | Seconds of refresh token expiration (90 days)                     |
-| onlyResetRefreshTokenExpirationByPassword | boolean                    | false             | Refresh token expiration only reassigned by password change       |
-| sessionTracking                           | SessionTrackingOptions     | see below         | Tune login sessions and refresh token rotation (always on)        |
-| customizedJwtPayload                      | (member) => Payload        | -                 | Customize the JWT access token payload                            |
-| cookieMode                                | boolean                    | false             | Use cookies instead of the authorization header                   |
-| accessTokenCookieName                     | string                     | `access_token`    | Access token cookie name                                          |
-| refreshTokenCookieName                    | string                     | `refresh_token`   | Refresh token cookie name                                         |
-| cookiePath                                | string                     | `/`               | Cookie Path attribute                                             |
-| cookieSameSite                            | 'lax'/'strict'/'none'      | `lax`             | Cookie SameSite attribute                                         |
-| cookieSecure                              | boolean                    | derived           | Secure attribute; defaults to https or any non-loopback host      |
-| cookieDomain                              | string                     | absent            | Domain attribute; set to share across subdomains                  |
-| enableGlobalGuard                         | boolean                    | true              | Enable Casbin globally                                            |
-| casbinAdapterOptions                      | TypeORMAdapterOptions      | -                 | TypeORM configuration for casbin policies storage                 |
-| casbinModelString                         | string                     | RBAC w/ Domain    | Casbin model string                                               |
-| casbinPermissionDecorator                 | ReflectableDecorator       | AllowActions      | Custom permission decorator                                       |
-| casbinPermissionChecker                   | (params) => result         | built-in          | Custom permission check function                                  |
-| casbinDomainResolver                      | (params) => domain         | -                 | Resolve the domain per request (default checker only)             |
-| casbinPermissionCacheScope                | 'none' \| 'operation'      | 'none'            | Reuse default-checker decisions within one request / operation    |
-| accessTokenVerificationCacheScope         | 'none' \| 'operation'      | 'none'            | Verify the access token once per request / operation              |
-| superAdminRole                            | string                     | `::SUPER_ADMIN::` | Role the default checker treats as allow-all                      |
-| defaultCasbinDomain                       | string                     | `::DEFAULT::`     | Domain that grouping is keyed to                                  |
-| memberEntity                              | TypeORM Entity             | BaseMemberEntity  | Custom member entity                                              |
-| passwordShouldIncludeUppercase            | boolean                    | true              | Password Policy: Uppercase                                        |
-| passwordShouldIncludeLowercase            | boolean                    | true              | Password Policy: Lowercase                                        |
-| passwordShouldIncludeDigit                | boolean                    | true              | Password Policy: Digit                                            |
-| passwordShouldIncludeSpecialCharacters    | boolean                    | false             | Password Policy: Special Characters                               |
-| passwordMinLength                         | number                     | 8                 | Password Policy: Min Length                                       |
-| passwordPolicyRegExp                      | RegExp                     | -                 | Password Policy: RegExp (overrides the options above)             |
-| passwordHistoryLimit                      | number                     | -                 | Password Policy: reject reuse of the last N passwords             |
-| passwordAgeLimitInDays                    | number                     | -                 | Password Policy: change reminder when expired                     |
-| passwordHashOptions                       | PasswordHashOptions        | argon2 default    | argon2 cost parameters for every password hashed                  |
-| authProviders                             | AuthenticationProvider[]   | []                | Extra authentication sources; password is always registered       |
-| autoProvision                             | boolean \| function        | true              | What happens when an external identity has no member              |
-| linkExistingAccount                       | boolean \| 'verified-only' | true              | Whether an external identity may claim a matching account         |
-| syncOnAuthenticate                        | (params) => Promise        | -                 | Write directory attributes back after resolution                  |
-| defaultAdminAccount                       | string                     | -                 | Create this account with super-admin on startup                   |
-| defaultAdminPassword                      | string                     | generated         | Omit and a policy-compliant password is generated and logged once |
-| oauth2Providers                           | OAuth2Provider[]           | []                | Configure OAuth2 login channels                                   |
-| oauth2ClientDestUrl                       | string                     | `/login`          | Redirect target in the client after OAuth2 login                  |
+| Name                                      | Type                       | Default           | Description                                                    |
+| ----------------------------------------- | -------------------------- | ----------------- | -------------------------------------------------------------- |
+| loginFailedBanThreshold                   | number                     | 5                 | Number of allowed password attempts                            |
+| loginFailedAutoUnlockSeconds              | number                     | null              | Auto-unlock a banned account after this many seconds           |
+| forceRejectLoginOnPasswordExpired         | boolean                    | false             | Reject login when the password has expired                     |
+| loginLogEnabled                           | boolean                    | true              | Write a row to `member_login_logs` on every attempt            |
+| loginLogRecordIp                          | boolean                    | true              | Store the caller's address with that row                       |
+| resetPasswordTokenExpiration              | number                     | 3600              | Seconds of reset password token expiration                     |
+| resetPasswordTokenSecret                  | string                     | random            | Reset password token secret                                    |
+| accessTokenSecret                         | string                     | random            | Access token secret                                            |
+| accessTokenExpiration                     | number                     | 900               | Seconds of access token expiration                             |
+| refreshTokenSecret                        | string                     | random            | Refresh token secret                                           |
+| refreshTokenExpiration                    | number                     | 7776000           | Seconds of refresh token expiration (90 days)                  |
+| onlyResetRefreshTokenExpirationByPassword | boolean                    | false             | Refresh token expiration only reassigned by password change    |
+| sessionTracking                           | SessionTrackingOptions     | see below         | Tune login sessions and refresh token rotation (always on)     |
+| customizedJwtPayload                      | (member) => Payload        | -                 | Customize the JWT access token payload                         |
+| cookieMode                                | boolean                    | false             | Use cookies instead of the authorization header                |
+| accessTokenCookieName                     | string                     | `access_token`    | Access token cookie name                                       |
+| refreshTokenCookieName                    | string                     | `refresh_token`   | Refresh token cookie name                                      |
+| cookiePath                                | string                     | `/`               | Cookie Path attribute                                          |
+| cookieSameSite                            | 'lax'/'strict'/'none'      | `lax`             | Cookie SameSite attribute                                      |
+| cookieSecure                              | boolean                    | derived           | Secure attribute; defaults to https or any non-loopback host   |
+| cookieDomain                              | string                     | absent            | Domain attribute; set to share across subdomains               |
+| enableGlobalGuard                         | boolean                    | true              | Enable Casbin globally                                         |
+| casbinAdapterOptions                      | TypeORMAdapterOptions      | -                 | TypeORM configuration for casbin policies storage              |
+| casbinModelString                         | string                     | RBAC w/ Domain    | Casbin model string                                            |
+| casbinPermissionDecorator                 | ReflectableDecorator       | AllowActions      | Custom permission decorator                                    |
+| casbinPermissionChecker                   | (params) => result         | built-in          | Custom permission check function                               |
+| casbinDomainResolver                      | (params) => domain         | -                 | Resolve the domain per request (default checker only)          |
+| casbinPermissionCacheScope                | 'none' \| 'operation'      | 'none'            | Reuse default-checker decisions within one request / operation |
+| accessTokenVerificationCacheScope         | 'none' \| 'operation'      | 'none'            | Verify the access token once per request / operation           |
+| superAdminRole                            | string                     | `::SUPER_ADMIN::` | Role the default checker treats as allow-all                   |
+| defaultCasbinDomain                       | string                     | `::DEFAULT::`     | Domain that grouping is keyed to                               |
+| memberEntity                              | TypeORM Entity             | BaseMemberEntity  | Custom member entity                                           |
+| passwordShouldIncludeUppercase            | boolean                    | true              | Password Policy: Uppercase                                     |
+| passwordShouldIncludeLowercase            | boolean                    | true              | Password Policy: Lowercase                                     |
+| passwordShouldIncludeDigit                | boolean                    | true              | Password Policy: Digit                                         |
+| passwordShouldIncludeSpecialCharacters    | boolean                    | false             | Password Policy: Special Characters                            |
+| passwordMinLength                         | number                     | 8                 | Password Policy: Min Length                                    |
+| passwordPolicyRegExp                      | RegExp                     | -                 | Password Policy: RegExp (overrides the options above)          |
+| passwordHistoryLimit                      | number                     | -                 | Password Policy: reject reuse of the last N passwords          |
+| passwordAgeLimitInDays                    | number                     | -                 | Password Policy: change reminder when expired                  |
+| passwordHashOptions                       | PasswordHashOptions        | argon2 default    | argon2 cost parameters for every password hashed               |
+| authProviders                             | AuthenticationProvider[]   | []                | Extra authentication sources; password is always registered    |
+| autoProvision                             | boolean \| function        | true              | What happens when an external identity has no member           |
+| linkExistingAccount                       | boolean \| 'verified-only' | false             | Whether an external identity may claim a matching account      |
+| syncOnAuthenticate                        | (params) => Promise        | -                 | Write directory attributes back after resolution               |
+| defaultAdminAccount                       | string                     | -                 | Create this account with super-admin on startup                |
+| defaultAdminPassword                      | string                     | -                 | Required to create the account; without it an error is logged  |
+| oauth2Providers                           | OAuth2Provider[]           | []                | Configure OAuth2 login channels                                |
+| oauth2ClientDestUrl                       | string                     | `/login`          | Redirect target in the client after OAuth2 login               |
 
 `passwordShouldIncludeSpecialCharacters` looks for ASCII punctuation. Before 0.17.0 digits and uppercase letters passed too; members who set such a password can still sign in.
 

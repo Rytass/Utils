@@ -28,6 +28,14 @@ export class CloudflareEmailError extends Error {
     return new CloudflareEmailError(`Cloudflare Email Service request failed: ${describe(errors)}`, httpStatus, errors);
   }
 
+  static unreadableResponse(httpStatus: number): CloudflareEmailError {
+    return new CloudflareEmailError(
+      `Cloudflare Email Service request failed: HTTP ${httpStatus} with a body that is not JSON`,
+      httpStatus,
+      [],
+    );
+  }
+
   static allBounced(
     httpStatus: number,
     body: CloudflareSendResponse,

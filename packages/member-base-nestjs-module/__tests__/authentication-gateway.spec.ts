@@ -201,11 +201,11 @@ describe('AuthenticationGateway account linking', () => {
       linkExistingAccount: 'verified-only',
     });
 
-    const result = await gateway.resolve(directoryIdentity({ identifierVerified: false }));
+    await expect(gateway.resolve(directoryIdentity({ identifierVerified: false }))).rejects.toBeInstanceOf(
+      ExternalIdentityNotLinkedError,
+    );
 
-    // Falls through to provisioning rather than claiming the existing account.
-    expect(registerWithoutPassword).toHaveBeenCalled();
-    expect(result.member.id).toBe('provisioned-guid-1');
+    expect(registerWithoutPassword).not.toHaveBeenCalled();
   });
 
   it('should link a verified identifier under verified-only', async () => {
@@ -224,10 +224,11 @@ describe('AuthenticationGateway account linking', () => {
       linkExistingAccount: false,
     });
 
-    const result = await gateway.resolve(directoryIdentity({ identifierVerified: true }));
+    await expect(gateway.resolve(directoryIdentity({ identifierVerified: true }))).rejects.toBeInstanceOf(
+      ExternalIdentityNotLinkedError,
+    );
 
-    expect(registerWithoutPassword).toHaveBeenCalled();
-    expect(result.member.id).toBe('provisioned-guid-1');
+    expect(registerWithoutPassword).not.toHaveBeenCalled();
   });
 
   it('should warn on boot while linking is enabled', () => {

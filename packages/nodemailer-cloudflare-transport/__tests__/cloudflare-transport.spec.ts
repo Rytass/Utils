@@ -359,3 +359,48 @@ describe('CloudflareTransport', () => {
     });
   });
 });
+
+describe('CloudflareTransport hardening', () => {
+  const base = { from: 'a@example.com', to: 'b@example.com', subject: 'Hi', text: 'x' };
+  const delivered = (): FetchMock => makeFetch(okResult({ delivered: ['b@example.com'] }));
+
+  it('folds line breaks out of the subject and headers', async () => {
+    const fetchImpl = delivered();
+
+    await makeTransporter(fetchImpl).sendMail({
+      ...base,
+      subject: 'Hi\r\nBcc: evil@example.com',
+      headers: { 'X-Ref': 'a\nBcc: evil@example.com' },
+    });
+
+    expect(lastPayload(fetchImpl).subject).toBe('Hi Bcc: evil@example.com');
+    expect(lastPayload(fetchImpl).headers).toEqual({ 'X-Ref': 'a Bcc: evil@example.com' });
+  });
+
+  it('decodes attachment content according to `encoding`', async () => {
+    const fetchImpl = delivered();
+    const encoded = Buffer.from('hello').toString('base64');
+
+    await makeTransporter(fetchImpl).sendMail({
+      ...base,
+      attachments: [{ filename: 'a.txt', content: encoded, encoding: 'base64' }],
+    });
+
+    expect(lastPayload(fetchImpl).attachments?.[0].content).toBe(encoded);
+  });
+
+  it('keeps the HTTP status when the response body is not JSON', async () => {
+    const fetchImpl = makeFetch({
+      ok: false,
+      status: 502,
+      json: async () => {
+        throw new SyntaxError('Unexpected token <');
+      },
+    });
+
+    await expect(makeTransporter(fetchImpl).sendMail(base)).rejects.toMatchObject({
+      name: 'CloudflareEmailError',
+      httpStatus: 502,
+    });
+  });
+});

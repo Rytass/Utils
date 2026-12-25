@@ -68,7 +68,6 @@ const CustomControls: FC = () => {
   useOnViewportChange({
     onChange: viewport => {
       setZoom(Math.round(viewport.zoom * 100));
-      console.log('🔍 Zoom changed:', viewport.zoom);
     },
   });
 
@@ -255,16 +254,6 @@ const ReactFlowCanvas: FC<ReactFlowCanvasProps> = ({
     [drawingMode, editMode, isDrawingPen, forceComplete],
   );
 
-  // Add wheel event listener for debugging
-  const handleWheel = useCallback((event: React.WheelEvent) => {
-    console.log('🖱️ Wheel event detected:', {
-      deltaY: event.deltaY,
-      ctrlKey: event.ctrlKey,
-      metaKey: event.metaKey,
-      target: event.target,
-    });
-  }, []);
-
   return (
     <RangeLabelToneContext.Provider value={labelTones}>
       <div
@@ -274,7 +263,6 @@ const ReactFlowCanvas: FC<ReactFlowCanvasProps> = ({
           cursor: getCursor(),
           position: 'relative',
         }}
-        onWheel={handleWheel}
       >
         <ReactFlow
           nodes={nodes}

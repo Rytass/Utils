@@ -1713,13 +1713,11 @@ describe('ArticleBaseService.addVersion', () => {
     runner.manager.save.mockImplementation((input: MockSaveInput | MockSaveInput[]) => {
       if (Array.isArray(input)) {
         return Promise.resolve(
-          input.map(
-            (content: MockSaveInput): MockSavedEntity => ({
-              ...content,
-              id: 'mock-content-id',
-              createdAt: new Date(),
-            }),
-          ),
+          input.map((content: MockSaveInput): MockSavedEntity => ({
+            ...content,
+            id: 'mock-content-id',
+            createdAt: new Date(),
+          })),
         );
       }
 

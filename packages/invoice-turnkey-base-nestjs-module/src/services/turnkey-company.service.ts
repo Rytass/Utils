@@ -3,6 +3,7 @@ import { Repository } from 'typeorm';
 import { BaseTurnkeyCompanyEntity, BaseTurnkeyCompanyRepo } from '../models/turnkey-company.entity';
 import type { TurnkeyBaseModuleOptions } from '../typings/turnkey-base-module-options';
 import { TURNKEY_BASE_MODULE_OPTIONS } from '../typings/turnkey-base-providers';
+import { isScalarText } from '../utils/scalar-text';
 import { openSecret, sealSecret } from '../utils/secret-box';
 import { isTaxIdValid } from '../utils/tax-id';
 import { TurnkeyValidationCode, TurnkeyValidationError } from '../validation/turnkey-validation-error';
@@ -86,6 +87,10 @@ export class TurnkeyCompanyService {
 
     if (typeof input.name !== 'string' || !input.name.trim()) {
       throw invalidInput(TurnkeyValidationCode.INVALID_STATE, '請填寫營業人名稱', 'name');
+    }
+
+    if (!isScalarText(input.address)) {
+      throw invalidInput(TurnkeyValidationCode.INVALID_STATE, '地址需為字串', 'address');
     }
 
     // 繞送代碼（Turnkey 送方設定）最長 39 碼

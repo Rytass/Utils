@@ -29,27 +29,22 @@
       "outputs": ["{projectRoot}/lib"]
     },
     "test": {
-      "executor": "@nx/jest:jest",
+      "executor": "nx:run-commands",
       "options": {
-        "jestConfig": "jest.config.js",
-        "testPathPatterns": ["{projectRoot}"],
-        "passWithNoTests": true,
-        "codeCoverage": false
+        "cwd": "{workspaceRoot}",
+        "command": "jest --passWithNoTests --testPathPatterns={projectRoot}/"
       },
       "inputs": ["testing"],
       "cache": true
     },
     "test:watch": {
-      "executor": "@nx/jest:jest",
+      "executor": "nx:run-commands",
       "options": {
-        "jestConfig": "jest.config.js",
-        "testPathPatterns": ["{projectRoot}"],
-        "passWithNoTests": true,
-        "codeCoverage": false,
-        "watch": true
+        "cwd": "{workspaceRoot}",
+        "command": "jest --passWithNoTests --testPathPatterns={projectRoot}/ --watch"
       },
       "inputs": ["testing"],
-      "cache": true
+      "cache": false
     },
     "lint": {
       "executor": "nx:run-commands",
@@ -76,11 +71,11 @@
       "sharedGlobals"
     ],
     "testing": [
-      "{projectRoot}/__tests__/**/*.spec.ts",
-      "{projectRoot}/__mocks__/**/*.mock.ts",
-      "{projectRoot}/__fixtures__/**/*.ts",
+      "{projectRoot}/__tests__/**/*",
+      "{projectRoot}/__mocks__/**/*",
+      "{projectRoot}/__fixtures__/**/*",
       "{workspaceRoot}/jest.config.js",
-      "{workspaceRoot}/jest.setup.mjs",
+      "{workspaceRoot}/jest.setup.ts",
       "default"
     ],
     "linting": ["testing", "{workspaceRoot}/eslint.config.js"],

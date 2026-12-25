@@ -180,9 +180,9 @@ interface CtcLogisticsInterface<T> extends LogisticsInterface<T> {
 ### CtcLogistics (預設設定)
 
 ```typescript
-const CtcLogistics: CtcLogisticsInterface<CtcLogisticsStatus> = {
+// 不含 apiToken，使用時必須自行提供
+const CtcLogistics: Omit<CtcLogisticsInterface<CtcLogisticsStatus>, 'apiToken'> = {
   url: 'https://tms2.ctc-express.cloud/api/v1/customer/orders',
-  apiToken: 'YOUR_API_TOKEN',  // 需替換
   ignoreNotFound: true,
 };
 ```

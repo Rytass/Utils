@@ -13,18 +13,17 @@ const LOCAL_FILE_HEADER_SIGNATURE = 0x04034b50;
 const CENTRAL_DIRECTORY_SIGNATURE = 0x02014b50;
 const END_OF_CENTRAL_DIRECTORY_SIGNATURE = 0x06054b50;
 
-/** 標準 CRC-32（IEEE 802.3 多項式 0xEDB88320），逐位元運算，無需預算表。 */
+/** 每個 byte 值跑完 8 輪位元運算的結果，讓 `crc32` 每個 byte 只需查一次表。 */
+const CRC32_TABLE: Readonly<Uint32Array> = Uint32Array.from({ length: 256 }, (_, byte) =>
+  Array.from({ length: 8 }).reduce<number>(crc => (crc >>> 1) ^ (0xedb88320 & -(crc & 1)), byte),
+);
+
+/** 標準 CRC-32（IEEE 802.3 多項式 0xEDB88320），查表運算。 */
 export function crc32(data: Buffer): number {
   let crc = 0xffffffff;
 
   for (let i = 0; i < data.length; i++) {
-    crc ^= data[i];
-
-    for (let bit = 0; bit < 8; bit++) {
-      const mask = -(crc & 1);
-
-      crc = (crc >>> 1) ^ (0xedb88320 & mask);
-    }
+    crc = (crc >>> 8) ^ CRC32_TABLE[(crc ^ data[i]) & 0xff];
   }
 
   return (crc ^ 0xffffffff) >>> 0;
@@ -73,8 +72,6 @@ export function zipFiles(entries: readonly ZipEntry[], mtime: Date = new Date())
     localHeader.writeUInt16LE(nameBuffer.length, 26);
     localHeader.writeUInt16LE(0, 28); // extra field length
 
-    const localEntry = Buffer.concat([localHeader, nameBuffer, entry.content]);
-
     const centralHeader = Buffer.alloc(46);
 
     centralHeader.writeUInt32LE(CENTRAL_DIRECTORY_SIGNATURE, 0);
@@ -95,12 +92,12 @@ export function zipFiles(entries: readonly ZipEntry[], mtime: Date = new Date())
     centralHeader.writeUInt32LE(0, 38); // external file attributes
     centralHeader.writeUInt32LE(offset, 42); // relative offset of this entry's local header
 
-    localParts.push(localEntry);
-    centralParts.push(Buffer.concat([centralHeader, nameBuffer]));
-    offset += localEntry.length;
+    // 只收集參照、最後串接一次，避免大型資料檔在記憶體中被重複複製。
+    localParts.push(localHeader, nameBuffer, entry.content);
+    centralParts.push(centralHeader, nameBuffer);
+    offset += localHeader.length + nameBuffer.length + size;
   }
 
-  const localSection = Buffer.concat(localParts);
   const centralSection = Buffer.concat(centralParts);
 
   const eocd = Buffer.alloc(22);
@@ -111,10 +108,10 @@ export function zipFiles(entries: readonly ZipEntry[], mtime: Date = new Date())
   eocd.writeUInt16LE(entries.length, 8); // number of central directory records on this disk
   eocd.writeUInt16LE(entries.length, 10); // total number of central directory records
   eocd.writeUInt32LE(centralSection.length, 12); // size of central directory
-  eocd.writeUInt32LE(localSection.length, 16); // offset of start of central directory
+  eocd.writeUInt32LE(offset, 16); // offset of start of central directory
   eocd.writeUInt16LE(0, 20); // comment length
 
-  return Buffer.concat([localSection, centralSection, eocd]);
+  return Buffer.concat([...localParts, centralSection, eocd]);
 }
 
 /** 打包單一檔案為 STORED ZIP（`zipFiles` 的便利包裝）。 */

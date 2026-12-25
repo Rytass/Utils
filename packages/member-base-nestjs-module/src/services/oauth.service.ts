@@ -1,4 +1,6 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Optional } from '@nestjs/common';
+import { LINK_EXISTING_ACCOUNT } from '../typings/member-base.tokens';
+import type { LinkExistingAccountStrategy } from '../typings/authentication-provider.interface';
 import axios from 'axios';
 import { OAUTH2_PROVIDERS, RESOLVED_MEMBER_REPO } from '../typings/member-base-providers';
 import {
@@ -13,7 +15,12 @@ import { MemberOAuthRecordEntity, MemberOAuthRecordRepo } from '../models/member
 import { Repository } from 'typeorm';
 import { MemberBaseService } from './member-base.service';
 import { BaseMemberEntity } from '../models/base-member.entity';
+import { isMissing } from '../utils/is-missing';
 
+/**
+ * Back-channel code exchange. Direct callers of loginWith*Code must verify
+ * themselves that the same browser started the flow; the mounted controller does.
+ */
 @Injectable()
 export class OAuthService {
   constructor(
@@ -25,6 +32,9 @@ export class OAuthService {
     private readonly memberOAuthRecordRepo: Repository<MemberOAuthRecordEntity>,
     @Inject(MemberBaseService)
     private readonly memberBaseService: MemberBaseService,
+    @Optional()
+    @Inject(LINK_EXISTING_ACCOUNT)
+    private readonly linkExistingAccount: LinkExistingAccountStrategy = false,
   ) {}
 
   async getGoogleOAuthLoginUrl(): Promise<string> {
@@ -117,7 +127,7 @@ export class OAuthService {
       throw new BadRequestException('Email not verified');
     }
 
-    const tokenPair = await this.loginWithOAuthIdentifier('google', data.email.toLowerCase());
+    const tokenPair = await this.loginWithOAuthIdentifier('google', data.email.toLowerCase(), true);
 
     return {
       ...tokenPair,
@@ -145,7 +155,7 @@ export class OAuthService {
       `https://graph.facebook.com/me?fields=id,name,email&access_token=${access_token}`,
     );
 
-    const tokenPair = await this.loginWithOAuthIdentifier('facebook', data.email.toLowerCase());
+    const tokenPair = await this.loginWithOAuthIdentifier('facebook', data.email?.toLowerCase());
 
     return {
       ...tokenPair,
@@ -174,7 +184,17 @@ export class OAuthService {
     };
   }
 
-  private async loginWithOAuthIdentifier(channel: string, identifier: string): Promise<TokenPairDto> {
+  private async loginWithOAuthIdentifier(
+    channel: string,
+    identifier: string | undefined,
+    verified = false,
+  ): Promise<TokenPairDto> {
+    // With no identifier the account lookup below has no condition left and
+    // would sign in as the first member of the table.
+    if (isMissing(identifier) || identifier === '') {
+      throw new BadRequestException('OAuth2 provider returned no account identifier');
+    }
+
     const context = { channel, identity: { channel, identifier } };
 
     const qb = this.memberOAuthRecordRepo.createQueryBuilder('oauthRecords');
@@ -197,10 +217,13 @@ export class OAuthService {
       });
 
       if (existedUnbindMember) {
+        const mayLink = this.linkExistingAccount === true || (this.linkExistingAccount === 'verified-only' && verified);
+
         // See AuthenticationGateway.linkToExistingAccount.
         if (
-          this.memberBaseService.loginGate &&
-          !(await this.memberBaseService.loginGate.allowsAutomaticLink(existedUnbindMember.id))
+          !mayLink ||
+          (this.memberBaseService.loginGate &&
+            !(await this.memberBaseService.loginGate.allowsAutomaticLink(existedUnbindMember.id)))
         ) {
           throw new ExternalIdentityNotLinkedError();
         }

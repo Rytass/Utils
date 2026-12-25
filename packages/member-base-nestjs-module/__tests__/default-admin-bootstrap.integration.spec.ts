@@ -2,10 +2,8 @@ import { Logger } from '@nestjs/common';
 import { Enforcer, newEnforcer, newModelFromString } from 'casbin';
 import { Repository } from 'typeorm';
 import { DefaultAdminBootstrapService } from '../src/services/default-admin-bootstrap.service';
-import { PasswordValidatorService } from '../src/services/password-validator.service';
 import { MemberBaseService } from '../src/services/member-base.service';
 import { BaseMemberEntity } from '../src/models/base-member.entity';
-import { MemberPasswordHistoryEntity } from '../src/models/member-password-history.entity';
 import { createDefaultPermissionChecker } from '../src/constants/default-permission-checker';
 import { CASBIN_MODEL } from '../src/constants/casbin-models/rbac-with-domains';
 import { DEFAULT_CASBIN_DOMAIN } from '../src/constants/default-casbin-domain';
@@ -17,21 +15,6 @@ const OTHER_ID = '00000000-0000-0000-0000-0000000000bb';
 // Real (in-memory) Casbin enforcer using the shipped RBAC-with-domains model.
 const createRealEnforcer = (): Promise<Enforcer> => newEnforcer(newModelFromString(CASBIN_MODEL));
 
-// Real password validator under the default policy (uppercase + lowercase + digit,
-// min length 8, no history/age checks -> no DB access).
-const createRealPasswordValidator = (): PasswordValidatorService =>
-  new PasswordValidatorService(
-    true,
-    true,
-    true,
-    false,
-    8,
-    undefined,
-    undefined,
-    {} as unknown as Repository<MemberPasswordHistoryEntity>,
-    undefined,
-  );
-
 describe('DefaultAdminBootstrapService — integration with real Casbin', () => {
   beforeEach(() => {
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
@@ -42,16 +25,12 @@ describe('DefaultAdminBootstrapService — integration with real Casbin', () => 
 
   it('grants a real super-admin grouping and the real default checker then allows the admin for ANY action', async () => {
     const enforcer = await createRealEnforcer();
-    const passwordValidator = createRealPasswordValidator();
 
     // A non-admin member with a single concrete policy (to prove normal enforcement still works).
     await enforcer.addPolicy(OTHER_ID, DEFAULT_CASBIN_DOMAIN, 'doc', 'read');
 
-    let registeredPassword: string | null = null;
     const memberBaseService = {
-      register: jest.fn(async (account: string, password: string) => {
-        registeredPassword = password;
-
+      register: jest.fn(async (account: string) => {
         const member = new BaseMemberEntity();
 
         member.id = ADMIN_ID;
@@ -65,20 +44,15 @@ describe('DefaultAdminBootstrapService — integration with real Casbin', () => 
 
     const service = new DefaultAdminBootstrapService(
       'root',
-      null, // no password -> generate a compliant one
+      'Str0ngPass',
       baseMemberRepo,
       enforcer,
       memberBaseService,
-      passwordValidator,
       SUPER_ADMIN_ROLE,
       DEFAULT_CASBIN_DOMAIN,
     );
 
     await service.onApplicationBootstrap();
-
-    // The generated password really satisfies the real policy validator.
-    expect(registeredPassword).not.toBeNull();
-    expect(await passwordValidator.validatePassword(registeredPassword as unknown as string)).toBe(true);
 
     // The grouping policy was really written to the enforcer.
     expect(await enforcer.hasGroupingPolicy(ADMIN_ID, SUPER_ADMIN_ROLE, DEFAULT_CASBIN_DOMAIN)).toBe(true);
@@ -117,7 +91,6 @@ describe('DefaultAdminBootstrapService — integration with real Casbin', () => 
       baseMemberRepo,
       enforcer,
       memberBaseService,
-      createRealPasswordValidator(),
       SUPER_ADMIN_ROLE,
       DEFAULT_CASBIN_DOMAIN,
     );

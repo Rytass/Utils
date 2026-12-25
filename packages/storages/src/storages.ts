@@ -26,6 +26,28 @@ export interface StorageInterface {
 
 const MIN_BUFFER_LENGTH = 16;
 
+// file-type 22 renamed these MIME types; keep reporting the values this package has always stored and returned.
+const LEGACY_MIME_TYPES: Readonly<Record<string, string>> = {
+  'application/lzip': 'application/x-lzip',
+  'application/x-ms-shortcut': 'application/x.ms.shortcut',
+  'application/x-ft-apple.alias': 'application/x.apple.alias',
+  'application/x-ft-fbx': 'application/x.autodesk.fbx',
+  'application/x-ft-draco': 'application/vnd.google.draco',
+};
+
+const toLegacyFileType = (result: FileTypeResult | undefined): FileTypeResult | undefined => {
+  const legacyMime = result ? LEGACY_MIME_TYPES[result.mime] : undefined;
+
+  return result && legacyMime ? { ...result, mime: legacyMime as FileTypeResult['mime'] } : result;
+};
+
+const detectBufferType = async (buffer: Buffer): Promise<FileTypeResult | undefined> =>
+  toLegacyFileType(await fileTypeFromBuffer(buffer));
+
+// Below this size every chunk triggers a detection; beyond it the sample has to double before the next one,
+// so detecting an unrecognized (e.g. plain text) stream stays linear instead of quadratic.
+const EAGER_DETECTION_LENGTH = 64 * 1024;
+
 export class Storage<O extends Record<string, unknown> = Record<string, unknown>> implements StorageInterface {
   readonly converterManager: ConverterManager;
 
@@ -38,7 +60,7 @@ export class Storage<O extends Record<string, unknown> = Record<string, unknown>
 
   public getExtension(file: InputFile): Promise<FileTypeResult | undefined> {
     if (file instanceof Buffer) {
-      return fileTypeFromBuffer(file);
+      return detectBufferType(file);
     }
 
     return new Promise((resolve, reject) => {
@@ -57,12 +79,15 @@ export class Storage<O extends Record<string, unknown> = Record<string, unknown>
 
       (file as Readable).pipe(extensionStream);
 
-      fileTypeFromStream(extensionStream).then(resolve, reject);
+      // file-type 22 only reads web streams
+      fileTypeFromStream(Readable.toWeb(extensionStream) as Parameters<typeof fileTypeFromStream>[0])
+        .then(toLegacyFileType)
+        .then(resolve, reject);
     });
   }
 
   async getBufferFilename(buffer: Buffer): Promise<[string, string | undefined]> {
-    const extension = await fileTypeFromBuffer(buffer);
+    const extension = await detectBufferType(buffer);
 
     return [
       `${createHash(this.hashAlgorithm).update(buffer).digest('hex')}${extension?.ext ? `.${extension.ext}` : ''}`,
@@ -90,46 +115,59 @@ export class Storage<O extends Record<string, unknown> = Record<string, unknown>
       const getStreamFileType = new Promise<FileTypeResult | undefined>(subResolve => {
         let resolved = false;
         let isEnd = false;
+        let totalLength = 0;
+        let detectedLength = 0;
+        let nextDetectionLength = MIN_BUFFER_LENGTH;
+        let pendingDetections = 0;
 
         const bufferStorage: Buffer[] = [];
-        const waitingTasks: boolean[] = [];
+
+        const done = (result: FileTypeResult | undefined): void => {
+          resolved = true;
+          bufferStorage.length = 0;
+
+          subResolve(result);
+        };
+
+        const detect = (): void => {
+          detectedLength = totalLength;
+          pendingDetections += 1;
+
+          detectBufferType(Buffer.concat(bufferStorage))
+            .then(result => {
+              pendingDetections -= 1;
+
+              if (resolved) return;
+
+              if (result || (isEnd && pendingDetections === 0)) done(result);
+            })
+            // a detection failure would otherwise be an unhandled rejection that leaves the promise pending
+            .catch(reject);
+        };
 
         extensionStream.on('data', (buffer: Buffer) => {
           if (resolved) return;
 
           bufferStorage.push(buffer);
+          totalLength += buffer.length;
 
-          const targetBuffer = Buffer.concat(bufferStorage);
+          if (totalLength < nextDetectionLength) return;
 
-          if (targetBuffer.length >= MIN_BUFFER_LENGTH) {
-            const taskIndex = waitingTasks.length;
+          nextDetectionLength = totalLength < EAGER_DETECTION_LENGTH ? totalLength + 1 : totalLength * 2;
 
-            waitingTasks.push(true);
-
-            fileTypeFromBuffer(targetBuffer)
-              .then(result => {
-                waitingTasks[taskIndex] = false;
-
-                if (!result && !isEnd) return;
-
-                resolved = true;
-
-                subResolve(result);
-              })
-              // a detection failure would otherwise be an unhandled rejection that leaves the promise pending
-              .catch(reject);
-          } else {
-            waitingTasks.push(false);
-          }
+          detect();
         });
 
         extensionStream.on('end', () => {
           isEnd = true;
 
-          if (waitingTasks.every(task => !task) && !resolved) {
-            resolved = true;
+          if (resolved) return;
 
-            subResolve(undefined);
+          // the last detection has to see the whole content, matching getBufferFilename()
+          if (totalLength >= MIN_BUFFER_LENGTH && totalLength > detectedLength) {
+            detect();
+          } else if (pendingDetections === 0) {
+            done(undefined);
           }
         });
       });

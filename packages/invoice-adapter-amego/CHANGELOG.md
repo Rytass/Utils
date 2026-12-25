@@ -3,6 +3,24 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.4.0](https://github.com/Rytass/Utils/compare/%40rytass%2Finvoice-adapter-amego%400.3.1...%40rytass%2Finvoice-adapter-amego%400.4.0) (2026-12-24)
+
+- fix(invoice-adapter-amego)!: use Asia/Taipei for every provider date ([2ecce55](https://github.com/Rytass/Utils/commit/2ecce550e91f114d9a9d6fefa3b665ab0258a911))
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+
+### BREAKING CHANGES
+
+- dates are read and written as Asia/Taipei on every host. Hosts already in Taipei
+  see no change. On other hosts, stored dates from earlier versions are off by the host offset.
+  Correct stored issuedOn values before voiding or allowing those invoices.
+- Node.js 20 is no longer supported.
+
+## [0.3.1](https://github.com/Rytass/Utils/compare/%40rytass%2Finvoice-adapter-amego%400.3.0...%40rytass%2Finvoice-adapter-amego%400.3.1) (2026-12-24)
+
+### Bug Fixes
+
+- **invoice-adapter-amego:** keep nowAmount consistent across allowances ([6b90f27](https://github.com/Rytass/Utils/commit/6b90f27efed6826c5d2737f214c0dc43c2aa84db))
+
 # [0.3.0](https://github.com/Rytass/Utils/compare/@rytass/invoice-adapter-amego@0.2.16...@rytass/invoice-adapter-amego@0.3.0) (2026-08-02)
 
 ### Bug Fixes

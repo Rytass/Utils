@@ -31,16 +31,14 @@ export class WarehouseMapService {
 
     const mapData: MapData = {
       id: locationId,
-      backgrounds: backgrounds.map(
-        (bg): MapBackground => ({
-          id: bg.id,
-          filename: bg.filename,
-          x: bg.x,
-          y: bg.y,
-          height: bg.height,
-          width: bg.width,
-        }),
-      ),
+      backgrounds: backgrounds.map((bg): MapBackground => ({
+        id: bg.id,
+        filename: bg.filename,
+        x: bg.x,
+        y: bg.y,
+        height: bg.height,
+        width: bg.width,
+      })),
       ranges: ranges.map((range): MapRectangleRange | MapPolygonRange => {
         const base = {
           id: range.id,

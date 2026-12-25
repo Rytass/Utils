@@ -3723,6 +3723,8 @@ const alerts = {
 
 ### Version Compatibility
 
+The current release requires Node.js 22.15 or later.
+
 | WMS Module Version | NestJS | TypeORM | Node.js | Database |
 |-------------------|--------|---------|---------|----------|
 | 2.x | ^10.0.0 | ^0.3.0 | ≥18 | PostgreSQL 13+ |

@@ -48,15 +48,15 @@ const results = await logistics.trace(['800978442950', '903404283301']);
 
 ### 中華宅配追蹤與建單
 
-> **⚠️ 安全警告**：預設的 `CtcLogistics` 配置包含測試用的 API Token，**請勿用於生產環境**。務必使用您自己的 API Token。
+> `CtcLogistics` 只含端點與預設選項，不含 `apiToken`；未提供時建構子會拋錯。
 
 ```typescript
 import { CtcLogisticsService, CtcLogistics } from '@rytass/logistics-adapter-ctc';
 
-// 使用預設設定（必須替換 apiToken）
+// 使用預設設定並提供自己的 apiToken
 const logistics = new CtcLogisticsService({
   ...CtcLogistics,
-  apiToken: process.env.CTC_API_TOKEN!, // ⚠️ 必須替換為您的 API Token
+  apiToken: process.env.CTC_API_TOKEN!,
 });
 
 // 追蹤包裹

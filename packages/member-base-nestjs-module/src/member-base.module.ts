@@ -39,7 +39,6 @@ import { AuthenticationGateway } from './services/authentication-gateway.service
 import { PasswordAuthProvider } from './providers/password-auth.provider';
 import { createRedirectAuthController } from './controllers/redirect-auth.controller';
 import { DEFAULT_REDIRECT_AUTH_ROUTE_PREFIX } from './typings/redirect-auth.options';
-import type { Controller } from '@nestjs/common/interfaces';
 
 const providers = [
   ...OptionProviders,
@@ -98,7 +97,7 @@ const controllers = [OAuthCallbacksController];
  * default would put two public endpoints on every application that imports this
  * module, which is the mistake `OidcAdminController` made and 0.8.0 corrected.
  */
-const resolveControllers = (routePrefix: string | null): Type<Controller>[] =>
+const resolveControllers = (routePrefix: string | null): Type<unknown>[] =>
   routePrefix === null ? controllers : [...controllers, createRedirectAuthController(routePrefix)];
 
 /**

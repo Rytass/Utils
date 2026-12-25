@@ -390,4 +390,22 @@ describe('SMSServiceEvery8D', () => {
 
     expect(smsService.send([])).rejects.toThrow();
   });
+
+  it('should group recipients by message and keep their order', async () => {
+    post.mockReset();
+    post.mockImplementation(async () => ({ data: '80.00,2,2,0,batch' }));
+
+    const results = await smsService.send([
+      { mobile: '0969-999-991', text: 'A' },
+      { mobile: '0969999992', text: 'B' },
+      { mobile: '+886969999993', text: 'A' },
+    ]);
+
+    expect(post.mock.calls.map(([, body]) => new URLSearchParams(body as string).get('DEST'))).toEqual([
+      '0969999991,0969999993',
+      '0969999992',
+    ]);
+
+    expect(results.map(result => result.mobile)).toEqual(['0969999991', '0969999992', '0969999993']);
+  });
 });

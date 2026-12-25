@@ -1,4 +1,4 @@
-import React, { FC, ReactNode, useState, memo } from 'react';
+import React, { FC, ReactNode, useState, useEffect, useRef, memo } from 'react';
 import { Modal, cx } from '@mezzanine-ui/react';
 import { DialogContextProvider } from './DialogContext';
 import { DialogConfigType } from './typing';
@@ -24,20 +24,23 @@ const DialogProvider: FC<{ children?: ReactNode }> = ({ children }) => {
     confirmText = '確認',
   } = dialogConfig;
 
+  const resetTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(() => (): void => clearTimeout(resetTimer.current), []);
+
   const openDialog = (config: DialogConfigType): void => {
+    // A dialog opened while the previous one is still fading out must keep its config.
+    clearTimeout(resetTimer.current);
     setOpen(true);
     setDialogConfig(config);
   };
 
-  const handleCloseDialog = async (): Promise<void> => {
+  const handleCloseDialog = (): void => {
     setOpen(false);
 
     // Wait animation end then reset
-    await new Promise<void>((r): void => {
-      setTimeout(r, 250);
-    });
-
-    setDialogConfig({});
+    clearTimeout(resetTimer.current);
+    resetTimer.current = setTimeout(() => setDialogConfig({}), 250);
   };
 
   const handleResolveActions = (status: boolean): void => {

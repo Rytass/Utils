@@ -490,6 +490,8 @@ enum BaseAction {
 }
 ```
 
+`createArticle`／`updateArticle` 除 `CREATE`／`UPDATE` 外，帶 `submitted: true` 需 `SUBMIT`、帶 `releasedAt` 需 `RELEASE`、帶 `signatureLevel` 需 `APPROVE`；`enableGlobalGuard: false` 時不檢查。
+
 ---
 
 ## Complete Example

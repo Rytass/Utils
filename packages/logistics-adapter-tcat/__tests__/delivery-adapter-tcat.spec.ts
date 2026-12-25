@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { ErrorCode, LogisticsError } from '@rytass/logistics';
+import { ErrorCode } from '@rytass/logistics';
 import { TCatLogisticsService, TCatLogistics, TCatLogisticsStatusHistory, TCatLogisticsStatus } from '../src';
 import { TraceCases } from './delivery-adapter-tcat-config.config';
 
@@ -8,7 +8,7 @@ describe('delivery-adapter-tcat', () => {
   const traceUrl = (id: string): string =>
     `https://www.t-cat.com.tw/Inquire/TraceDetail.aspx?BillID=${id}&ReturnUrl=Trace.aspx`;
 
-  it('should trace single logistic', () => {
+  it('should trace single logistic', async () => {
     const logistics = new TCatLogisticsService(TCatLogistics);
     const [logisticId] = Object.keys(TraceCases);
     const [resultPage] = Object.values(TraceCases);
@@ -19,7 +19,7 @@ describe('delivery-adapter-tcat', () => {
       return { data: resultPage };
     });
 
-    logistics.trace(logisticId).then(responses => {
+    await logistics.trace(logisticId).then(responses => {
       responses.map(response => {
         expect(response.logisticsId).toEqual(logisticId);
         (response.statusHistory as TCatLogisticsStatusHistory<TCatLogisticsStatus>[]).map((history, index) => {
@@ -50,7 +50,7 @@ describe('delivery-adapter-tcat', () => {
     });
   });
 
-  it('should trace multiple logistics', () => {
+  it('should trace multiple logistics', async () => {
     const logistics = new TCatLogisticsService({
       ...TCatLogistics,
       ignoreNotFound: true,
@@ -66,7 +66,7 @@ describe('delivery-adapter-tcat', () => {
       };
     });
 
-    logistics.trace(logisticIds).then(responses => {
+    await logistics.trace(logisticIds).then(responses => {
       responses.map(response => {
         switch (response.logisticsId) {
           case '800978442950':
@@ -129,7 +129,7 @@ describe('delivery-adapter-tcat', () => {
     });
   });
 
-  it('should throw not found error', () => {
+  it('should throw not found error', async () => {
     const logistics = new TCatLogisticsService(TCatLogistics);
     const _logisticId = 'notExsited';
 
@@ -139,8 +139,36 @@ describe('delivery-adapter-tcat', () => {
       return { data: TraceCases['notExisted'] };
     });
 
-    logistics.trace('notExisted').catch((error: LogisticsError) => {
-      expect(error.code).toEqual(ErrorCode.NOT_FOUND_ERROR);
+    await expect(logistics.trace('notExisted')).rejects.toMatchObject({ code: ErrorCode.NOT_FOUND_ERROR });
+    expect.assertions(2);
+  });
+
+  it('should percent-encode the logistics id in the trace URL', async () => {
+    const logistics = new TCatLogisticsService({ ...TCatLogistics, ignoreNotFound: true });
+
+    get.mockReset();
+    get.mockResolvedValueOnce({ data: '' });
+
+    await logistics.trace('1&ReturnUrl=https://evil.example#');
+
+    expect(get).toHaveBeenCalledWith(traceUrl('1%26ReturnUrl%3Dhttps%3A%2F%2Fevil.example%23'));
+  });
+
+  it('should parse each page once and keep the input order', async () => {
+    const statusMap = jest.fn((_html: string, id: string) => [{ date: id, status: 'DELIVERED' as const }]);
+    const logistics = new TCatLogisticsService({ ...TCatLogistics, statusMap });
+
+    get.mockReset();
+    get.mockImplementation(async url => {
+      // The first id answers last.
+      if (url.includes('BillID=first')) await new Promise(resolve => setTimeout(resolve, 20));
+
+      return { data: '' };
     });
+
+    const result = await logistics.trace(['first', 'second']);
+
+    expect(result.map(response => response.logisticsId)).toEqual(['first', 'second']);
+    expect(statusMap).toHaveBeenCalledTimes(2);
   });
 });

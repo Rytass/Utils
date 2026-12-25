@@ -1,6 +1,6 @@
 {
   "name": "@rytass/sms",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Rytass Utils SMS Gateway",
   "keywords": [
     "rytass",
@@ -22,5 +22,8 @@
   },
   "bugs": {
     "url": "https://github.com/Rytass/Utils/issues"
+  },
+  "engines": {
+    "node": ">=22.15.0"
   }
 }

@@ -5,9 +5,7 @@ import js from '@eslint/js';
 import typescriptEslintPlugin from '@typescript-eslint/eslint-plugin';
 import typescriptEslintParser from '@typescript-eslint/parser';
 import prettierPlugin from 'eslint-plugin-prettier';
-import reactPlugin from 'eslint-plugin-react';
 import reactHooksPlugin from 'eslint-plugin-react-hooks';
-import importPlugin from 'eslint-plugin-import';
 import { fileURLToPath } from 'url';
 import path from 'path';
 
@@ -67,7 +65,6 @@ js.configs.recommended, // JavaScript files
   },
   plugins: {
     prettier: prettierPlugin,
-    react: reactPlugin,
     'react-hooks': reactHooksPlugin,
   },
   rules: {
@@ -107,7 +104,6 @@ js.configs.recommended, // JavaScript files
   plugins: {
     '@typescript-eslint': typescriptEslintPlugin,
     prettier: prettierPlugin,
-    react: reactPlugin,
     'react-hooks': reactHooksPlugin,
   },
   rules: {

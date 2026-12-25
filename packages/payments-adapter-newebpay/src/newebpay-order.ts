@@ -41,6 +41,8 @@ export class NewebPayOrder<OCM extends NewebPayCommitMessage = NewebPayCommitMes
 
   private _pendingRefundAmount: number | undefined;
 
+  private _isRefunding = false;
+
   constructor(
     options: NewebPayPrepareOrderInit<OCM> | NewebPayOrderFromServerInit<OCM>,
     additionalInfo?: AdditionalInfo<OCM>,
@@ -80,6 +82,27 @@ export class NewebPayOrder<OCM extends NewebPayCommitMessage = NewebPayCommitMes
     this._additionalInfo = additionalInfo;
   }
 
+  // 只推進尚未送出的訂單，避免讀取 getter 讓已取得付款資訊或已結束的訂單倒退回可再次 commit 的狀態
+  private markPreCommit(): void {
+    if (this._state === OrderState.INITED) {
+      this._state = OrderState.PRE_COMMIT;
+    }
+  }
+
+  private async withRefundLock(task: () => Promise<void>): Promise<void> {
+    if (this._isRefunding) {
+      throw new Error('Order refunding.');
+    }
+
+    this._isRefunding = true;
+
+    try {
+      await task();
+    } finally {
+      this._isRefunding = false;
+    }
+  }
+
   get id(): string {
     return this._id;
   }
@@ -97,7 +120,7 @@ export class NewebPayOrder<OCM extends NewebPayCommitMessage = NewebPayCommitMes
       throw new Error('Finished order cannot get submit form data');
     }
 
-    this._state = OrderState.PRE_COMMIT;
+    this.markPreCommit();
 
     return this._makePayload!;
   }
@@ -107,7 +130,7 @@ export class NewebPayOrder<OCM extends NewebPayCommitMessage = NewebPayCommitMes
       throw new Error('Finished order cannot get submit form url');
     }
 
-    this._state = OrderState.PRE_COMMIT;
+    this.markPreCommit();
 
     return `<!DOCTYPE html>
 <html>
@@ -128,7 +151,7 @@ export class NewebPayOrder<OCM extends NewebPayCommitMessage = NewebPayCommitMes
   }
 
   get checkoutURL(): string {
-    this._state = OrderState.PRE_COMMIT;
+    this.markPreCommit();
 
     if (!this._gateway._server) {
       throw new Error('To use automatic checkout server, please initial payment with `withServer` options.');
@@ -239,6 +262,10 @@ export class NewebPayOrder<OCM extends NewebPayCommitMessage = NewebPayCommitMes
   }
 
   async cancelRefund(amount?: number): Promise<void> {
+    await this.withRefundLock(() => this.executeCancelRefund(amount));
+  }
+
+  private async executeCancelRefund(amount?: number): Promise<void> {
     const ai = this.additionalInfo as NewebPayAdditionInfoCreditCard | undefined;
 
     const refundedSoFar = this.totalPrice - (ai?.remainingBalance ?? this.totalPrice);
@@ -279,6 +306,10 @@ export class NewebPayOrder<OCM extends NewebPayCommitMessage = NewebPayCommitMes
   }
 
   async refund(amount?: number): Promise<void> {
+    await this.withRefundLock(() => this.executeRefund(amount));
+  }
+
+  private async executeRefund(amount?: number): Promise<void> {
     const additionalInfo = this.additionalInfo as NewebPayAdditionInfoCreditCard | undefined;
 
     const remainingBalance = additionalInfo?.remainingBalance ?? this.totalPrice;

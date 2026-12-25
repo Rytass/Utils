@@ -43,5 +43,15 @@ export class BankProAllowance implements InvoiceAllowance<BankProPaymentItem> {
     this.invalidOn = options.invalidOn ?? null;
   }
 
-  invalid: () => void;
+  invalid: () => void = () => {
+    if (this.status === InvoiceAllowanceState.INVALID) return;
+
+    this.status = InvoiceAllowanceState.INVALID;
+    this.invalidOn = new Date();
+
+    // Only restore the amount if this allowance was deducted from the parent invoice
+    if (this.parentInvoice.allowances.includes(this)) {
+      this.parentInvoice.nowAmount += this.allowancePrice;
+    }
+  };
 }

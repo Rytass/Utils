@@ -136,5 +136,5 @@ Journal Import specific and must not be reused for other ESS jobs**.
 
 ## Requirements
 
-- Node.js 18+ (uses built-in `fetch`, `Buffer`, `URLSearchParams`)
+- Node.js 22.15+ (uses built-in `fetch`, `Buffer`, `URLSearchParams`)
 - No runtime dependencies

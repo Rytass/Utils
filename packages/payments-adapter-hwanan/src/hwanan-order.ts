@@ -9,6 +9,9 @@ import {
   HwaNanCreditCardCommitMessage,
 } from './typings';
 
+// Only the quote can end a double-quoted attribute; leaving "&" alone keeps submitted values unchanged
+const escapeAttribute = (value: unknown): string => String(value).replace(/"/g, '&quot;');
+
 export class HwaNanOrder<OCM extends HwaNanCommitMessage = HwaNanCreditCardCommitMessage> implements Order<OCM> {
   private readonly _id: string;
 
@@ -116,9 +119,9 @@ export class HwaNanOrder<OCM extends HwaNanCommitMessage = HwaNanCreditCardCommi
     <title>Payment Submit Form</title>
   </head>
   <body>
-    <form action="${this._gateway.checkoutActionUrl}" method="POST">
+    <form action="${escapeAttribute(this._gateway.checkoutActionUrl)}" method="POST">
       ${Object.entries(this.form)
-        .map(([key, value]) => `<input name="${key}" value="${value}" type="hidden" />`)
+        .map(([key, value]) => `<input name="${key}" value="${escapeAttribute(value)}" type="hidden" />`)
         .join('\n')}
     </form>
     <script>

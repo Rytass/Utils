@@ -57,6 +57,8 @@ import {
 import { ECPayInvoice } from './ecpay-invoice';
 import { ECPayInvoiceAllowance } from './ecpay-allowance';
 
+const TAIPEI_TIME_ZONE = 'Asia/Taipei';
+
 export class ECPayInvoiceGateway implements InvoiceGateway<ECPayPaymentItem, ECPayInvoice, ECPayInvoiceQueryOptions> {
   private readonly revision = '3.0.0';
   private readonly aesIv: string = 'q9jcZX8Ib9LM8wYk';
@@ -330,7 +332,9 @@ export class ECPayInvoiceGateway implements InvoiceGateway<ECPayPaymentItem, ECP
 
       return new ECPayInvoice({
         items: options.items,
-        issuedOn: DateTime.fromFormat(payload.InvoiceDate, 'yyyy-MM-dd+HH:mm:ss').toJSDate(),
+        issuedOn: DateTime.fromFormat(payload.InvoiceDate, 'yyyy-MM-dd+HH:mm:ss', {
+          zone: TAIPEI_TIME_ZONE,
+        }).toJSDate(),
         invoiceNumber: payload.InvoiceNo,
         randomCode: payload.RandomNumber,
         orderId: options.orderId,
@@ -355,7 +359,7 @@ export class ECPayInvoiceGateway implements InvoiceGateway<ECPayPaymentItem, ECP
         Data: this.encrypt<ECPayInvoiceVoidRequestBody>({
           MerchantID: this.merchantId,
           InvoiceNo: invoice.invoiceNumber,
-          InvoiceDate: DateTime.fromJSDate(invoice.issuedOn).toFormat('yyyy-MM-dd'),
+          InvoiceDate: DateTime.fromJSDate(invoice.issuedOn, { zone: TAIPEI_TIME_ZONE }).toFormat('yyyy-MM-dd'),
           Reason: options.reason,
         }),
       }),
@@ -402,7 +406,7 @@ export class ECPayInvoiceGateway implements InvoiceGateway<ECPayPaymentItem, ECP
         Data: this.encrypt<ECPayInvoiceAllowanceRequestBody>({
           MerchantID: this.merchantId,
           InvoiceNo: invoice.invoiceNumber,
-          InvoiceDate: DateTime.fromJSDate(invoice.issuedOn).toFormat('yyyy-MM-dd'),
+          InvoiceDate: DateTime.fromJSDate(invoice.issuedOn, { zone: TAIPEI_TIME_ZONE }).toFormat('yyyy-MM-dd'),
           AllowanceNotify: ((): 'S' | 'E' | 'A' | 'N' => {
             if (options?.notifyEmail) {
               if (options?.notifyPhone) {
@@ -463,7 +467,9 @@ export class ECPayInvoiceGateway implements InvoiceGateway<ECPayPaymentItem, ECP
       const allowance = new ECPayInvoiceAllowance({
         allowanceNumber: payload.IA_Allow_No,
         allowancePrice: totalAmount,
-        allowancedOn: DateTime.fromFormat(payload.IA_Date, 'yyyy-MM-dd HH:mm:ss').toJSDate(),
+        allowancedOn: DateTime.fromFormat(payload.IA_Date, 'yyyy-MM-dd HH:mm:ss', {
+          zone: TAIPEI_TIME_ZONE,
+        }).toJSDate(),
         remainingAmount: payload.IA_Remain_Allowance_Amt,
         items: allowanceItems,
         parentInvoice: invoice,
@@ -531,7 +537,7 @@ export class ECPayInvoiceGateway implements InvoiceGateway<ECPayPaymentItem, ECP
               }
             : {
                 InvoiceNo: options.invoiceNumber,
-                InvoiceDate: DateTime.fromJSDate(options.issuedOn).toFormat('yyyy-MM-dd'),
+                InvoiceDate: DateTime.fromJSDate(options.issuedOn, { zone: TAIPEI_TIME_ZONE }).toFormat('yyyy-MM-dd'),
               }),
         }),
       }),
@@ -567,7 +573,9 @@ export class ECPayInvoiceGateway implements InvoiceGateway<ECPayPaymentItem, ECP
           })(item.ItemTaxType),
           remark: item.ItemRemark,
         })),
-        issuedOn: DateTime.fromFormat(payload.IIS_Create_Date, 'yyyy-MM-dd+HH:mm:ss').toJSDate(),
+        issuedOn: DateTime.fromFormat(payload.IIS_Create_Date, 'yyyy-MM-dd+HH:mm:ss', {
+          zone: TAIPEI_TIME_ZONE,
+        }).toJSDate(),
         isVoid: payload.IIS_Invalid_Status === '1',
         invoiceNumber: payload.IIS_Number,
         randomCode: payload.IIS_Random_Number,
@@ -621,7 +629,11 @@ export class ECPayInvoiceGateway implements InvoiceGateway<ECPayPaymentItem, ECP
     );
 
     if (data.TransCode === ECPAY_INVOICE_SUCCESS_CODE) {
-      return data.Data.InvoiceData.map(
+      // ECPay encrypts `Data` on its other endpoints; accept the encrypted string here too
+      const payload =
+        typeof data.Data === 'string' ? this.decrypt<ECPayQueryListInvoiceResponse['Data']>(data.Data) : data.Data;
+
+      return payload.InvoiceData.map(
         invoice =>
           new ECPayInvoice({
             items: [
@@ -649,7 +661,9 @@ export class ECPayInvoiceGateway implements InvoiceGateway<ECPayPaymentItem, ECP
                 remark: '',
               },
             ],
-            issuedOn: DateTime.fromFormat(invoice.IIS_Create_Date, 'yyyy-MM-dd HH:mm:ss').toJSDate(),
+            issuedOn: DateTime.fromFormat(invoice.IIS_Create_Date, 'yyyy-MM-dd HH:mm:ss', {
+              zone: TAIPEI_TIME_ZONE,
+            }).toJSDate(),
             isVoid: invoice.IIS_Invalid_Status === '1',
             invoiceNumber: invoice.IIS_Number,
             randomCode: ECPAY_RANDOM_CODE,

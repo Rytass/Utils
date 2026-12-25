@@ -3,7 +3,6 @@ import { Repository } from 'typeorm';
 import { Enforcer } from 'casbin';
 import { BaseMemberEntity } from '../models/base-member.entity';
 import { MemberBaseService } from './member-base.service';
-import { PasswordValidatorService } from './password-validator.service';
 import {
   CASBIN_ENFORCER,
   DEFAULT_ADMIN_ACCOUNT,
@@ -14,12 +13,10 @@ import {
 } from '../typings/member-base.tokens';
 import { MemberAlreadyExistedError } from '../constants/errors/base.error';
 
-const GENERATE_PASSWORD_MAX_ATTEMPTS = 20;
-
 // Seeds a default administrator on application startup when `defaultAdminAccount`
 // is configured. Idempotent: if the account already exists it does nothing. When
-// no `defaultAdminPassword` is supplied, a policy-compliant password is generated
-// and logged exactly once (at creation time).
+// no `defaultAdminPassword` is supplied, no account is created: a generated
+// password could only reach the operator through the log.
 @Injectable()
 export class DefaultAdminBootstrapService implements OnApplicationBootstrap {
   constructor(
@@ -33,8 +30,6 @@ export class DefaultAdminBootstrapService implements OnApplicationBootstrap {
     private readonly enforcer: Enforcer | null,
     @Inject(MemberBaseService)
     private readonly memberBaseService: MemberBaseService,
-    @Inject(PasswordValidatorService)
-    private readonly passwordValidatorService: PasswordValidatorService,
     @Inject(SUPER_ADMIN_ROLE_NAME)
     private readonly superAdminRole: string,
     @Inject(DEFAULT_CASBIN_DOMAIN_NAME)
@@ -56,8 +51,15 @@ export class DefaultAdminBootstrapService implements OnApplicationBootstrap {
       return;
     }
 
-    const generated = !this.defaultAdminPassword;
-    const password = this.defaultAdminPassword ?? (await this.generateCompliantPassword());
+    const password = this.defaultAdminPassword;
+
+    if (!password) {
+      this.logger.error(
+        `Default admin account "${account}" was not created: set defaultAdminPassword (from a secret store) and restart.`,
+      );
+
+      return;
+    }
 
     let member: BaseMemberEntity;
 
@@ -81,10 +83,6 @@ export class DefaultAdminBootstrapService implements OnApplicationBootstrap {
       return;
     }
 
-    if (generated) {
-      this.logger.warn(`Generated default admin password for "${account}": ${password}`);
-    }
-
     if (this.enforcer) {
       await this.enforcer.addGroupingPolicy(member.id, this.superAdminRole, this.defaultCasbinDomain);
 
@@ -94,19 +92,5 @@ export class DefaultAdminBootstrapService implements OnApplicationBootstrap {
         `Default admin account "${account}" created, but Casbin is not configured (no casbinAdapterOptions); super-admin permissions were NOT granted.`,
       );
     }
-  }
-
-  private async generateCompliantPassword(): Promise<string> {
-    for (let attempt = 0; attempt < GENERATE_PASSWORD_MAX_ATTEMPTS; attempt += 1) {
-      const candidate = this.passwordValidatorService.generateValidPassword();
-
-      if (await this.passwordValidatorService.validatePassword(candidate)) {
-        return candidate;
-      }
-    }
-
-    throw new Error(
-      'Unable to generate a policy-compliant default admin password; please set defaultAdminPassword explicitly.',
-    );
   }
 }

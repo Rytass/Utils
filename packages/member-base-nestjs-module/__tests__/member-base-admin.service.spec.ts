@@ -28,6 +28,7 @@ describe('MemberBaseAdminService.resetMemberPassword', () => {
     member.password = await hash('OldPassw0rd!');
     member.passwordChangedAt = new Date('2020-01-01T00:00:00.000Z');
     member.loginFailedCounter = 5;
+    member.resetPasswordRequestedAt = new Date();
 
     const passwordValidatorService = {
       validatePassword: jest.fn(async () => true),
@@ -46,6 +47,8 @@ describe('MemberBaseAdminService.resetMemberPassword', () => {
     await service.resetMemberPassword(member.id, 'BrandNewPassw0rd!');
 
     expect(member.loginFailedCounter).toBe(0);
+    // A reset link asked for before must not undo what the admin set.
+    expect(member.resetPasswordRequestedAt).toBeNull();
 
     // The member did not choose this password: every session it had ends.
     expect(sessions.revokeAllSessions).toHaveBeenCalledTimes(1);

@@ -24,12 +24,11 @@ yarn add @rytass/logistics-adapter-ctc
 
 ### Basic Tracking
 
-> **⚠️ Security Warning:** The default `CtcLogistics` configuration contains a **hardcoded test API token**. Do **NOT** use it in production. Always provide your own `apiToken`.
+> `CtcLogistics` holds the endpoint and default options only. `apiToken` is required; the constructor throws without it.
 
 ```typescript
 import { CtcLogisticsService, CtcLogistics } from '@rytass/logistics-adapter-ctc';
 
-// ⚠️ IMPORTANT: Replace apiToken with your own production token
 const logistics = new CtcLogisticsService({
   ...CtcLogistics,
   apiToken: process.env.CTC_API_TOKEN!, // Use your own token
@@ -244,7 +243,6 @@ import express from 'express';
 import { CtcLogisticsService, CtcLogistics } from '@rytass/logistics-adapter-ctc';
 
 const app = express();
-// ⚠️ Replace apiToken with your own production token
 const logistics = new CtcLogisticsService({
   ...CtcLogistics,
   apiToken: process.env.CTC_API_TOKEN!,

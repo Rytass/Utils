@@ -1,6 +1,6 @@
 {
   "name": "@rytass/member-base-nestjs-module",
-  "version": "0.17.0",
+  "version": "0.19.0",
   "description": "Rytass Member System NestJS Base Module",
   "keywords": [
     "rytass",
@@ -24,6 +24,9 @@
   },
   "bugs": {
     "url": "https://github.com/Rytass/Utils/issues"
+  },
+  "engines": {
+    "node": ">=22.15.0"
   },
   "peerDependencies": {
     "@nestjs/common": "*",
@@ -60,7 +63,7 @@
     }
   },
   "dependencies": {
-    "axios": "^1.16.1",
+    "axios": "^1.23.0",
     "casbin": "^5",
     "generate-password": "^1.7.1",
     "luxon": "^3.7.2"

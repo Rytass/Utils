@@ -1,6 +1,6 @@
 {
   "name": "@rytass/invoice-turnkey-base-nestjs-graphql-module",
-  "version": "0.1.6",
+  "version": "0.2.1",
   "description": "Rytass Invoice NestJS GraphQL Module for the MOF e-Invoice Turnkey",
   "keywords": [
     "rytass",
@@ -27,13 +27,16 @@
   "bugs": {
     "url": "https://github.com/Rytass/Utils/issues"
   },
+  "engines": {
+    "node": ">=22.15.0"
+  },
   "peerDependencies": {
     "@as-integrations/express5": "*",
     "@nestjs/common": "*",
     "@nestjs/core": "*",
     "@nestjs/graphql": "*",
     "@nestjs/typeorm": "*",
-    "@rytass/member-base-nestjs-module": "^0.15.1",
+    "@rytass/member-base-nestjs-module": ">=0.15.1",
     "graphql": "*",
     "typeorm": "*"
   },
@@ -46,7 +49,7 @@
     }
   },
   "dependencies": {
-    "@rytass/invoice-turnkey-base-nestjs-module": "^0.1.6"
+    "@rytass/invoice-turnkey-base-nestjs-module": "^0.2.0"
   },
   "isolateEntries": [
     "./member-base.ts"

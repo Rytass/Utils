@@ -5,10 +5,13 @@
 import http, { createServer } from 'http';
 import { ECPayPayment } from '../src/ecpay-payment';
 import axios from 'axios';
-import { DateTime } from 'luxon';
+import { DateTime, Settings } from 'luxon';
 import { ECPayBindCardRequest } from '../src';
 import { ECPayBindCardCallbackPayload, ECPayBindCardRequestPayload } from '../src/typings';
 import { getAddMac } from '../__utils__/add-mac';
+
+// Expected values are Taipei time, which the adapter must use on any host.
+Settings.defaultZone = 'Asia/Taipei';
 
 const BASE_URL = 'https://payment-stage.ecpay.com.tw';
 const MERCHANT_ID = '2000214';

@@ -1,6 +1,6 @@
 {
   "name": "@rytass/storages-adapter-local",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Rytass Utils Storages local adapter",
   "keywords": [
     "rytass",
@@ -24,11 +24,10 @@
   "bugs": {
     "url": "https://github.com/Rytass/Utils/issues"
   },
-  "dependencies": {
-    "@rytass/storages": "^0.3.1",
-    "uuid": "^13.0.0"
+  "engines": {
+    "node": ">=22.15.0"
   },
-  "devDependencies": {
-    "@types/uuid": "^11.0.0"
+  "dependencies": {
+    "@rytass/storages": "^0.4.0"
   }
 }

@@ -262,16 +262,19 @@ export class TurnkeyAllowanceService {
           })
         : [];
 
+      // 依欄位精度（7 位）捨入，否則 0.1 + 0.2 會被判成超過 0.3；REST body 的數字字串不可變成字串串接
       const cumulativeQuantity = (sequenceNumber: number): number =>
-        [
-          ...previousItems,
-          ...lines.map(line => ({
-            originalSequenceNumber: line.original.sequenceNumber,
-            quantity: line.item.quantity,
-          })),
-        ]
-          .filter(item => item.originalSequenceNumber === sequenceNumber)
-          .reduce((sum, item) => sum + item.quantity, 0);
+        roundTo(
+          [
+            ...previousItems,
+            ...lines.map(line => ({
+              originalSequenceNumber: line.original.sequenceNumber,
+              quantity: line.item.quantity,
+            })),
+          ]
+            .filter(item => item.originalSequenceNumber === sequenceNumber)
+            .reduce((sum, item) => sum + Number(item.quantity), 0),
+        );
 
       lines.forEach((line, index) => {
         if (cumulativeQuantity(line.original.sequenceNumber) > line.original.quantity) {
@@ -352,7 +355,7 @@ export class TurnkeyAllowanceService {
 
   /** 作廢折讓：存證 G0501（平台收下後 VOIDED），交換 B0201（VOID_PENDING，買方回 B0202 才 VOIDED） */
   async void(companyTaxId: string, allowanceNumber: string, reason: string): Promise<TurnkeyAllowanceEntity> {
-    const trimmed = reason?.trim() ?? '';
+    const trimmed = typeof reason === 'string' ? reason.trim() : '';
 
     if (!trimmed || trimmed.length > 20) {
       throw fail(TurnkeyValidationCode.INVALID_STATE, '作廢原因必填，最多 20 字', 'reason');

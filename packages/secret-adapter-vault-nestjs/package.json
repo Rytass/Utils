@@ -1,6 +1,6 @@
 {
   "name": "@rytass/secret-adapter-vault-nestjs",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Rytass Sceret Vault nestjs adapter",
   "keywords": [
     "rytass",
@@ -25,12 +25,15 @@
   "bugs": {
     "url": "https://github.com/Rytass/Utils/issues"
   },
+  "engines": {
+    "node": ">=22.15.0"
+  },
   "peerDependencies": {
     "@nestjs/common": ">=10",
     "@nestjs/config": ">=4"
   },
   "dependencies": {
-    "@rytass/secret-adapter-vault": "^0.5.0",
+    "@rytass/secret-adapter-vault": "^0.6.0",
     "regenerator-runtime": "^0.14.1"
   }
 }

@@ -1,6 +1,6 @@
 {
   "name": "nodemailer-cloudflare-transport",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Nodemailer transport for the Cloudflare Email Service REST API",
   "keywords": [
     "nodemailer",
@@ -27,6 +27,9 @@
   "main": "./lib/index.cjs.js",
   "bugs": {
     "url": "https://github.com/Rytass/Utils/issues"
+  },
+  "engines": {
+    "node": ">=22.15.0"
   },
   "peerDependencies": {
     "nodemailer": ">=6.0.0"

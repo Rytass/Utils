@@ -57,3 +57,4 @@ const invoice = await gateway.issue({
 - `createDateTime` is generated in `Asia/Taipei` with `yyyyMMddHHmmss`.
 - B2C `buyerName` must not be `0`, `00`, `000`, or `0000`.
 - Mobile barcode and love code validation use local format checks because the provided Universal API document does not include remote validation endpoints.
+- Sales amount and tax are computed once from the taxed total (`round(total / 1.05)`), for both invoices and allowances; allowance lines are apportioned so they add up to the header.
