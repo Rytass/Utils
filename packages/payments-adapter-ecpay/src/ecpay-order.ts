@@ -155,6 +155,10 @@ export class ECPayOrder<OCM extends ECPayCommitMessage> implements Order<OCM> {
 
     this.markPreCommit();
 
+    if (typeof this.form !== 'object') {
+      return '';
+    }
+
     return `<!DOCTYPE html>
 <html>
   <head>
