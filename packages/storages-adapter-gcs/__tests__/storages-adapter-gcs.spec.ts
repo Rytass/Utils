@@ -109,19 +109,17 @@ let moveMock = jest.fn((filename: string) => (newFilename: string): void => {
 
 const setMetadataMock = jest.fn((_filename: string) => (_metadata: FileMetadata): void => {});
 
-const fileMock = jest.fn(
-  (filename): GCSFileMock => ({
-    save: (buffer: Buffer, options: Record<string, string>): Map<string, Buffer> => saveMock(filename)(buffer, options),
-    download: (): Buffer[] => downloadMock(filename)(),
-    delete: (): void => deleteMock(filename)(),
-    move: (newFilename: string): void => moveMock(filename)(newFilename),
-    createReadStream: (): Readable => readStreamMock(filename)(),
-    createWriteStream: (options: Record<string, string>): Writable => writeStreamMock(filename)(options),
-    getSignedUrl: (options: Record<string, string>): string[] => getSignedUrlMock(filename)(options),
-    exists: (): boolean[] => existsMock(filename)(),
-    setMetadata: (metadata: FileMetadata): void => setMetadataMock(filename)(metadata),
-  }),
-);
+const fileMock = jest.fn((filename): GCSFileMock => ({
+  save: (buffer: Buffer, options: Record<string, string>): Map<string, Buffer> => saveMock(filename)(buffer, options),
+  download: (): Buffer[] => downloadMock(filename)(),
+  delete: (): void => deleteMock(filename)(),
+  move: (newFilename: string): void => moveMock(filename)(newFilename),
+  createReadStream: (): Readable => readStreamMock(filename)(),
+  createWriteStream: (options: Record<string, string>): Writable => writeStreamMock(filename)(options),
+  getSignedUrl: (options: Record<string, string>): string[] => getSignedUrlMock(filename)(options),
+  exists: (): boolean[] => existsMock(filename)(),
+  setMetadata: (metadata: FileMetadata): void => setMetadataMock(filename)(metadata),
+}));
 
 const createFailingUploadStream =
   (_filename: string) =>

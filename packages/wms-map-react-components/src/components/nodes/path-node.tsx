@@ -139,14 +139,6 @@ const PathNode: FC<PathNodeProps> = ({
   // Simple approach: show ALL points, including duplicate first/last in closed paths
   const displayPoints = points;
 
-  // Debug logging for path editing
-  console.log('🔍 PathNode render', {
-    id: id.slice(-4),
-    isClosedPath,
-    pointsCount: points.length,
-    points: points.map((p, i) => `${i}:(${p.x.toFixed(1)},${p.y.toFixed(1)})`).join(' '),
-  });
-
   // Performance-optimized drag handling - separate visual updates from data updates
   const handlePointMouseDown = useCallback(
     (pointIndex: number, event: React.MouseEvent) => {
@@ -383,17 +375,6 @@ const PathNode: FC<PathNodeProps> = ({
           }
         })()
       : '';
-
-  console.log('🎨 SVG path generation (fixed bounds during drag)', {
-    id: id.slice(-4),
-    isClosedPath,
-    isDragging: isDraggingPoint,
-    draggedIndex: isDraggingPoint ? dragPointIndex : null,
-    pointsCount: displayPoints.length,
-    bounds: `(${bounds.minX}, ${bounds.minY}) to (${bounds.maxX}, ${bounds.maxY})`,
-    boundsSource: isDraggingPoint && originalPointsRef.current.length > 0 ? 'original (fixed)' : 'current',
-    pathPreview: pathString.substring(0, 50) + (pathString.length > 50 ? '...' : ''),
-  });
 
   // Handle copy and paste
   const handleCopyPaste = useCallback(() => {

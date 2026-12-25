@@ -608,3 +608,21 @@ describe('Azure Blob adapter', () => {
     });
   });
 });
+
+describe('Azure buffer read in Node.js', () => {
+  it('should collect readableStreamBody when blobBody is absent', async () => {
+    const { StorageAzureBlobService } = await import('../src/storages-adapter-azure-blob');
+
+    const storage = new StorageAzureBlobService({ connectionString: CONNECTION_STRING, container: CONTAINER_NAME });
+
+    // Node.js responses carry no `blobBody`
+    downloadMock.mockImplementationOnce(
+      () => (): Promise<AzureBlobDownloadResponse> =>
+        Promise.resolve({ readableStreamBody: createReadStream(sampleFile) } as AzureBlobDownloadResponse),
+    );
+
+    const buffer = await storage.read('node-response', { format: 'buffer' });
+
+    expect(Buffer.compare(buffer, sampleFileBuffer)).toBe(0);
+  });
+});

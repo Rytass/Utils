@@ -23,7 +23,7 @@ import { MemberBaseMultiFactorModule } from '@rytass/member-base-nestjs-module/m
 export class AppModule {}
 ```
 
-Passkeys need `@simplewebauthn/server` 13 or 14 (14 needs Node 22). Without `autoLoadEntities`, add `...MULTI_FACTOR_ENTITIES` to the DataSource's `entities`.
+Passkeys need `@simplewebauthn/server` 13 or 14. Without `autoLoadEntities`, add `...MULTI_FACTOR_ENTITIES` to the DataSource's `entities`.
 
 ## Signing in
 

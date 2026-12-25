@@ -29,5 +29,4 @@ export type MultiLanguageResolvedCreateArticleArgsDto = BaseResolvedCreateArticl
 };
 
 export type ResolvedCreateArticleArgsDto =
-  | SingleLanguageResolvedCreateArticleArgsDto
-  | MultiLanguageResolvedCreateArticleArgsDto;
+  SingleLanguageResolvedCreateArticleArgsDto | MultiLanguageResolvedCreateArticleArgsDto;

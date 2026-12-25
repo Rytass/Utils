@@ -487,6 +487,8 @@ export class OidcInteractionsController {
 
     if (!member || member.deletedAt) throw new UnauthorizedException('No member-base session on this request');
 
+    if (claims.authTime === undefined) throw new UnauthorizedException('reauthentication_required');
+
     await this.completeInteraction(req, res, this.loginResult(member, claims), { mergeWithLastSubmission: false });
   }
 

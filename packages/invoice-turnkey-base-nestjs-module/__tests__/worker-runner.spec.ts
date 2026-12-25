@@ -104,3 +104,32 @@ describe('TurnkeyWorkerRunner tick', () => {
     expect(calls).toEqual([]);
   });
 });
+
+describe('TurnkeyWorkerRunner shutdown', () => {
+  it('waits for the running tick, releases the lock and does not start new steps', async (): Promise<void> => {
+    let grant: (rows: unknown) => void = () => undefined;
+    const { runner, calls, released } = createHarness({
+      lockQuery: (sql: string): Promise<unknown> =>
+        sql.includes('pg_try_advisory_lock')
+          ? new Promise(resolve => {
+              grant = resolve;
+            })
+          : Promise.resolve([]),
+    });
+
+    const tick = runner.tick();
+
+    await new Promise(resolve => setImmediate(resolve));
+
+    const shutdown = runner.onApplicationShutdown();
+
+    grant([{ locked: true }]);
+    await Promise.all([tick, shutdown]);
+
+    expect(released).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual([]);
+
+    await runner.tick();
+    expect(calls).toEqual([]);
+  });
+});

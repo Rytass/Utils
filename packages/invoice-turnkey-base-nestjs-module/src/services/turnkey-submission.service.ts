@@ -4,7 +4,9 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { buildMigXml } from '../mig/mig-builder';
+import { TurnkeyAllowanceItemEntity } from '../models/turnkey-allowance-item.entity';
 import { TurnkeyAllowanceEntity } from '../models/turnkey-allowance.entity';
+import { TurnkeyInvoiceItemEntity } from '../models/turnkey-invoice-item.entity';
 import { TurnkeyInvoiceNumberEntity } from '../models/turnkey-invoice-number.entity';
 import { BaseTurnkeyInvoiceEntity } from '../models/turnkey-invoice.entity';
 import {
@@ -24,6 +26,7 @@ import {
   TurnkeySubmissionStatus,
 } from '../typings/turnkey-enums';
 import { TurnkeyOutboundDocument } from '../typings/turnkey-invoice.types';
+import { roundTo } from '../utils/amounts';
 import { TurnkeyValidationCode, TurnkeyValidationError } from '../validation/turnkey-validation-error';
 import { upCastSourceDirectory } from '../workers/submission-writer';
 
@@ -256,6 +259,36 @@ export class TurnkeySubmissionService {
 
     if (total > invoice.totalAmount) {
       throw fail(TurnkeyValidationCode.ALLOWANCE_EXCEEDS_INVOICE, '加上這筆折讓會超過原發票總計', 'submissionId');
+    }
+
+    await this.assertAllowanceQuantity(manager, invoice.id, allowance.id, [...active, allowance]);
+  }
+
+  /** 失敗期間別的折讓可能已用掉同一明細的數量（金額仍在上限內） */
+  private async assertAllowanceQuantity(
+    manager: EntityManager,
+    invoiceId: string,
+    retriedId: string,
+    allowances: readonly TurnkeyAllowanceEntity[],
+  ): Promise<void> {
+    const [items, invoiceItems] = await Promise.all([
+      manager.find(TurnkeyAllowanceItemEntity, { where: { allowanceId: In(allowances.map(item => item.id)) } }),
+      manager.find(TurnkeyInvoiceItemEntity, { where: { invoiceId } }),
+    ]);
+
+    const exceeded = items
+      .filter(item => item.allowanceId === retriedId)
+      .some(retried => {
+        const original = invoiceItems.find(item => item.sequenceNumber === retried.originalSequenceNumber);
+        const used = items
+          .filter(item => item.originalSequenceNumber === retried.originalSequenceNumber)
+          .reduce((sum, item) => sum + item.quantity, 0);
+
+        return !!original && roundTo(used) > original.quantity;
+      });
+
+    if (exceeded) {
+      throw fail(TurnkeyValidationCode.ALLOWANCE_EXCEEDS_INVOICE, '同一明細的累計折讓數量超過原數量', 'submissionId');
     }
   }
 

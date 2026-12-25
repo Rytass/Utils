@@ -82,10 +82,10 @@ const ROOT_SYMBOL = '__ROOT__';
 const DEPS_SET_RECORD = {};
 const TRIGGERS_SET_RECORD = {};
 
-// Node 20.19 is the floor: it is the first LTS with require(ESM), which keeps any
-// deep path we did not anticipate loadable from CommonJS, and the dependency tree
-// (typeorm -> uuid, file-type v21) already refuses to run on anything older.
-const DEFAULT_ENGINES = { node: '>=20.19.0' };
+// Node 22.15 is the floor: the newest requirement among the runtime dependency
+// trees (@nestjs/graphql -> @graphql-tools/utils -> promise-helpers 2), above what
+// typeorm (22.13) and require(ESM) without a flag (22.12) need.
+const DEFAULT_ENGINES = { node: '>=22.15.0' };
 
 /**
  * Relative specifiers inside emitted declarations carry no extension, which

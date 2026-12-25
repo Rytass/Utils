@@ -3,6 +3,20 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.7.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fsecret-adapter-vault-nestjs%400.6.1...%40rytass%2Fsecret-adapter-vault-nestjs%400.7.0) (2026-12-24)
+
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+
+### BREAKING CHANGES
+
+- Node.js 20 is no longer supported.
+
+## [0.6.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fsecret-adapter-vault-nestjs%400.6.0...%40rytass%2Fsecret-adapter-vault-nestjs%400.6.1) (2026-12-24)
+
+### Bug Fixes
+
+- **secret-adapter-vault-nestjs:** keep using vault after a runtime error ([1bfb0fe](https://github.com/Rytass/Utils/commit/1bfb0fe539aaabf58d82ba559c6aac061c59b944))
+
 # [0.6.0](https://github.com/Rytass/Utils/compare/@rytass/secret-adapter-vault-nestjs@0.5.2...@rytass/secret-adapter-vault-nestjs@0.6.0) (2026-08-02)
 
 ### Bug Fixes

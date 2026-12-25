@@ -83,6 +83,9 @@ export class StockService {
         qb.addOrderBy('stock.createdAt', 'DESC');
     }
 
+    // Lines of one order share createdAt; without a tiebreaker a page boundary can repeat or skip rows.
+    qb.addOrderBy('stock.id', 'ASC');
+
     const [stocks, total] = await qb.getManyAndCount();
 
     return {

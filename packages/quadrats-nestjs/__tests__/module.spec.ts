@@ -1,3 +1,4 @@
+import { Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import axios from 'axios';
 import { QuadratsModule } from '../src/module';
@@ -195,5 +196,43 @@ describe('Quadrats Nestjs Module', () => {
     });
 
     await tagService.getAll();
+  });
+
+  it('should send only the credentials as `auth`, and build the options once', async () => {
+    const useFactory = jest.fn(() => ({ host: HOST, accessKey: ACCESS_KEY, secret: SECRET }));
+    const moduleRef = await Test.createTestingModule({
+      imports: [QuadratsModule.forRootAsync({ useFactory })],
+    }).compile();
+
+    const request = jest.spyOn(axios, 'request');
+
+    request.mockReset();
+    request.mockResolvedValueOnce({ data: { data: { tags: [] } } });
+
+    await (await moduleRef.resolve(QuadratsArticleTagService)).getAll();
+
+    const body = JSON.parse(request.mock.calls[0][0].data as string) as { variables: { auth: unknown } };
+
+    expect(body.variables.auth).toStrictEqual({ accessKey: ACCESS_KEY, secret: SECRET });
+    expect(useFactory).toHaveBeenCalledTimes(1);
+  });
+
+  it('should resolve factory dependencies from `imports`', async () => {
+    const CONFIG = Symbol('CONFIG');
+
+    @Module({ providers: [{ provide: CONFIG, useValue: HOST }], exports: [CONFIG] })
+    class ConfigModule {}
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        QuadratsModule.forRootAsync({
+          imports: [ConfigModule],
+          inject: [CONFIG],
+          useFactory: (host: string) => ({ host, accessKey: ACCESS_KEY, secret: SECRET }),
+        }),
+      ],
+    }).compile();
+
+    await expect(moduleRef.resolve(QuadratsArticleTagService)).resolves.toBeDefined();
   });
 });

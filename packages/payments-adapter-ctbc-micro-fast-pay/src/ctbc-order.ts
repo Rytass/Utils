@@ -44,6 +44,7 @@ export class CTBCOrder<OCM extends CTBCOrderCommitMessage = CTBCOrderCommitMessa
   private _state: OrderState;
   private _failedCode: string | undefined;
   private _failedMessage: string | undefined;
+  private _isRefunding = false;
   private readonly _clientBackUrl: string | undefined;
 
   private readonly _checkoutMemberId: string | null = null;
@@ -99,7 +100,9 @@ export class CTBCOrder<OCM extends CTBCOrderCommitMessage = CTBCOrderCommitMessa
       throw new Error('Finished order cannot get submit form data');
     }
 
-    this._state = OrderState.PRE_COMMIT;
+    if (this._state === OrderState.INITED) {
+      this._state = OrderState.PRE_COMMIT;
+    }
 
     return this._form!;
   }
@@ -109,7 +112,9 @@ export class CTBCOrder<OCM extends CTBCOrderCommitMessage = CTBCOrderCommitMessa
       throw new Error('Finished order cannot get submit form url');
     }
 
-    this._state = OrderState.PRE_COMMIT;
+    if (this._state === OrderState.INITED) {
+      this._state = OrderState.PRE_COMMIT;
+    }
 
     return `<!DOCTYPE html>
 <html>
@@ -231,6 +236,21 @@ export class CTBCOrder<OCM extends CTBCOrderCommitMessage = CTBCOrderCommitMessa
   }
 
   async refund(amount?: number): Promise<void> {
+    // The state only changes after the bank answers, so overlapping calls must be blocked here
+    if (this._isRefunding) {
+      throw new Error('Only committed orders can be refunded');
+    }
+
+    this._isRefunding = true;
+
+    try {
+      await this.executeRefund(amount);
+    } finally {
+      this._isRefunding = false;
+    }
+  }
+
+  private async executeRefund(amount?: number): Promise<void> {
     if (this._state !== OrderState.COMMITTED) {
       throw new Error('Only committed orders can be refunded');
     }
@@ -377,6 +397,26 @@ export class CTBCOrder<OCM extends CTBCOrderCommitMessage = CTBCOrderCommitMessa
   }
 
   async cancelRefund(
+    amount: number,
+    amexCancelArgs?: {
+      capBatchId: string;
+      capBatchSeq: string;
+    },
+  ): Promise<void> {
+    if (this._isRefunding) {
+      throw new Error('Only committed or refunded orders can have their refund cancelled');
+    }
+
+    this._isRefunding = true;
+
+    try {
+      await this.executeCancelRefund(amount, amexCancelArgs);
+    } finally {
+      this._isRefunding = false;
+    }
+  }
+
+  private async executeCancelRefund(
     amount: number,
     amexCancelArgs?: {
       capBatchId: string;

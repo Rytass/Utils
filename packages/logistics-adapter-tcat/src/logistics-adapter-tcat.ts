@@ -15,7 +15,7 @@ export class TCatLogisticsService<T extends TCatLogisticsInterface<LogisticsStat
     this.configuration = configuration;
   }
   private getTraceUrl(logisticId: string): string {
-    return this.configuration.url + `?BillID=${logisticId}&ReturnUrl=Trace.aspx`;
+    return this.configuration.url + `?BillID=${encodeURIComponent(logisticId)}&ReturnUrl=Trace.aspx`;
   }
 
   private getLogisticsStatuses(id: string, html: string): TCatLogisticsTraceResponse<T> {
@@ -26,27 +26,22 @@ export class TCatLogisticsService<T extends TCatLogisticsInterface<LogisticsStat
 
     return {
       logisticsId: id,
-      statusHistory: this.configuration.statusMap(html, id) as TCatLogisticsStatusHistory<T['reference']>[],
+      statusHistory: statusHistory as TCatLogisticsStatusHistory<T['reference']>[],
     };
   }
 
   async trace(logisticsId: string): Promise<LogisticsTraceResponse<T>[]>;
   async trace(logisticsId: string[]): Promise<LogisticsTraceResponse<T>[]>;
   async trace(logisticsIds: string | string[]): Promise<LogisticsTraceResponse<T>[]> {
-    const logistics: TCatLogisticsTraceResponse<T>[] = [];
     const ids: string[] = typeof logisticsIds === 'string' ? [logisticsIds] : logisticsIds;
 
-    await Promise.all(
+    // Promise.all keeps the order of `ids`, regardless of which response arrives first.
+    return Promise.all(
       ids.map(async id => {
-        await axios
-          .get(this.getTraceUrl(id))
-          .then(({ data }) => logistics.push(this.getLogisticsStatuses(id, data)))
-          .catch(error => {
-            throw error;
-          });
+        const { data } = await axios.get(this.getTraceUrl(id));
+
+        return this.getLogisticsStatuses(id, data);
       }),
     );
-
-    return logistics;
   }
 }

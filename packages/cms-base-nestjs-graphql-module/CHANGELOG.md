@@ -3,6 +3,40 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.5.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fcms-base-nestjs-graphql-module%400.5.0...%40rytass%2Fcms-base-nestjs-graphql-module%400.5.1) (2026-12-24)
+
+### Bug Fixes
+
+- correct the peer dependency ranges of the nestjs modules ([84e80e0](https://github.com/Rytass/Utils/commit/84e80e0d1fa288e7aabba7f865d7b57e32cc17f9))
+
+# [0.5.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fcms-base-nestjs-graphql-module%400.4.0...%40rytass%2Fcms-base-nestjs-graphql-module%400.5.0) (2026-12-24)
+
+- fix(cms-base-nestjs-graphql-module)!: require the submit permission for submitted articles ([f8f0844](https://github.com/Rytass/Utils/commit/f8f0844a207fab7c7555e332e83505731e9811b8))
+
+### BREAKING CHANGES
+
+- submitted: true on createArticle and updateArticle needs
+  the article SUBMIT permission, and fails with a 403 without it. Grant it to
+  the roles that submit this way. Not checked when enableGlobalGuard is false.
+
+# [0.4.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fcms-base-nestjs-graphql-module%400.3.1...%40rytass%2Fcms-base-nestjs-graphql-module%400.4.0) (2026-12-24)
+
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+- fix(cms-base-nestjs-graphql-module)!: require publishing permissions for releasedAt ([31a5fd8](https://github.com/Rytass/Utils/commit/31a5fd8dc8c1743bbb27df144cddb0314cd3572c))
+
+### BREAKING CHANGES
+
+- Node.js 20 is no longer supported.
+- releasedAt needs the article RELEASE permission and signatureLevel needs
+  APPROVE. With signature levels configured, releasedAt needs both. Nothing is checked when
+  enableGlobalGuard is false.
+
+## [0.3.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fcms-base-nestjs-graphql-module%400.3.0...%40rytass%2Fcms-base-nestjs-graphql-module%400.3.1) (2026-12-24)
+
+### Bug Fixes
+
+- **cms-base-nestjs-graphql-module:** record the signer and default the category name language ([8c92e94](https://github.com/Rytass/Utils/commit/8c92e94860df28c658d5319b9cab81367761e41e))
+
 # [0.3.0](https://github.com/Rytass/Utils/compare/@rytass/cms-base-nestjs-graphql-module@0.2.0...@rytass/cms-base-nestjs-graphql-module@0.3.0) (2026-11-05)
 
 - fix(cms-base-nestjs-graphql-module)!: stop exposing member account on public Article.releasedBy ([00befe1](https://github.com/Rytass/Utils/commit/00befe1ce1f08fe9cbd55a6663b9b89ee839b774))

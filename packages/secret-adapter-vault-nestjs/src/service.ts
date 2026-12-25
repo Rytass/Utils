@@ -33,12 +33,16 @@ export class VaultService {
         password: pass,
       },
       onError: (_err): void => {
+        // Only a failed start falls back to env; once ready, a failed request keeps the loaded secrets
+        if (this.manager?.state === VaultSecretState.READY) return;
+
         this.fallbackToEnvFile = true;
 
-        this.onReadyCallbacks.forEach(done => done(config));
+        // drain, so a later error cannot replay already executed operations
+        this.onReadyCallbacks.splice(0).forEach(done => done(config));
       },
       onReady: (): void => {
-        this.onReadyCallbacks.forEach(done => done());
+        this.onReadyCallbacks.splice(0).forEach(done => done());
       },
     });
   }
@@ -69,8 +73,14 @@ export class VaultService {
       return this.manager!.set(key, value, syncToOnline);
     }
 
-    return new Promise(resolve => {
+    return new Promise((resolve, reject) => {
       this.onReadyCallbacks.push(() => {
+        if (this.fallbackToEnvFile) {
+          reject(new Error('Cannot set value when fallback to env file is enabled.'));
+
+          return;
+        }
+
         resolve(this.manager!.set(key, value, syncToOnline));
       });
     });
@@ -85,8 +95,14 @@ export class VaultService {
       return this.manager!.delete(key, syncToOnline);
     }
 
-    return new Promise(resolve => {
+    return new Promise((resolve, reject) => {
       this.onReadyCallbacks.push(() => {
+        if (this.fallbackToEnvFile) {
+          reject(new Error('Cannot delete value when fallback to env file is enabled.'));
+
+          return;
+        }
+
         resolve(this.manager!.delete(key, syncToOnline));
       });
     });

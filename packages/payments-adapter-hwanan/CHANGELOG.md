@@ -3,6 +3,26 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.4.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fpayments-adapter-hwanan%400.4.0...%40rytass%2Fpayments-adapter-hwanan%400.4.1) (2026-12-24)
+
+### Bug Fixes
+
+- declare the runtime dependencies of the every8d, hwanan and newebpay adapters ([1a4a0a9](https://github.com/Rytass/Utils/commit/1a4a0a9dba94402803701ecee777693460643a5b))
+
+# [0.4.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fpayments-adapter-hwanan%400.3.1...%40rytass%2Fpayments-adapter-hwanan%400.4.0) (2026-12-24)
+
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+
+### BREAKING CHANGES
+
+- Node.js 20 is no longer supported.
+
+## [0.3.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fpayments-adapter-hwanan%400.3.0...%40rytass%2Fpayments-adapter-hwanan%400.3.1) (2026-12-24)
+
+### Bug Fixes
+
+- **payments-adapter-hwanan:** harden the callback server, check value and form ([ce0edc9](https://github.com/Rytass/Utils/commit/ce0edc92beee4fd55b045cf73acaf1e1d48e246e))
+
 # [0.3.0](https://github.com/Rytass/Utils/compare/@rytass/payments-adapter-hwanan@0.2.11...@rytass/payments-adapter-hwanan@0.3.0) (2026-08-02)
 
 ### Bug Fixes

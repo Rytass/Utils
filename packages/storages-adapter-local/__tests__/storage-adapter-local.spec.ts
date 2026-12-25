@@ -322,6 +322,41 @@ describe('StorageLocalService', (): void => {
       expect(() => localStorage.read('testFolder')).toThrow();
     });
 
+    describe('pathTraversal', (): void => {
+      const outsidePath = '/test/outside.txt';
+
+      const createStorage = (): LocalStorage => {
+        vol.fromJSON({ '/test/tmp': null, [outsidePath]: 'secret' });
+
+        return new LocalStorage({ directory: testWorkingDirectory });
+      };
+
+      it.each(['../outside.txt', outsidePath, 'a/../../outside.txt'])(
+        'should not access %s outside the directory',
+        async (key: string): Promise<void> => {
+          const localStorage = createStorage();
+
+          expect(() => localStorage.read(key)).toThrow();
+          expect(() => localStorage.read(key, { format: 'buffer' })).toThrow();
+          expect(() => localStorage.remove(key)).toThrow();
+          await expect(localStorage.isExists(key)).resolves.toBeFalsy();
+          await expect(localStorage.write(Buffer.from('x'), { filename: key })).rejects.toThrow('WRITE_FILE_ERROR');
+          await expect(localStorage.write(Readable.from(['x']), { filename: key })).rejects.toThrow('WRITE_FILE_ERROR');
+
+          expect(vol.readFileSync(outsidePath, 'utf8')).toBe('secret');
+          expect(vol.readdirSync(testWorkingDirectory)).toEqual([]);
+        },
+      );
+
+      it('should keep accepting names that merely start with dots', async (): Promise<void> => {
+        const localStorage = createStorage();
+
+        await localStorage.write(Buffer.from('x'), { filename: '..hidden' });
+
+        await expect(localStorage.isExists('..hidden')).resolves.toBeTruthy();
+      });
+    });
+
     describe('converters', (): void => {
       const sourceBuffer: Buffer = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
       const expectedBuffer: Buffer = Buffer.concat([sourceBuffer, Buffer.from([0xff])]);

@@ -1,6 +1,6 @@
 {
   "name": "@rytass/secret-adapter-vault",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Rytass Secret Vault adapter",
   "keywords": [
     "rytass",
@@ -24,8 +24,11 @@
   "bugs": {
     "url": "https://github.com/Rytass/Utils/issues"
   },
+  "engines": {
+    "node": ">=22.15.0"
+  },
   "dependencies": {
-    "@rytass/secret": "^0.2.0",
-    "axios": "^1.16.1"
+    "@rytass/secret": "^0.3.0",
+    "axios": "^1.23.0"
   }
 }

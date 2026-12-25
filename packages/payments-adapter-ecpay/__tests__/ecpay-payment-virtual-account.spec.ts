@@ -15,8 +15,11 @@ import {
   ECPayPayment,
 } from '@rytass/payments-adapter-ecpay';
 import http, { createServer } from 'http';
-import { DateTime } from 'luxon';
+import { DateTime, Settings } from 'luxon';
 import { App } from 'supertest/types';
+
+// Expected values are Taipei time, which the adapter must use on any host.
+Settings.defaultZone = 'Asia/Taipei';
 
 const addMac = getAddMac();
 

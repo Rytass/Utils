@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.2.0](https://github.com/Rytass/Utils/compare/%40rytass%2Flogistics%400.1.1...%40rytass%2Flogistics%400.2.0) (2026-12-24)
+
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+
+### BREAKING CHANGES
+
+- Node.js 20 is no longer supported.
+
+## [0.1.1](https://github.com/Rytass/Utils/compare/%40rytass%2Flogistics%400.1.0...%40rytass%2Flogistics%400.1.1) (2026-12-24)
+
+**Note:** Version bump only for package @rytass/logistics
+
 # [0.1.0](https://github.com/Rytass/Utils/compare/@rytass/logistics@0.0.13...@rytass/logistics@0.1.0) (2026-08-02)
 
 **Note:** Version bump only for package @rytass/logistics

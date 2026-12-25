@@ -3,6 +3,52 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.19.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fmember-base-nestjs-module%400.18.0...%40rytass%2Fmember-base-nestjs-module%400.19.0) (2026-12-24)
+
+- fix(member-base-nestjs-module)!: refuse an unlinked identity whose account name is taken ([f5309c9](https://github.com/Rytass/Utils/commit/f5309c96ac65aca589a4c582e1b19a57df503262))
+
+### Bug Fixes
+
+- **member-base-nestjs-module:** keep a fixed refresh expiry through a step-up ([02cc634](https://github.com/Rytass/Utils/commit/02cc634410d1609dc4889b64340388b507fcff0e))
+- **member-base-nestjs-module:** refuse an oauth callback without a code ([733597c](https://github.com/Rytass/Utils/commit/733597c66ec2af833aaddaf1a4bbf69366abe019))
+
+### BREAKING CHANGES
+
+- linkExistingAccount defaults to false. An external login
+  whose identifier equals an existing account fails with
+  ExternalIdentityNotLinkedError until it is linked. Browser redirect logins
+  need cookieMode: true, and tokens are never put in the URL query. With
+  fetchUserinfo, a userinfo response has to carry the sub of the ID token.
+  onlyResetRefreshTokenExpirationByPassword keeps the original expiry when
+  refreshing. passwordHistoryLimit also applies with a custom password
+  expression.
+
+# [0.18.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fmember-base-nestjs-module%400.17.1...%40rytass%2Fmember-base-nestjs-module%400.18.0) (2026-12-24)
+
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+- fix(member-base-nestjs-module)!: bind the oauth callback state to the starting browser ([6a5f768](https://github.com/Rytass/Utils/commit/6a5f7684ea704a2801267fce118f17d34d4ce436))
+- fix(member-base-nestjs-module)!: stop generating and logging the default admin password ([c4ed95b](https://github.com/Rytass/Utils/commit/c4ed95b891ccdb1489bf77966b21491cf570564f))
+
+### BREAKING CHANGES
+
+- /auth/callbacks/:channel only accepts flows started at /auth/login/:channel in
+  the same browser. Applications that build the authorization URL themselves get a 400.
+- defaultAdminAccount is created only when defaultAdminPassword is set. Without it
+  an error is logged and startup continues.
+- Node.js 20 is no longer supported.
+
+## [0.17.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fmember-base-nestjs-module%400.17.0...%40rytass%2Fmember-base-nestjs-module%400.17.1) (2026-12-24)
+
+### Bug Fixes
+
+- **member-base-nestjs-module:** bind userinfo to the verified id token and match issuers exactly ([8c233a9](https://github.com/Rytass/Utils/commit/8c233a97c55a414ec65db52519d781fc44e2b452))
+- **member-base-nestjs-module:** close an open redirect through dot segments in returnTo ([e995c53](https://github.com/Rytass/Utils/commit/e995c5348f7384bd30d8d5e35f5953b6b510ea88))
+- **member-base-nestjs-module:** do not treat a graph collection as a user ([ce7d915](https://github.com/Rytass/Utils/commit/ce7d91569f094b127229d00d699e82414b607750))
+- **member-base-nestjs-module:** drop a type import Nest 12 no longer exposes ([084fc8e](https://github.com/Rytass/Utils/commit/084fc8e69a87b631815f3c9ea4942a815908e5cc))
+- **member-base-nestjs-module:** encode the oauth state placed on the redirect url ([7db5d13](https://github.com/Rytass/Utils/commit/7db5d139b781055a635f893e64663d7337988f66))
+- **member-base-nestjs-module:** refuse lookups with a missing key and make reset links single use ([66c429d](https://github.com/Rytass/Utils/commit/66c429dfbdbded9e8306c0ba34c3ce5797cc6455))
+- **member-base-nestjs-module:** reset a stateful password policy expression before testing ([96276df](https://github.com/Rytass/Utils/commit/96276dfa19e4b3b2dcdfccf6531e913d279d12c3))
+
 # [0.17.0](https://github.com/Rytass/Utils/compare/@rytass/member-base-nestjs-module@0.16.0...@rytass/member-base-nestjs-module@0.17.0) (2026-12-17)
 
 ### Bug Fixes

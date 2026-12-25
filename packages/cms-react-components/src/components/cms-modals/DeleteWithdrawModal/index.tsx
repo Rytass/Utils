@@ -40,16 +40,26 @@ const DeleteWithdrawModal = ({
       case DeleteWithdrawModalRadio.Delete:
         return async (): Promise<void> => {
           setActing(true);
-          await onDelete();
-          setActing(false);
+
+          try {
+            await onDelete();
+          } finally {
+            setActing(false);
+          }
+
           closeModal();
         };
 
       case DeleteWithdrawModalRadio.Withdraw:
         return async (): Promise<void> => {
           setActing(true);
-          await onWithdraw();
-          setActing(false);
+
+          try {
+            await onWithdraw();
+          } finally {
+            setActing(false);
+          }
+
           closeModal();
         };
 

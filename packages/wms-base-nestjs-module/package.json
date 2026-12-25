@@ -1,6 +1,6 @@
 {
   "name": "@rytass/wms-base-nestjs-module",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Rytass Warehouse Management System Module",
   "keywords": [
     "rytass",
@@ -24,6 +24,9 @@
   "bugs": {
     "url": "https://github.com/Rytass/Utils/issues"
   },
+  "engines": {
+    "node": ">=22.15.0"
+  },
   "peerDependencies": {
     "@nestjs/common": "*",
     "@nestjs/graphql": "*",
@@ -35,10 +38,7 @@
       "optional": true
     }
   },
-  "dependencies": {
-    "uuid": "^13.0.0"
-  },
   "devDependencies": {
-    "sqlite3": "^5.1.7"
+    "better-sqlite3": "^13.2.0"
   }
 }

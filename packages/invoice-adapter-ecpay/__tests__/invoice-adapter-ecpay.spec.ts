@@ -4,7 +4,7 @@
 
 import { randomBytes, createCipheriv, createDecipheriv } from 'crypto';
 import axios from 'axios';
-import { DateTime } from 'luxon';
+import { DateTime, Settings } from 'luxon';
 import {
   ECPayInvoiceGateway,
   ECPayInvoiceLoveCodeValidateRequestBody,
@@ -19,6 +19,9 @@ import {
   SpecialTaxCode,
   TaxType,
 } from '../src';
+
+// Expected values are Taipei time, which the adapter must use on any host.
+Settings.defaultZone = 'Asia/Taipei';
 
 const DEFAULT_AES_IV = 'q9jcZX8Ib9LM8wYk';
 const DEFAULT_AES_KEY = 'ejCk326UnaZWKisg';

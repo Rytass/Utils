@@ -3,6 +3,20 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.5.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fstorages-adapter-s3%400.4.2...%40rytass%2Fstorages-adapter-s3%400.5.0) (2026-12-24)
+
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+
+### BREAKING CHANGES
+
+- Node.js 20 is no longer supported.
+
+## [0.4.2](https://github.com/Rytass/Utils/compare/%40rytass%2Fstorages-adapter-s3%400.4.1...%40rytass%2Fstorages-adapter-s3%400.4.2) (2026-12-24)
+
+### Bug Fixes
+
+- **storages-adapter-s3:** apply the detected content type when copying ([c12af68](https://github.com/Rytass/Utils/commit/c12af681d26dfe1ac638e653c0a06e24c50b6926))
+
 ## [0.4.1](https://github.com/Rytass/Utils/compare/@rytass/storages-adapter-s3@0.4.0...@rytass/storages-adapter-s3@0.4.1) (2026-10-19)
 
 ### Bug Fixes

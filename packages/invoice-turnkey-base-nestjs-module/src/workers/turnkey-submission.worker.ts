@@ -71,6 +71,10 @@ export class TurnkeySubmissionWorker {
   /** 可用的傳輸方式；沒有注入時只有內建的 Turnkey 寫檔 */
   private readonly transports: readonly TurnkeySubmissionTransport[];
 
+  /** 整批都處理不掉時往後翻頁的位移，避免最舊的幾筆永遠佔住批次 */
+  private writeOffset = 0;
+  private pollOffset = 0;
+
   // 參數順序維持舊版（第三個仍是 TurnkeyLogReader），transports 加在最後且可省略，自行 new 的使用者不受影響
   constructor(
     @Inject(TURNKEY_BASE_MODULE_OPTIONS)
@@ -95,6 +99,7 @@ export class TurnkeySubmissionWorker {
       where: { status: TurnkeySubmissionStatus.PENDING },
       order: { createdAt: 'ASC' },
       take: limit,
+      skip: this.writeOffset,
     });
 
     const written = await pending.reduce<Promise<number>>(async (countPromise, submission) => {
@@ -106,32 +111,34 @@ export class TurnkeySubmissionWorker {
 
       try {
         await transport.deliver(toDelivery(submission));
+
+        // 交出（內建為 rename）之後才改狀態；若在這之間當掉，下一輪會用同檔名重送，平台以 E0201（重複）回覆，視為已收
+        await this.dataSource.transaction(async manager => {
+          await manager.update(TurnkeySubmissionEntity, submission.id, {
+            status: TurnkeySubmissionStatus.WRITTEN,
+            writtenAt: new Date(),
+            transport: transport.name,
+          });
+
+          if (INVOICE_ISSUE_TYPES.has(submission.messageType)) {
+            await this.trackService.setStatus(
+              manager,
+              submission.companyTaxId,
+              submission.documentNumber,
+              TurnkeyNumberStatus.SUBMITTED,
+            );
+          }
+        });
       } catch (error) {
         this.logger.error(`Cannot write ${submission.fileName}: ${(error as Error).message}`);
 
         return count;
       }
 
-      // 交出（內建為 rename）之後才改狀態；若在這之間當掉，下一輪會用同檔名重送，平台以 E0201（重複）回覆，視為已收
-      await this.dataSource.transaction(async manager => {
-        await manager.update(TurnkeySubmissionEntity, submission.id, {
-          status: TurnkeySubmissionStatus.WRITTEN,
-          writtenAt: new Date(),
-          transport: transport.name,
-        });
-
-        if (INVOICE_ISSUE_TYPES.has(submission.messageType)) {
-          await this.trackService.setStatus(
-            manager,
-            submission.companyTaxId,
-            submission.documentNumber,
-            TurnkeyNumberStatus.SUBMITTED,
-          );
-        }
-      });
-
       return count + 1;
     }, Promise.resolve(0));
+
+    this.writeOffset = pending.length < limit ? 0 : this.writeOffset + pending.length - written;
 
     return written;
   }
@@ -188,26 +195,37 @@ export class TurnkeySubmissionWorker {
       where: { status: TurnkeySubmissionStatus.WRITTEN },
       order: { writtenAt: 'ASC' },
       take: limit,
+      skip: this.pollOffset,
     });
 
     const resolved = await written.reduce<Promise<number>>(async (countPromise, submission) => {
       const count = await countPromise;
-      const outcome = await this.resolveOutcome(submission);
 
-      if (!outcome) {
-        await this.notifyIfStalled(submission);
+      // 單筆失敗只記錄，不讓它擋住同一批後面的送件
+      try {
+        const outcome = await this.resolveOutcome(submission);
+
+        if (!outcome) {
+          await this.notifyIfStalled(submission);
+
+          return count;
+        }
+
+        const events = await this.dataSource.transaction(manager =>
+          this.applyResult(manager, submission, outcome.result, outcome.reference),
+        );
+
+        this.eventService.publish(events);
+      } catch (error) {
+        this.logger.error(`Cannot apply the result of ${submission.fileName}: ${(error as Error).message}`);
 
         return count;
       }
 
-      const events = await this.dataSource.transaction(manager =>
-        this.applyResult(manager, submission, outcome.result, outcome.reference),
-      );
-
-      this.eventService.publish(events);
-
       return count + 1;
     }, Promise.resolve(0));
+
+    this.pollOffset = written.length < limit ? 0 : this.pollOffset + written.length - resolved;
 
     return resolved;
   }

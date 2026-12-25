@@ -10,11 +10,7 @@ import { EntityFieldValue } from '../typings/entity-field-value.type';
 
 type RemovedArticleFields = 'versions' | 'categories';
 type RemovedArticleVersionFields =
-  | RemovedArticleFields
-  | 'articleId'
-  | 'article'
-  | 'multiLanguageContents'
-  | 'signatures';
+  RemovedArticleFields | 'articleId' | 'article' | 'multiLanguageContents' | 'signatures';
 type RemovedMultipleLanguageArticleVersionFields = RemovedArticleFields | 'articleId' | 'article' | 'signatures';
 type RemovedArticleVersionContentFields = RemovedArticleVersionFields | 'version' | 'language' | 'articleVersion';
 

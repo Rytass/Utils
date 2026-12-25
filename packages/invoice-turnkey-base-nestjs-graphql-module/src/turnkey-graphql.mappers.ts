@@ -110,19 +110,17 @@ export const toAllowanceDto = (allowance: TurnkeyAllowanceEntity): TurnkeyAllowa
   voidReason: allowance.voidReason,
   items: [...(allowance.items ?? [])]
     .sort((a, b) => a.sequenceNumber - b.sequenceNumber)
-    .map(
-      (item): TurnkeyAllowanceItemDto => ({
-        id: item.id,
-        sequenceNumber: item.sequenceNumber,
-        originalSequenceNumber: item.originalSequenceNumber,
-        description: item.description,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        amount: item.amount,
-        tax: item.tax,
-        taxType: item.taxType,
-      }),
-    ),
+    .map((item): TurnkeyAllowanceItemDto => ({
+      id: item.id,
+      sequenceNumber: item.sequenceNumber,
+      originalSequenceNumber: item.originalSequenceNumber,
+      description: item.description,
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+      amount: item.amount,
+      tax: item.tax,
+      taxType: item.taxType,
+    })),
   createdAt: allowance.createdAt,
   updatedAt: allowance.updatedAt,
 });

@@ -249,7 +249,7 @@ try {
 
 ## Dependencies and Requirements
 
-- **Node.js**: Version 16.0.0 or higher
+- **Node.js**: Version 22.15.0 or higher
 - **TypeScript**: Full TypeScript support with type definitions
 - **Dependencies**: axios, debug, lru-cache, luxon
 - **Peer Dependencies**: @ngrok/ngrok (for webhook testing)

@@ -1388,6 +1388,10 @@ enum LogLevel {
 }
 ```
 
+## Behavior Notes
+
+- All dates sent to and read from the provider use `Asia/Taipei`, regardless of the host time zone.
+
 ## License
 
 MIT

@@ -96,7 +96,7 @@ export class SignatureService<SignatureLevelEntity extends BaseSignatureLevelEnt
 
                 usedSet.add(newLevel);
 
-                return levels;
+                return [...levels, newLevel];
               },
           )
           .reduce((prev, next) => prev.then(next), Promise.resolve([] as BaseSignatureLevelEntity[]));

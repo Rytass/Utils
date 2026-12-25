@@ -24,6 +24,7 @@ import {
   ExternalIdentityNotLinkedError,
 } from '../constants/errors/base.error';
 import { TokenPairDto } from '../dto/token-pair.dto';
+import { isMissing } from '../utils/is-missing';
 
 export { PASSWORD_CHANNEL } from '../constants/password-channel';
 
@@ -221,6 +222,12 @@ export class AuthenticationGateway<
       return member;
     }
 
+    // A provider that could not tell who this is must not match anyone: an
+    // undefined identifier drops the condition from every lookup below.
+    if (isMissing(identity.identifier) || identity.identifier === '') {
+      throw new ExternalIdentityNotLinkedError();
+    }
+
     const bound = await this.findBoundMember(identity);
 
     if (bound) return bound;
@@ -300,6 +307,12 @@ export class AuthenticationGateway<
       await this.bind(member.id, identity);
 
       return member;
+    }
+
+    // The account name is taken by a member this identity was not allowed to
+    // claim. Registering would only fail on the unique index, as a fault.
+    if (await this.baseMemberRepo.findOne({ where: { account: identity.identifier } })) {
+      throw new ExternalIdentityNotLinkedError();
     }
 
     // shouldUpdatePassword is declared on BaseMemberEntity, but MemberEntity is

@@ -3,6 +3,20 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.6.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fsecret-adapter-vault%400.5.1...%40rytass%2Fsecret-adapter-vault%400.6.0) (2026-12-24)
+
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+
+### BREAKING CHANGES
+
+- Node.js 20 is no longer supported.
+
+## [0.5.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fsecret-adapter-vault%400.5.0...%40rytass%2Fsecret-adapter-vault%400.5.1) (2026-12-24)
+
+### Bug Fixes
+
+- **secret-adapter-vault:** recover expired sessions and keep credentials out of errors ([89a4190](https://github.com/Rytass/Utils/commit/89a4190aa6081a0b6723c9b5892fe6337a9c735b))
+
 # [0.5.0](https://github.com/Rytass/Utils/compare/@rytass/secret-adapter-vault@0.4.6...@rytass/secret-adapter-vault@0.5.0) (2026-08-02)
 
 ### Bug Fixes

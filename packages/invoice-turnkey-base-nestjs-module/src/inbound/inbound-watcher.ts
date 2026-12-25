@@ -107,14 +107,12 @@ export const scanInbound = async (
   return files.reduce<Promise<readonly InboundScanResult[]>>(async (resultsPromise, { type, name }) => {
     const results = await resultsPromise;
     // 封存搬檔失敗（權限、磁碟滿）也只算這個檔的錯誤；已套用的訊息下一輪會以 DUPLICATE 再搬一次
-    const result = await handleFile(type, name).catch(
-      (error: unknown): InboundScanResult => ({
-        fileName: name,
-        messageType: type,
-        outcome: 'ERROR',
-        error: errorMessage(error),
-      }),
-    );
+    const result = await handleFile(type, name).catch((error: unknown): InboundScanResult => ({
+      fileName: name,
+      messageType: type,
+      outcome: 'ERROR',
+      error: errorMessage(error),
+    }));
 
     return [...results, result];
   }, Promise.resolve([]));

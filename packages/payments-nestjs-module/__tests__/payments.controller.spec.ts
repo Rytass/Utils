@@ -86,4 +86,18 @@ describe('PaymentsController', () => {
       }).toThrow('Page Not Found');
     });
   });
+
+  describe('listener failure', () => {
+    it('should answer 500 instead of leaving an unhandled rejection', async () => {
+      const end = jest.fn();
+      const response = { headersSent: false, statusCode: 200, end } as unknown as Response;
+
+      mockGateway.defaultServerListener = jest.fn().mockRejectedValue(new Error('boom'));
+      controller.callbacks(mockRequest, response);
+      await new Promise(resolve => setImmediate(resolve));
+
+      expect(response.statusCode).toBe(500);
+      expect(end).toHaveBeenCalled();
+    });
+  });
 });

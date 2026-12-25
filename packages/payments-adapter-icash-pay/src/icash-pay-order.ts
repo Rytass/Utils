@@ -4,6 +4,8 @@ import { ICashPayPayment } from './icash-pay-payment';
 import { ICashPayCommitMessage, ICashPayPaymentType, ICashPayOrderInitOptions, ICashPayRefundOptions } from './typing';
 import { DateTime } from 'luxon';
 
+const TAIPEI_TIME_ZONE = 'Asia/Taipei';
+
 export class ICashPayOrder<OCM extends ICashPayCommitMessage = ICashPayCommitMessage> implements Order<OCM> {
   private readonly _id: string;
   private readonly _items: ICashPayOrderItem[];
@@ -18,6 +20,8 @@ export class ICashPayOrder<OCM extends ICashPayCommitMessage = ICashPayCommitMes
 
   private _paidAmount: number;
   private _bonusAmount: number;
+
+  private _isCommitting = false;
 
   transactionId?: string;
   icpAccount?: string;
@@ -133,12 +137,16 @@ export class ICashPayOrder<OCM extends ICashPayCommitMessage = ICashPayCommitMes
   }
 
   async commit(): Promise<void> {
-    if (!this.committable) throw new Error('Order is not committable');
+    if (!this.committable || this._isCommitting) throw new Error('Order is not committable');
+
+    this._isCommitting = true;
 
     try {
       const response = await this._gateway.commit(this._deductEncData as string);
 
-      this._committedAt = DateTime.fromFormat(response.PaymentDate, 'yyyy/MM/dd HH:mm:ss').toJSDate();
+      this._committedAt = DateTime.fromFormat(response.PaymentDate, 'yyyy/MM/dd HH:mm:ss', {
+        zone: TAIPEI_TIME_ZONE,
+      }).toJSDate();
 
       this.transactionId = response.TransactionID;
       this.icpAccount = response.ICPAccount;
@@ -160,9 +168,13 @@ export class ICashPayOrder<OCM extends ICashPayCommitMessage = ICashPayCommitMes
 
       this._gateway.emitter.emit(PaymentEvents.ORDER_COMMITTED, this);
     } catch (ex) {
-      /^\[(.+)\]\s(.*)$/.test((ex as Error).message);
+      // Gateway errors look like "[code] message"; anything else (network, decrypt...) has no code
+      const { message } = ex as Error;
+      const matched = /^\[(.+?)\]\s([\s\S]*)$/.exec(message);
 
-      await this.fail(RegExp.$1, RegExp.$2);
+      this.fail(matched?.[1] ?? '', matched?.[2] ?? message);
+    } finally {
+      this._isCommitting = false;
     }
   }
 

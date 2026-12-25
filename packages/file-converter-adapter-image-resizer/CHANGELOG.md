@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.4.0](https://github.com/Rytass/Utils/compare/%40rytass%2Ffile-converter-adapter-image-resizer%400.3.2...%40rytass%2Ffile-converter-adapter-image-resizer%400.4.0) (2026-12-24)
+
+- chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
+
+### BREAKING CHANGES
+
+- Node.js 20 is no longer supported.
+
+## [0.3.2](https://github.com/Rytass/Utils/compare/%40rytass%2Ffile-converter-adapter-image-resizer%400.3.1...%40rytass%2Ffile-converter-adapter-image-resizer%400.3.2) (2026-12-24)
+
+**Note:** Version bump only for package @rytass/file-converter-adapter-image-resizer
+
 ## [0.3.1](https://github.com/Rytass/Utils/compare/@rytass/file-converter-adapter-image-resizer@0.3.0...@rytass/file-converter-adapter-image-resizer@0.3.1) (2026-10-21)
 
 ### Bug Fixes

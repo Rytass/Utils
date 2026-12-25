@@ -5,7 +5,7 @@
 import { Channel, CVS, OrderState } from '@rytass/payments';
 import axios from 'axios';
 import http, { createServer } from 'http';
-import { DateTime } from 'luxon';
+import { DateTime, Settings } from 'luxon';
 import {
   ECPayCommitMessage,
   ECPayPayment,
@@ -16,6 +16,9 @@ import {
   ECPayOrderCVSCommitMessage,
 } from '../src';
 import { getAddMac } from '../__utils__/add-mac';
+
+// Expected values are Taipei time, which the adapter must use on any host.
+Settings.defaultZone = 'Asia/Taipei';
 
 const addMac = getAddMac();
 

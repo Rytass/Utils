@@ -1,5 +1,5 @@
 import { execFileSync } from 'child_process';
-import { deflateRawSync } from 'zlib';
+import { deflateRawSync, gzipSync } from 'zlib';
 import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -13,6 +13,7 @@ import {
   buildFbdiImportPayload,
   buildFbdiRow,
   buildFbdiZip,
+  buildJournalImportParameterList,
   classifyEssStatus,
   defineFbdiFile,
   defineFbdiTemplate,
@@ -347,5 +348,29 @@ describe('deriveGroupId', () => {
 
     expect(Number.isSafeInteger(id)).toBe(true);
     expect(id).toBeGreaterThan(0);
+  });
+});
+
+describe('CRC-32 與 ZIP 位元組', () => {
+  it('符合 IEEE 802.3 的標準向量', () => {
+    expect(crc32(Buffer.from('123456789'))).toBe(0xcbf43926);
+    expect(crc32(Buffer.alloc(0))).toBe(0);
+  });
+
+  it('與 zlib 的實作一致（涵蓋所有 byte 值）', () => {
+    const data = Buffer.from(Array.from({ length: 4096 }, (_, index) => (index * 31 + (index >> 8)) % 256));
+    const gzip = gzipSync(data);
+
+    // gzip 尾端倒數第 8～5 個 byte 就是原始資料的 CRC-32。
+    expect(crc32(data)).toBe(gzip.readUInt32LE(gzip.length - 8));
+  });
+});
+
+describe('Journal Import ParameterList', () => {
+  const config = { journalSource: 'Spreadsheet', ledgerId: '1', groupId: '2' };
+
+  it('拒絕會讓參數錯位的逗號', () => {
+    expect(() => buildJournalImportParameterList({ ...config, journalSource: 'Manual,1,2,Y' })).toThrow('comma');
+    expect(buildJournalImportParameterList(config)).toBe('#NULL,Spreadsheet,1,2,N,N,N');
   });
 });

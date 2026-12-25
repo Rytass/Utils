@@ -7,6 +7,7 @@ import { minus, plus, times } from '../utils/decimal';
 import { OrderBuilder } from './order-builder';
 import { generateNewOrderId, ORDER_LOGISTICS_ID } from './utils';
 import { OrderCalculateSubject } from './order-calculate-subject';
+import { balanceItemRecords } from './balance-item-records';
 
 /**
  * OrderConstructor
@@ -114,9 +115,15 @@ export class Order<Item extends OrderItem = OrderItem, Coupon extends string = s
    */
   get itemRecords(): OrderItemRecord<Item>[] {
     return this._itemRecordSubject.subscribe(() => {
-      this.config.discountMethod.calculateDiscounts(this); // calculate discounts first.
+      const descriptions = this.config.discountMethod.calculateDiscounts(this); // calculate discounts first.
+      const records = this.itemManager.getCurrentItemRecords(this._policyManager.policyMap);
 
-      return this.itemManager.getCurrentItemRecords(this._policyManager.policyMap);
+      // Sub-order records are net of the parent's discounts, so they do not add up to the sub-order price.
+      if (this.parent) return records;
+
+      const discountValue = descriptions.reduce((total, description) => plus(total, description.discount), 0);
+
+      return balanceItemRecords(records, minus(this.itemValue, discountValue), this.config.roundStrategy);
     });
   }
 
@@ -218,6 +225,13 @@ export class Order<Item extends OrderItem = OrderItem, Coupon extends string = s
 
     const policyManager = subPolicies ? new OrderPolicyManager([subPolicies]) : this._policyManager;
 
+    // Repeated lines of one id may carry different prices; those must not be merged into one.
+    const mixedPriceIds = new Set(
+      this.items
+        .filter(item => this.items.some(other => other.id === item.id && other.unitPrice !== item.unitPrice))
+        .map(item => item.id),
+    );
+
     const items =
       itemScope === 'id'
         ? this.items.filter(item => itemFilterSet.has(item.id))
@@ -225,12 +239,13 @@ export class Order<Item extends OrderItem = OrderItem, Coupon extends string = s
             this._itemManager.flattenItems
               .filter(item => itemFilterSet.has(item.uuid))
               .reduce((total, { uuid, ...item }) => {
-                const record: Item = total.get(item.id) || {
+                const key = mixedPriceIds.has(item.id) ? JSON.stringify([item.id, item.unitPrice]) : item.id;
+                const record: Item = total.get(key) || {
                   ...item,
                   quantity: 0,
                 };
 
-                total.set(item.id, {
+                total.set(key, {
                   ...record,
                   quantity: record.quantity + item.quantity,
                 });

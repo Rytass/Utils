@@ -750,3 +750,37 @@ describe('Cloudflare R2 storage adapter (SDK v3)', () => {
     });
   });
 });
+
+describe('copied object content type', () => {
+  const copyInput = async (contentType?: string): Promise<Record<string, unknown>> => {
+    const { StorageR2Service } = await import('../src');
+
+    const service = new StorageR2Service({
+      accessKey: ACCESS_KEY,
+      secretKey: SECRET_KEY,
+      account: ACCOUNT,
+      bucket: BUCKET,
+    });
+
+    mockSend.mockClear();
+
+    await service.write(createReadStream(sampleFile), contentType ? { contentType } : undefined);
+
+    const command = mockSend.mock.calls
+      .map(([sent]) => sent as { constructor: { name: string }; input: Record<string, unknown> })
+      .find(sent => sent.constructor.name === 'CopyObjectCommand');
+
+    return command?.input ?? {};
+  };
+
+  it('should replace metadata so the detected mime is applied', async () => {
+    await expect(copyInput()).resolves.toMatchObject({ ContentType: 'image/png', MetadataDirective: 'REPLACE' });
+  });
+
+  it('should keep the source metadata when the caller gave a content type', async () => {
+    const input = await copyInput('image/x-custom');
+
+    expect(input.ContentType).toBe('image/x-custom');
+    expect(input.MetadataDirective).toBeUndefined();
+  });
+});

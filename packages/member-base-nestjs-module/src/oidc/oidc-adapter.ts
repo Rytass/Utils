@@ -51,6 +51,7 @@ const readSecret = async (client: OidcClientEntity, cipher?: OidcSecretCipher): 
       `Failed to decrypt the stored client_secret for "${client.clientId}". ` +
         'A secret written before secretCipher was configured, or with a different key, cannot be read — ' +
         `rotate this client's secret. Cause: ${(error as Error).message}`,
+      { cause: error },
     );
   }
 };

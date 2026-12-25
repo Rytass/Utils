@@ -1,6 +1,6 @@
 {
   "name": "@rytass/storages-adapter-vercel-blob",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Vercel Blob storage adapter",
   "keywords": [
     "rytass",
@@ -25,8 +25,11 @@
   "bugs": {
     "url": "https://github.com/Rytass/Utils/issues"
   },
+  "engines": {
+    "node": ">=22.15.0"
+  },
   "dependencies": {
-    "@rytass/storages": "^0.3.1",
-    "@vercel/blob": "^2.4.0"
+    "@rytass/storages": "^0.4.0",
+    "@vercel/blob": "^3.0.1"
   }
 }

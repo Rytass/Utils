@@ -19,8 +19,13 @@ const RejectModal = ({ open, closeModal, onReject }: RejectModalWithOpenProps): 
 
   const onConfirm = useCallback(async () => {
     setActing(true);
-    await onReject(rejectReason);
-    setActing(false);
+
+    try {
+      await onReject(rejectReason);
+    } finally {
+      setActing(false);
+    }
+
     closeModal();
   }, [closeModal, onReject, rejectReason]);
 
