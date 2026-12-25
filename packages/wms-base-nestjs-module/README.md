@@ -43,7 +43,7 @@ carry `@InputType()` decorators in source, but the published package ships them 
 only, and neither its JavaScript nor its declaration files import `@nestjs/graphql`. A host that
 does not use GraphQL does not need to install it.
 
-### Upgrading from 0.5.x: location, material and warehouse map timestamps are `timestamptz`
+### Upgrading from 0.5.x or 0.6.x: location, material and warehouse map timestamps are `timestamptz`
 
 These columns changed from `timestamp` (without time zone) to `timestamptz` on PostgreSQL, for the
 same reason `stocks.createdAt` did in 0.5.0:
