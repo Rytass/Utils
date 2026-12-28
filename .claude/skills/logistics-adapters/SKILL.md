@@ -1,7 +1,7 @@
 ---
 name: logistics-adapters
 description: |
-  Taiwan logistics integration (台灣物流整合). Use when working with CTC (中華宅配/宅配通), T-CAT (黑貓宅急便), or Taiwan delivery services. Covers package tracking (貨件追蹤), shipment creation (建立託運單), delivery status (配送狀態), and batch operations (批次追蹤). Keywords: 物流, 宅配, 貨運, 出貨, 寄送, logistics, shipping, delivery, tracking, CTC, TCAT, 黑貓, 中華宅配
+  Taiwan logistics integration (台灣物流整合). Use when working with CTC (全統物流), T-CAT (黑貓宅急便), or Taiwan delivery services. Covers package tracking (貨件追蹤), shipment creation (建立託運單), delivery status (配送狀態), and batch operations (批次追蹤). Keywords: 物流, 宅配, 貨運, 出貨, 寄送, logistics, shipping, delivery, tracking, CTC, TCAT, 黑貓, 全統物流
 ---
 
 # Taiwan Logistics Adapters (台灣物流適配器)
@@ -16,7 +16,7 @@ description: |
 |------|------|------|
 | `@rytass/logistics` | 基礎介面 | 定義統一的物流服務介面 |
 | `@rytass/logistics-adapter-tcat` | 黑貓宅急便 | 包裹追蹤（HTML 爬蟲） |
-| `@rytass/logistics-adapter-ctc` | 中華宅配 | 包裹追蹤 + 訂單管理（REST API） |
+| `@rytass/logistics-adapter-ctc` | 全統物流 | 包裹追蹤 + 訂單管理（REST API） |
 
 ## Quick Start
 
@@ -26,7 +26,7 @@ description: |
 # 黑貓宅急便
 npm install @rytass/logistics-adapter-tcat
 
-# 中華宅配
+# 全統物流
 npm install @rytass/logistics-adapter-ctc
 ```
 
@@ -46,7 +46,7 @@ console.log(result.statusHistory);
 const results = await logistics.trace(['800978442950', '903404283301']);
 ```
 
-### 中華宅配追蹤與建單
+### 全統物流追蹤與建單
 
 > `CtcLogistics` 只含端點與預設選項，不含 `apiToken`；未提供時建構子會拋錯。
 
@@ -71,7 +71,8 @@ const order = await logistics.create({
   receiverContactName: '收件人',
   receiverAddress: '台北市信義區信義路五段7號',
   receiverMobile: '0987654321',
-  paidCode: '客戶宅配',
+  customerDepartmentId: Number(process.env.CTC_DEPARTMENT_ID), // 全統提供
+  paidCode: '客戶宅配', // 全統提供，依客戶設定
 });
 
 console.log(order.shippingNumber); // 託運單號
@@ -87,7 +88,8 @@ const updatedOrder = await logistics.update({
   receiverContactName: '新收件人',
   receiverAddress: '台北市信義區信義路五段7號',
   receiverMobile: '0987654321',
-  paidCode: '客戶宅配',
+  customerDepartmentId: Number(process.env.CTC_DEPARTMENT_ID), // 全統提供
+  paidCode: '客戶宅配', // 全統提供，依客戶設定
 });
 ```
 
@@ -97,7 +99,7 @@ const updatedOrder = await logistics.update({
 interface CreateOrUpdateCtcLogisticsOptions {
   // 基本資訊
   trackingNumber?: string;        // 查件單號（create 時可選，update 時必填）
-  customerDepartmentId?: number;  // 客戶部門 ID
+  customerDepartmentId?: number;  // 客戶部門 ID（全統提供，部分帳號未帶會被退回）
   customerDepartmentUnitId?: number; // 客戶部門單位 ID
 
   // 寄件人資訊

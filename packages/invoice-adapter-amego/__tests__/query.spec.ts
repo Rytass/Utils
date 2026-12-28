@@ -26,7 +26,7 @@ describe('Amego Invoice Query', () => {
   describe('isMobileBarcodeValid', () => {
     describe('with default gateway options', () => {
       beforeEach(() => {
-        invoiceGateway = new AmegoInvoiceGateway();
+        invoiceGateway = new AmegoInvoiceGateway({ appKey: 'sHeq7t8G1wiQvhAuIM27', vatNumber: '12345678' });
       });
 
       it('should return true for valid barcode', async () => {
@@ -105,7 +105,7 @@ describe('Amego Invoice Query', () => {
 
   describe('isLoveCodeValid', () => {
     beforeEach(() => {
-      invoiceGateway = new AmegoInvoiceGateway();
+      invoiceGateway = new AmegoInvoiceGateway({ appKey: 'sHeq7t8G1wiQvhAuIM27', vatNumber: '12345678' });
     });
 
     it('should throw error as method is not supported', async () => {

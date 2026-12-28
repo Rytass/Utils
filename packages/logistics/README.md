@@ -1,6 +1,6 @@
 # Rytass Utils - Logistics
 
-A unified interface for Taiwan logistics tracking services. Provides a standardized way to track packages across different logistics providers including TCAT (黑貓宅急便) and CTC (宅配通).
+A unified interface for Taiwan logistics tracking services. Provides a standardized way to track packages across different logistics providers including TCAT (黑貓宅急便) and CTC (全統物流).
 
 ## Features
 
@@ -23,7 +23,7 @@ yarn add @rytass/logistics
 ## Available Adapters
 
 - **[@rytass/logistics-adapter-tcat](https://www.npmjs.com/package/@rytass/logistics-adapter-tcat)** - TCAT (黑貓宅急便) logistics tracking
-- **[@rytass/logistics-adapter-ctc](https://www.npmjs.com/package/@rytass/logistics-adapter-ctc)** - CTC (宅配通) logistics tracking
+- **[@rytass/logistics-adapter-ctc](https://www.npmjs.com/package/@rytass/logistics-adapter-ctc)** - CTC (全統物流) logistics tracking
 
 ## Basic Usage
 
@@ -386,7 +386,7 @@ interface LogisticsService<LogisticsType> {
 - Supports package tracking via tracking number
 - Provides detailed status updates
 
-### CTC (宅配通)
+### CTC (全統物流)
 
 - Major Taiwan logistics and delivery service
 - Comprehensive tracking capabilities

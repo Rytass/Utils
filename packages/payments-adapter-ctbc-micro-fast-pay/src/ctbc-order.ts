@@ -2,6 +2,7 @@ import {
   AdditionalInfo,
   AsyncOrderInformation,
   CardType,
+  Channel,
   CreditCardAuthInfo,
   Order,
   OrderFailMessage,
@@ -10,9 +11,16 @@ import {
   PaymentItem,
 } from '@rytass/payments';
 import { CTBCPayment, debugPayment } from './ctbc-payment';
-import { posApiCancelRefund, posApiSmartCancelOrRefund } from './ctbc-pos-api-utils';
+import { inquireBeforeRefund, posApiCancelRefund, posApiSmartCancelOrRefund } from './ctbc-pos-api-utils';
+import { redactCardData } from './ctbc-redact';
+import { assertValidRefundAmount } from './ctbc-refund-guard';
 import { amexCancelRefund, amexSmartCancelOrRefund } from './ctbc-amex-api-utils';
-import { CTBC_HTML_ERROR_RESPONSE_FAILED_CODE, CTBCHtmlErrorResponseError } from './errors';
+import {
+  CTBC_HTML_ERROR_RESPONSE_FAILED_CODE,
+  CTBCAlreadyRefundedError,
+  CTBCHtmlErrorResponseError,
+  CTBCRefundNotExecutedError,
+} from './errors';
 import type { CTBCAmexCancelRefundParams, CTBCAmexConfig, CTBCAmexRefundParams } from './typings';
 import {
   CTBCCheckoutWithBoundCardRequestPayload,
@@ -56,7 +64,12 @@ export class CTBCOrder<OCM extends CTBCOrderCommitMessage = CTBCOrderCommitMessa
     this._items = options.items;
     this._gateway = options.gateway;
 
-    if ('form' in options) {
+    if (options.failure) {
+      this._state = OrderState.FAILED;
+      this._failedCode = options.failure.code;
+      this._failedMessage = options.failure.message;
+      this._additionalInfo = options.additionalInfo;
+    } else if ('form' in options) {
       this._form = options.form;
       this._clientBackUrl = options.clientBackUrl ?? undefined;
       this._state = OrderState.INITED;
@@ -261,6 +274,8 @@ export class CTBCOrder<OCM extends CTBCOrderCommitMessage = CTBCOrderCommitMessa
     const totalAmount = this._items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
     const refundAmount = amount ?? totalAmount;
 
+    assertValidRefundAmount(refundAmount);
+
     if (refundAmount > totalAmount) {
       throw new Error('Refund amount cannot exceed original amount');
     }
@@ -278,16 +293,16 @@ export class CTBCOrder<OCM extends CTBCOrderCommitMessage = CTBCOrderCommitMessa
 
         const amexParams: CTBCAmexRefundParams = {
           merId: this._gateway.merId,
-          xid: (this.additionalInfo as CreditCardAuthInfo).xid as string,
+          xid: (this.additionalInfo as CreditCardAuthInfo | undefined)?.xid ?? '',
           lidm: this._id,
           orgAmt: totalAmount,
           purchAmt: refundAmount,
           IN_MAC_KEY: this._gateway.txnKey,
         };
 
-        const { action, response } = await amexSmartCancelOrRefund(amexConfig, amexParams);
+        const { action, response, inquiry } = await amexSmartCancelOrRefund(amexConfig, amexParams);
 
-        debugPayment(`AMEX flow action=${action}, result=${JSON.stringify(response)}`);
+        debugPayment(`AMEX flow action=${action}, result=${redactCardData(response)}`);
 
         if (response.RespCode === '0') {
           // 視為財務已回復（取消或退款成功）
@@ -296,9 +311,20 @@ export class CTBCOrder<OCM extends CTBCOrderCommitMessage = CTBCOrderCommitMessa
           const capBatchId = response.capBatchId;
           const capBatchSeq = response.capBatchSeq;
 
-          if (capBatchId && capBatchSeq && this._additionalInfo) {
+          // 撤銷退款需要 XID 與批次資訊，付款回傳缺少 XID 時保留查詢取得的值
+          if (capBatchId && capBatchSeq) {
+            const authInfo = (this._additionalInfo ?? {
+              channel: Channel.CREDIT_CARD,
+              processDate: this._committedAt,
+              amount: totalAmount,
+              authCode: inquiry.AuthCode ?? '',
+              card6Number: inquiry.PAN?.substring(0, 6) ?? '',
+              card4Number: inquiry.PAN?.slice(-4) ?? '',
+            }) as CreditCardAuthInfo;
+
             const updatedInfo: AmexCreditCardAuthInfo = {
-              ...(this._additionalInfo as CreditCardAuthInfo),
+              ...authInfo,
+              xid: authInfo.xid || inquiry?.XID?.trim() || '',
               capBatchId,
               capBatchSeq,
             };
@@ -312,6 +338,19 @@ export class CTBCOrder<OCM extends CTBCOrderCommitMessage = CTBCOrderCommitMessa
           throw new Error(this._failedMessage);
         }
       } catch (error) {
+        // 銀行端已退款，同步本地狀態，但仍拋出讓呼叫端知道本次未送出退款
+        if (error instanceof CTBCAlreadyRefundedError) {
+          this._refundedAt = now;
+          this._state = OrderState.REFUNDED;
+
+          throw error;
+        }
+
+        // 未送出退款請求，訂單仍為已付款
+        if (error instanceof CTBCRefundNotExecutedError) {
+          throw error;
+        }
+
         if (this._state !== OrderState.FAILED) {
           this._state = OrderState.FAILED;
           this._failedMessage = error instanceof Error ? error.message : 'Unknown AMEX refund error';
@@ -326,13 +365,16 @@ export class CTBCOrder<OCM extends CTBCOrderCommitMessage = CTBCOrderCommitMessa
         MacKey: this._gateway.txnKey,
       };
 
+      // 綁卡扣款的回傳不含授權資訊，需先向銀行查詢
+      if (!this._additionalInfo) {
+        this._additionalInfo = await this.queryAuthInfo(posApiConfig);
+      }
+
       // 檢查是否有必要的 XID 和 AuthCode
       if (!(this.additionalInfo as CreditCardAuthInfo).xid && !(this.additionalInfo as CreditCardAuthInfo).authCode) {
-        this._state = OrderState.FAILED;
-        this._failedMessage =
-          'Missing XID or AuthCode for refund operation. Please ensure the order was properly committed with information.';
-
-        throw new Error(this._failedMessage);
+        throw new CTBCRefundNotExecutedError(
+          'Missing XID or AuthCode for refund operation. Please ensure the order was properly committed with information.',
+        );
       }
 
       try {
@@ -354,7 +396,7 @@ export class CTBCOrder<OCM extends CTBCOrderCommitMessage = CTBCOrderCommitMessa
         // 智慧流程：查詢 → 決策 → AuthRev/CapRev/Refund
         const { action, response } = await posApiSmartCancelOrRefund(posApiConfig, refundParams);
 
-        debugPayment(`POS flow action=${action}, result=${JSON.stringify(response)}`);
+        debugPayment(`POS flow action=${action}, result=${redactCardData(response)}`);
 
         if (typeof response === 'number') {
           this._state = OrderState.FAILED;
@@ -374,6 +416,19 @@ export class CTBCOrder<OCM extends CTBCOrderCommitMessage = CTBCOrderCommitMessa
           throw new Error(this._failedMessage);
         }
       } catch (error) {
+        // 銀行端已退款，同步本地狀態，但仍拋出讓呼叫端知道本次未送出退款
+        if (error instanceof CTBCAlreadyRefundedError) {
+          this._refundedAt = now;
+          this._state = OrderState.REFUNDED;
+
+          throw error;
+        }
+
+        // 未送出退款請求，訂單仍為已付款
+        if (error instanceof CTBCRefundNotExecutedError) {
+          throw error;
+        }
+
         // 如果還沒有設定失敗狀態，在這裡設定
         if (this._state !== OrderState.FAILED) {
           this._state = OrderState.FAILED;
@@ -394,6 +449,24 @@ export class CTBCOrder<OCM extends CTBCOrderCommitMessage = CTBCOrderCommitMessa
 
     this._refundedAt = now;
     this._state = OrderState.REFUNDED;
+  }
+
+  private async queryAuthInfo(config: CTBCPosApiConfig): Promise<AdditionalInfo<OCM>> {
+    const result = await inquireBeforeRefund(config, { MERID: this._gateway.merId, 'LID-M': this._id });
+
+    if (!result.XID?.trim()) {
+      throw new CTBCRefundNotExecutedError('Cannot retrieve the authorization of this order, no refund was requested.');
+    }
+
+    return {
+      channel: Channel.CREDIT_CARD,
+      processDate: this._committedAt,
+      amount: this.totalPrice,
+      authCode: result.AuthCode ?? '',
+      card6Number: result.PAN?.substring(0, 6) ?? '',
+      card4Number: result.PAN?.slice(-4) ?? '',
+      xid: result.XID.trim(),
+    } as AdditionalInfo<OCM>;
   }
 
   async cancelRefund(
@@ -434,6 +507,8 @@ export class CTBCOrder<OCM extends CTBCOrderCommitMessage = CTBCOrderCommitMessa
     // 計算退款撤銷金額
     const totalAmount = this._items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
     const cancelRefundAmount = amount;
+
+    assertValidRefundAmount(cancelRefundAmount);
 
     if (cancelRefundAmount > totalAmount) {
       throw new Error('Cancel refund amount cannot exceed original amount');
@@ -485,7 +560,7 @@ export class CTBCOrder<OCM extends CTBCOrderCommitMessage = CTBCOrderCommitMessa
 
         const cancelResponse = await amexCancelRefund(amexConfig, cancelParams);
 
-        debugPayment(`AMEX cancel refund result=${JSON.stringify(cancelResponse)}`);
+        debugPayment(`AMEX cancel refund result=${redactCardData(cancelResponse)}`);
 
         if (cancelResponse.RespCode === '0') {
           this._state = OrderState.COMMITTED;
@@ -541,7 +616,7 @@ export class CTBCOrder<OCM extends CTBCOrderCommitMessage = CTBCOrderCommitMessa
         // 執行退款撤銷
         const cancelRefundResult = await posApiCancelRefund(posApiConfig, cancelRefundParams);
 
-        debugPayment(`POS cancel refund result=${JSON.stringify(cancelRefundResult)}`);
+        debugPayment(`POS cancel refund result=${redactCardData(cancelRefundResult)}`);
 
         if (typeof cancelRefundResult === 'number') {
           this._state = OrderState.FAILED;

@@ -1017,9 +1017,23 @@ try {
 }
 ```
 
-When a refund or refund cancellation hits an HTML error page, the order is marked `FAILED` with
+When a refund or refund cancellation request hits an HTML error page, the order is marked `FAILED` with
 `failedCode` set to `CTBC_HTML_ERROR_RESPONSE_FAILED_CODE` (`'HTML_ERROR_RESPONSE'`) before the error
 is re-thrown.
+
+`refund(amount)` throws `CTBCRefundNotExecutedError` and keeps the order `COMMITTED` when no refund was requested from the bank:
+
+- an inquiry that failed before the refund, including an HTML error page (kept in `error.cause`)
+- a partial refund before the capture is settled, because the bank can only cancel the whole order at that point
+- a transaction state that does not prove the payment was cancelled
+- a transaction the bank reports as pending, failed or not refundable
+- an AMEX refund over 999,999, or a transaction whose XID or authorization code is missing or invalid
+- an amount that is not a positive integer (also applies to `cancelRefund(amount)`)
+- a bound card order whose authorization cannot be looked up
+
+When the bank has already refunded the transaction, `refund(amount)` throws `CTBCAlreadyRefundedError` (a subclass of `CTBCRefundNotExecutedError`) and moves the order to `REFUNDED`. No refund is requested, and the amount the bank refunded may differ from `amount`.
+
+`prepare()` rejects AMEX order IDs containing `_`, because the AMEX query and refund APIs only accept alphanumeric IDs. `query()` throws while an AMEX authorization or refund is still waiting for its result, or when its status is unknown. An order whose refund failed at the bank is reported as `COMMITTED`, because the payment still stands.
 
 ### Common Error Scenarios
 

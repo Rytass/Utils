@@ -168,7 +168,7 @@ describe('CTBC 訂單 Mock 測試', () => {
 
     await expect(order.refund(50)).rejects.toThrow(/Missing XID or AuthCode/i);
     expect(posApiSmartFlowMock).not.toHaveBeenCalled();
-    expect(order.state).toBe(OrderState.FAILED);
+    expect(order.state).toBe(OrderState.COMMITTED);
   });
 
   it('退款失敗：工具回傳數字錯誤碼', async () => {

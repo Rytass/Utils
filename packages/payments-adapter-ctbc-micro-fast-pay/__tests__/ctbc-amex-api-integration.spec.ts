@@ -71,7 +71,7 @@ describe('CTBC AMEX API - 類別方法整合測試', () => {
   describe('CTBCOrder.refund() - AMEX 模式', () => {
     it('應該拒絕非已提交狀態的訂單', async () => {
       const order = (await payment.prepare({
-        id: 'AMEX_NOT_COMMIT',
+        id: 'AMEXNOTCOMMIT',
         cardType: CardType.AE,
         items: [{ name: 'AMEX Item', unitPrice: 1000, quantity: 1 }],
       })) as CTBCOrder<OrderCreditCardCommitMessage>;
@@ -81,7 +81,7 @@ describe('CTBC AMEX API - 類別方法整合測試', () => {
 
     it('應該拒絕超過原金額的退款', async () => {
       const order = (await payment.prepare({
-        id: 'AMEX_REF_OVER',
+        id: 'AMEXREFOVER',
         cardType: CardType.AE,
         items: [{ name: 'AMEX Item', unitPrice: 1000, quantity: 1 }],
       })) as CTBCOrder<OrderCreditCardCommitMessage>;
@@ -93,7 +93,7 @@ describe('CTBC AMEX API - 類別方法整合測試', () => {
 
     it('應該成功處理退款並保存 capBatch 資訊', async () => {
       const order = (await payment.prepare({
-        id: 'AMEX_REF_OK',
+        id: 'AMEXREFOK',
         cardType: CardType.AE,
         items: [{ name: 'AMEX Item', unitPrice: 1000, quantity: 1 }],
       })) as CTBCOrder<OrderCreditCardCommitMessage>;
@@ -122,7 +122,7 @@ describe('CTBC AMEX API - 類別方法整合測試', () => {
 
     it('應該處理退款失敗的回應', async () => {
       const order = (await payment.prepare({
-        id: 'AMEX_REF_FAIL',
+        id: 'AMEXREFFAIL',
         cardType: CardType.AE,
         items: [{ name: 'AMEX Item', unitPrice: 1000, quantity: 1 }],
       })) as CTBCOrder<OrderCreditCardCommitMessage>;
@@ -141,7 +141,7 @@ describe('CTBC AMEX API - 類別方法整合測試', () => {
 
     it('應該處理 refund 呼叫時的例外', async () => {
       const order = (await payment.prepare({
-        id: 'AMEX_REF_ERR',
+        id: 'AMEXREFERR',
         cardType: CardType.AE,
         items: [{ name: 'AMEX Item', unitPrice: 1000, quantity: 1 }],
       })) as CTBCOrder<OrderCreditCardCommitMessage>;
@@ -156,7 +156,7 @@ describe('CTBC AMEX API - 類別方法整合測試', () => {
 
     it('應該處理 AMEX Pending 狀態錯誤', async () => {
       const order = (await payment.prepare({
-        id: 'AMEX_ORDER_PENDING',
+        id: 'AMEXORDERPENDING',
         items: [{ name: 'AMEX Item', unitPrice: 1000, quantity: 1 }],
         cardType: CardType.AE,
       })) as CTBCOrder<OrderCreditCardCommitMessage>;
@@ -172,7 +172,7 @@ describe('CTBC AMEX API - 類別方法整合測試', () => {
 
     it('應該處理 AMEX Forbidden 狀態錯誤', async () => {
       const order = (await payment.prepare({
-        id: 'AMEX_FORBIDDEN',
+        id: 'AMEXFORBIDDEN',
         items: [{ name: 'AMEX Item', unitPrice: 1000, quantity: 1 }],
         cardType: CardType.AE,
       })) as CTBCOrder<OrderCreditCardCommitMessage>;
@@ -188,7 +188,7 @@ describe('CTBC AMEX API - 類別方法整合測試', () => {
 
     it('應該處理 AMEX Failed 狀態錯誤', async () => {
       const order = (await payment.prepare({
-        id: 'AMEX_FAILED',
+        id: 'AMEXFAILED',
         items: [{ name: 'AMEX Item', unitPrice: 1000, quantity: 1 }],
         cardType: CardType.AE,
       })) as CTBCOrder<OrderCreditCardCommitMessage>;

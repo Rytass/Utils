@@ -22,7 +22,7 @@ describe('AmegoInvoiceGateway:Allowance', () => {
   let invoiceGateway: AmegoInvoiceGateway;
 
   beforeEach(() => {
-    invoiceGateway = new AmegoInvoiceGateway();
+    invoiceGateway = new AmegoInvoiceGateway({ appKey: 'sHeq7t8G1wiQvhAuIM27', vatNumber: '12345678' });
     jest.clearAllMocks();
   });
 
@@ -198,7 +198,7 @@ describe('AmegoInvoiceGateway:Allowance', () => {
       expect(result.issuedAmount).toBe(100);
       expect(result.allowances.length).toBe(1);
       expect(result.allowances[0]).toBeInstanceOf(AmegoAllowance);
-      expect(result.allowances[0].allowancePrice).toBe(105.26);
+      expect(result.allowances[0].allowancePrice).toBe(105); // 折讓單金額只接受整數
       expect(['D0401', 'G0401']).toContain(result.allowances[0].invoiceType);
       expect(result.allowances[0].status).toBe(InvoiceAllowanceState.ISSUED);
       expect(result.items.length).toBe(1);

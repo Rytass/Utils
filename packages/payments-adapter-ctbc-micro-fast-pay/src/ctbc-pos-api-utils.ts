@@ -12,7 +12,9 @@ import {
   CTBCPosApiCapRevParams,
 } from './typings';
 import { debugPayment } from './ctbc-payment';
-import { CTBCHtmlErrorResponseError } from './errors';
+import { redactCardData } from './ctbc-redact';
+import { assertFullCancellation } from './ctbc-refund-guard';
+import { CTBCAlreadyRefundedError, CTBCHtmlErrorResponseError, CTBCRefundNotExecutedError } from './errors';
 
 function checkMerid(input: string): true | number {
   if (!input) {
@@ -314,7 +316,6 @@ async function sendAndGetResponse(
     const responseText = await response.text();
 
     debugPayment('CTBC API 回應狀態:', response.status);
-    debugPayment('CTBC API 回應內容:', responseText);
 
     // 維護公告頁常伴隨 5xx 狀態碼，需先於 response.ok 判斷，否則會被誤判為連線失敗
     if (isHtmlErrorResponse(response.headers?.get('content-type') ?? null, responseText)) {
@@ -325,7 +326,11 @@ async function sendAndGetResponse(
       return CTBC_ERROR_CODES.ERR_HOST_CONNECTION_FAILED;
     }
 
-    return parseResponse(responseText, config.MacKey);
+    const parsedResponse = parseResponse(responseText, config.MacKey);
+
+    debugPayment('CTBC API 回應內容:', redactCardData(parsedResponse));
+
+    return parsedResponse;
   } catch (error) {
     if (error instanceof CTBCHtmlErrorResponseError) {
       throw error;
@@ -723,24 +728,61 @@ export function getPosNextActionFromInquiry(inquiry: CTBCPosApiResponse): PosAct
 
 export type PosAction = 'Reversal' | 'CapRev' | 'Refund' | 'None' | 'Pending' | 'Failed' | 'Forbidden';
 
+// 退款前的查詢失敗時尚未送出任何退款請求，一律以 CTBCRefundNotExecutedError 表示
+export async function inquireBeforeRefund(
+  config: CTBCPosApiConfig,
+  params: Pick<CTBCPosApiRefundParams, 'MERID' | 'LID-M'>,
+): Promise<CTBCPosApiResponse> {
+  const inquiry = await posApiQuery(config, {
+    MERID: params.MERID,
+    'LID-M': params['LID-M'],
+    Tx_ATTRIBUTE: 'TX_AUTH',
+  }).catch((error: unknown) => {
+    throw new CTBCRefundNotExecutedError('Transaction inquiry failed, no refund was requested.', { cause: error });
+  });
+
+  if (typeof inquiry === 'number') {
+    throw new CTBCRefundNotExecutedError(
+      `Transaction inquiry failed with error code: ${inquiry}, no refund was requested.`,
+    );
+  }
+
+  if (inquiry.RespCode !== '0') {
+    throw new CTBCRefundNotExecutedError(
+      `Transaction inquiry failed (RespCode: ${inquiry.RespCode}, ErrCode: ${inquiry.ErrCode}), no refund was requested.`,
+    );
+  }
+
+  return inquiry;
+}
+
 // 智慧取消/退款（POS 版）：查詢 → 決策 → 執行
-// @throws {CTBCHtmlErrorResponseError} CTBC 回傳 HTML 錯誤／維護公告頁時拋出；其餘錯誤以錯誤碼回傳
+// @throws {CTBCAlreadyRefundedError} 銀行端已有退款紀錄時拋出（未送出任何退款請求）
+// @throws {CTBCRefundNotExecutedError} 查詢失敗、請款完成前的部分退款，或無法判斷交易狀態時拋出（未送出任何退款請求）
+// @throws {CTBCHtmlErrorResponseError} 送出取消／退款後 CTBC 回傳 HTML 錯誤／維護公告頁時拋出；其餘錯誤以錯誤碼回傳
 export async function posApiSmartCancelOrRefund(
   config: CTBCPosApiConfig,
   params: CTBCPosApiRefundParams,
 ): Promise<{
   action: PosAction;
   response: CTBCPosApiResponse | number;
-  inquiry: CTBCPosApiResponse | number;
+  inquiry: CTBCPosApiResponse;
 }> {
-  const inq = await posApiQuery(config, { MERID: params.MERID, 'LID-M': params['LID-M'], Tx_ATTRIBUTE: 'TX_AUTH' });
-
-  // // 若查詢失敗（回傳錯誤碼），預設不處理；否則依查詢結果決策
-  const action: PosAction = typeof inq === 'number' ? 'None' : getPosNextActionFromInquiry(inq);
+  const inq = await inquireBeforeRefund(config, params);
+  const action = getPosNextActionFromInquiry(inq);
 
   debugPayment(`Determined pos action: ${action}, parameters:`, params);
 
+  // 20 退款結帳中、21 退款中、22 退款成功，與 CTBCPayment.query() 視為 REFUNDED 的狀態一致
+  if (['20', '21', '22'].includes(inq.CurrentState?.trim())) {
+    throw new CTBCAlreadyRefundedError();
+  }
+
   let response: CTBCPosApiResponse | number;
+
+  if (action === 'Reversal' || action === 'CapRev') {
+    assertFullCancellation(Number(params.PurchAmt), Number(params.OrgAmt));
+  }
 
   if (action === 'Reversal') {
     response = await posApiReversal(config, {
@@ -754,7 +796,7 @@ export async function posApiSmartCancelOrRefund(
       exponent: params.exponent,
     });
 
-    debugPayment('posApiSmartCancelOrRefund Reversal response:', response);
+    debugPayment('posApiSmartCancelOrRefund Reversal response:', redactCardData(response));
   } else if (action === 'CapRev') {
     response = await posApiCapRev(config, {
       MERID: params.MERID,
@@ -767,7 +809,7 @@ export async function posApiSmartCancelOrRefund(
       exponent: params.exponent,
     });
 
-    debugPayment('posApiSmartCancelOrRefund CapRev response:', response);
+    debugPayment('posApiSmartCancelOrRefund CapRev response:', redactCardData(response));
 
     response = await posApiReversal(config, {
       MERID: params.MERID,
@@ -780,18 +822,30 @@ export async function posApiSmartCancelOrRefund(
       exponent: params.exponent,
     });
 
-    debugPayment('posApiSmartCancelOrRefund Reversal after CapRev response:', response);
+    debugPayment('posApiSmartCancelOrRefund Reversal after CapRev response:', redactCardData(response));
   } else if (action === 'Refund') {
+    // 參數不合規時 posApiRefund 不會送出請求，需與銀行端的失敗區分
+    if (checkOrgAmt(params.OrgAmt) !== true || checkAuthCode(params.AuthCode) !== true) {
+      throw new CTBCRefundNotExecutedError('Invalid OrgAmt or AuthCode, no refund was requested.');
+    }
+
     response = await posApiRefund(config, params);
 
-    debugPayment('posApiSmartCancelOrRefund Refund response:', response);
+    debugPayment('posApiSmartCancelOrRefund Refund response:', redactCardData(response));
   } else if (action === 'Pending') {
-    throw new Error('Transaction is still pending, cannot proceed with cancellation or refund.');
+    throw new CTBCRefundNotExecutedError('Transaction is still pending, cannot proceed with cancellation or refund.');
   } else if (action === 'Forbidden') {
-    throw new Error('Transaction is in a forbidden state for cancellation or refund.');
+    throw new CTBCRefundNotExecutedError('Transaction is in a forbidden state for cancellation or refund.');
   } else if (action === 'Failed') {
-    throw new Error('Transaction has failed, cannot proceed with cancellation or refund.');
+    throw new CTBCRefundNotExecutedError('Transaction has failed, cannot proceed with cancellation or refund.');
   } else {
+    // 只有 CurrentState 0（訂單已取消）能證明款項已取消
+    if (Number(inq.CurrentState?.trim() || NaN) !== 0) {
+      throw new CTBCRefundNotExecutedError(
+        `Cannot determine the transaction state (CurrentState: ${inq.CurrentState}), no refund was requested.`,
+      );
+    }
+
     response = inq; // 無需處理，回傳查詢結果
   }
 

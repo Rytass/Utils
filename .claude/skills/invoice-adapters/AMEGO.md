@@ -15,15 +15,15 @@ The main gateway class for interacting with Amego's (光貿) e-invoice API.
 ### Constructor
 
 ```typescript
-new AmegoInvoiceGateway(options?: AmegoInvoiceGatewayOptions)
+new AmegoInvoiceGateway(options: AmegoInvoiceGatewayOptions)
 ```
 
 **Parameters:**
 
 | Option | Type | Required | Description |
 |--------|------|----------|-------------|
-| `appKey` | `string` | No | Amego API key (default: test credentials) |
-| `vatNumber` | `string` | No | Seller's 8-digit VAT number (default: test) |
+| `appKey` | `string` | Yes | Amego API key; the constructor throws without it |
+| `vatNumber` | `string` | Yes | Seller's 8-digit VAT number; the constructor throws without it |
 | `baseUrl` | `string` | No | API base URL (default: development) |
 
 **Example:**
@@ -31,8 +31,11 @@ new AmegoInvoiceGateway(options?: AmegoInvoiceGatewayOptions)
 ```typescript
 import { AmegoInvoiceGateway, AmegoBaseUrls } from '@rytass/invoice-adapter-amego';
 
-// Development (uses test credentials)
-const devGateway = new AmegoInvoiceGateway();
+// Development (Amego's public test account)
+const devGateway = new AmegoInvoiceGateway({
+  appKey: process.env.AMEGO_APP_KEY!,
+  vatNumber: process.env.AMEGO_VAT_NUMBER!,
+});
 
 // Production
 const prodGateway = new AmegoInvoiceGateway({
@@ -259,7 +262,7 @@ Validates a mobile barcode carrier code.
 |-----------|------|----------|-------------|
 | `code` | `string` | Yes | Mobile barcode (e.g., '/ABC+123') |
 
-**Returns:** `Promise<boolean>`
+**Returns:** `Promise<boolean>`. Throws when the query itself fails (e.g. a wrong `appKey`).
 
 **Example:**
 

@@ -36,10 +36,11 @@ jest.mock('../src/ctbc-pos-api-utils', () => ({
 }));
 
 jest.mock('../src/ctbc-amex-api-utils', () => ({
+  ...jest.requireActual('../src/ctbc-amex-api-utils'),
   amexInquiry: jest.fn(),
 }));
 
-import { CardType, PaymentEvents } from '@rytass/payments';
+import { CardType, OrderState, PaymentEvents } from '@rytass/payments';
 import iconv from 'iconv-lite';
 import { CtbcPaymentFailedError, CTBCPosQueryFailedError } from '../src/errors';
 import { CTBCBindCardRequest } from '../src/ctbc-bind-card-request';
@@ -783,6 +784,7 @@ describe('CTBCPayment core behaviours', () => {
         ECI: '05',
         xid: 'XID123',
         txnType: 'AU',
+        status: 'AP',
         Txn_date: '2024-08-28',
         Txn_time: '12:00:00',
       });
@@ -850,6 +852,7 @@ describe('CTBCPayment core behaviours', () => {
         ECI: '07',
         XID: 'XID123',
         txnType: 'RF', // Refund
+        status: 'B5',
         Txn_date: '2024-08-28',
         Txn_time: '12:00:00',
       });
@@ -857,6 +860,7 @@ describe('CTBCPayment core behaviours', () => {
       const order = await payment.query('AMEX_REFUND');
 
       expect(order).toBeInstanceOf(CTBCOrder);
+      expect(order.state).toBe(OrderState.REFUNDED);
       expect(orderSet).toHaveBeenCalled();
     });
 
@@ -880,6 +884,7 @@ describe('CTBCPayment core behaviours', () => {
         ECI: '06',
         XID: 'XID123',
         txnType: 'AU',
+        status: 'AP',
       });
 
       const order = await payment.query('AMEX_PAN');

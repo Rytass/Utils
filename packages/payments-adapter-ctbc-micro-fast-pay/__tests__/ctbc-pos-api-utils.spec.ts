@@ -705,17 +705,14 @@ describe('CTBC POS API Utils', () => {
       expect(action).toBe('None');
     });
 
-    it('should throw Pending error when calling posApiSmartCancelOrRefund with pending state', async () => {
-      // Mock fetch to return a response that parses to CurrentState: '11'
-      // This is tricky because parseResponse uses encryption
-      // We can test by using invalid MERID to get error code path first
+    it('should refuse to continue when the inquiry cannot reach the bank', async () => {
       mockFetch.mockRejectedValueOnce(new Error('Network error'));
 
-      // When query fails (returns error code), action becomes 'None'
-      const result = await posApiSmartCancelOrRefund(validConfig, refundParams);
+      await expect(posApiSmartCancelOrRefund(validConfig, refundParams)).rejects.toThrow(
+        `Transaction inquiry failed with error code: ${CTBC_ERROR_CODES.ERR_HOST_CONNECTION_FAILED}`,
+      );
 
-      expect(result.action).toBe('None');
-      expect(typeof result.inquiry).toBe('number'); // Error code
+      expect(mockFetch).toHaveBeenCalledTimes(1);
     });
   });
 

@@ -57,7 +57,7 @@ describe('CTBC POS API - Smart Cancel/Refund Action Paths', () => {
     XID: 'XID123',
     AuthCode: 'ABC123',
     currency: '901',
-    PurchAmt: '500',
+    PurchAmt: '1000', // 請款完成前只能整筆取消
     exponent: '0',
   };
 
@@ -245,7 +245,7 @@ describe('CTBC POS API - Smart Cancel/Refund Action Paths', () => {
       });
 
       await expect(posApiSmartCancelOrRefund(validConfig, refundParams)).rejects.toThrow(
-        'Transaction is in a forbidden state for cancellation or refund.',
+        'The bank has already refunded this transaction',
       );
     });
 

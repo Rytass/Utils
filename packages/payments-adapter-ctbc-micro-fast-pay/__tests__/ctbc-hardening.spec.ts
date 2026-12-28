@@ -224,7 +224,7 @@ describe('CTBC hardening', () => {
   it('should not write the MAC key to the AMEX debug log', async () => {
     jest.mocked(soap.createClientAsync).mockResolvedValue({
       Inquiry: (_: unknown, callback: (err: unknown, result: unknown) => void): void =>
-        callback(null, { inquiryReturn: { errCode: '00', count: 0 } }),
+        callback(null, { inquiryReturn: { errCode: '00', count: 1, poDetails: [{ txnType: 'VD' }] } }),
     } as never);
 
     const captured = captureLog(debugPayment);

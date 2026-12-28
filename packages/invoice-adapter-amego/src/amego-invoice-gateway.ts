@@ -36,13 +36,18 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
   } as const;
 
   private readonly baseUrl: string = AmegoBaseUrls.DEVELOPMENT;
-  private readonly vatNumber: string = '12345678';
-  private readonly appKey: string = 'sHeq7t8G1wiQvhAuIM27';
+  private readonly vatNumber: string;
+  private readonly appKey: string;
 
-  constructor(options?: AmegoInvoiceGatewayOptions) {
-    this.baseUrl = options?.baseUrl || this.baseUrl;
-    this.vatNumber = options?.vatNumber ?? this.vatNumber;
-    this.appKey = options?.appKey ?? this.appKey;
+  constructor(options: AmegoInvoiceGatewayOptions) {
+    // 測試與正式環境共用同一網址，僅以統編與 App Key 區分，因此缺少時不可退回公開的測試帳號
+    if (!options?.vatNumber || !options.appKey) {
+      throw new Error('Amego vatNumber and appKey are required');
+    }
+
+    this.baseUrl = options.baseUrl || this.baseUrl;
+    this.vatNumber = options.vatNumber;
+    this.appKey = options.appKey;
   }
 
   async allowance(
@@ -56,25 +61,15 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
 
     this.validateAllowanceItems(allowanceItems);
 
-    const totalAllowanceAmount = allowanceItems.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
+    const amounts = this.getAllowanceAmounts(allowanceItems, invoice);
+    const totalTaxAmount = amounts.reduce((sum, { tax }) => sum + tax, 0);
+    const dutyFreeTotalAmount = amounts.reduce((sum, { dutyFree }) => sum + dutyFree, 0);
+    const totalAllowanceAmount = dutyFreeTotalAmount + totalTaxAmount;
 
     const thisAllowanceSeq = invoice.allowances.length + 1;
     const thisAllowanceNumber = `${invoice.invoiceNumber}AL${String(thisAllowanceSeq).padStart(4, '0')}`; // 使用`{訂單編號}:AL:{項次index}`作為 AllowanceNumber
 
     const now = DateTime.now().setZone(TAIPEI_TIME_ZONE);
-
-    const totalTaxAmount = allowanceItems.reduce((acc, item) => {
-      const itemTax =
-        item.taxType === TaxType.TAXED
-          ? Math.round(((item.quantity * item.unitPrice) / (1 + invoice.taxRate)) * invoice.taxRate) > 1
-            ? Math.round(((item.quantity * item.unitPrice) / (1 + invoice.taxRate)) * invoice.taxRate)
-            : 1
-          : 0;
-
-      return acc + itemTax;
-    }, 0);
-
-    const dutyFreeTotalAmount = totalAllowanceAmount - totalTaxAmount;
 
     const payload = [
       {
@@ -83,16 +78,12 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
         AllowanceType: options?.allowanceType || AmegoInvoiceGateway.DEFAULT_ALLOWANCE_TYPE, // 預設為 2 (賣方開立折讓單)
         BuyerIdentifier: invoice.vatNumber,
         BuyerName: invoice.vatNumber !== '0000000000' ? invoice.vatNumber : '消費者',
-        ProductItem: allowanceItems.map(item => {
-          // 折讓單價預設為未稅
-          const dutyFreeUnitPrice = Number((item.unitPrice / (1 + invoice.taxRate)).toFixed(7));
-
-          const itemTax =
-            Math.round(item.quantity * dutyFreeUnitPrice * invoice.taxRate) > 1
-              ? Math.round(item.quantity * dutyFreeUnitPrice * invoice.taxRate)
-              : 1;
-
-          const dutyFreeAmount = Math.round(item.quantity * dutyFreeUnitPrice);
+        ProductItem: allowanceItems.map((item, index) => {
+          // 折讓單須填未稅單價；含稅價發票的應稅品項需先扣除稅額
+          const dutyFreeUnitPrice =
+            invoice.detailVat && item.taxType === TaxType.TAXED
+              ? Number((item.unitPrice / (1 + invoice.taxRate)).toFixed(7))
+              : item.unitPrice;
 
           return {
             OriginalInvoiceNumber: invoice.invoiceNumber, // 原發票號碼
@@ -100,8 +91,8 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
             OriginalDescription: item.name,
             Quantity: item.quantity, // 折讓數量
             UnitPrice: dutyFreeUnitPrice, // 折讓單價, 未稅
-            Amount: dutyFreeAmount, // 折讓金額, 未稅
-            Tax: itemTax,
+            Amount: amounts[index].dutyFree, // 折讓金額, 未稅
+            Tax: amounts[index].tax,
             TaxType: Number(AmegoTaxType[item.taxType]) || Number(AmegoTaxType[TaxType.TAXED]), // 預設為課稅
           };
         }),
@@ -123,6 +114,12 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
         allowanceNumber: thisAllowanceNumber,
         allowancedOn: now.toJSDate(),
         allowancePrice: totalAllowanceAmount,
+        taxAmount: totalTaxAmount,
+        taxedAmount: amounts.reduce(
+          (sum, { dutyFree, tax }, index) =>
+            allowanceItems[index].taxType === TaxType.TAXED ? sum + dutyFree + tax : sum,
+          0,
+        ),
         items: allowanceItems,
         status: InvoiceAllowanceState.ISSUED,
         invalidOn: null,
@@ -170,6 +167,7 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
         npoban: string;
         tax_rate: string;
         tax_type: number;
+        detail_vat?: number;
         allowance: {
           invoice_type: string;
           invoice_status: number;
@@ -233,6 +231,7 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
       ),
       taxType: ReverseAmegoTaxType[data.data.tax_type],
       taxRate: parseFloat(data.data.tax_rate),
+      detailVat: data.data.detail_vat !== 0,
       voidOn: voidOn,
       state: state,
       buyerInfo: {
@@ -240,6 +239,8 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
         email: data.data.buyer_email_address || '',
       },
     });
+
+    const isAllTaxed = thisInvoiceItems.every(item => item.taxType === TaxType.TAXED);
 
     const thisInvoiceAllowances = data.data.allowance.map((allowanceData, index) => {
       // 創建一個該 allowance 專用的 invoice 副本
@@ -260,6 +261,8 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
               zone: TAIPEI_TIME_ZONE,
             }).toJSDate(),
             allowancePrice: prevAllowanceData.total_amount + prevAllowanceData.tax_amount,
+            taxAmount: prevAllowanceData.tax_amount,
+            taxedAmount: isAllTaxed ? prevAllowanceData.total_amount + prevAllowanceData.tax_amount : undefined,
             items: [], // Amego does not provide items in allowance query, so we set it to empty array
             status: this.getInvoiceAllowanceState(prevAllowanceData.invoice_type),
             invalidOn: isInvalid
@@ -286,6 +289,8 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
           zone: TAIPEI_TIME_ZONE,
         }).toJSDate(),
         allowancePrice: allowanceData.total_amount + allowanceData.tax_amount,
+        taxAmount: allowanceData.tax_amount,
+        taxedAmount: isAllTaxed ? allowanceData.total_amount + allowanceData.tax_amount : undefined,
         items: [], // Amego does not provide items in allowance query, so we set it to empty array
         status: this.getInvoiceAllowanceState(allowanceData.invoice_type),
         invalidOn: isCurrentInvalid
@@ -311,6 +316,7 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
       ),
       taxType: ReverseAmegoTaxType[data.data.tax_type],
       taxRate: parseFloat(data.data.tax_rate),
+      detailVat: data.data.detail_vat !== 0,
       voidOn: voidOn,
       state: state,
       allowances: thisInvoiceAllowances,
@@ -506,6 +512,12 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
       throw new Error(`Item remark must be less than or equal to ${AMEGO_CONSTANTS.MAX_ITEM_REMARK_LENGTH} characters`);
     }
 
+    if (options.remark && options.remark.length > AMEGO_CONSTANTS.MAX_MAIN_REMARK_LENGTH) {
+      throw new Error(
+        `Invoice remark must be less than or equal to ${AMEGO_CONSTANTS.MAX_MAIN_REMARK_LENGTH} characters`,
+      );
+    }
+
     if (options.carrier?.type === InvoiceCarrierType.PLATFORM && !options.buyerEmail) {
       throw new Error('Platform carrier should provide buyer email to received notification');
     }
@@ -514,25 +526,31 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
       .filter(item => item.taxType === TaxType.TAXED)
       .reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
 
-    const salesAmountZeroTax = options.items
-      .filter(item => item.taxType === TaxType.ZERO_TAX)
-      .reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
+    // 單價可為小數，但發票總額欄位只接受整數
+    const salesAmountZeroTax = Math.round(
+      options.items
+        .filter(item => item.taxType === TaxType.ZERO_TAX)
+        .reduce((sum, item) => sum + item.quantity * item.unitPrice, 0),
+    );
 
-    const salesAmountTaxFree = options.items
-      .filter(item => item.taxType === TaxType.TAX_FREE)
-      .reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
+    const salesAmountTaxFree = Math.round(
+      options.items
+        .filter(item => item.taxType === TaxType.TAX_FREE)
+        .reduce((sum, item) => sum + item.quantity * item.unitPrice, 0),
+    );
 
     const taxType = AmegoTaxType[options.taxType];
 
     const taxRate = options.taxRate ?? AMEGO_CONSTANTS.DEFAULT_TAX_RATE; // 預設稅率 5%
 
-    const taxAmount = options.detailVat
-      ? options.vatNumber
-        ? salesAmountTaxed - Math.round(salesAmountTaxed / (1 + taxRate))
-        : 0
-      : Math.round(salesAmountTaxed * taxRate);
+    // 未稅價：明細合計即銷售額，稅額外加。含稅價（預設）：稅額內含，未打統編時一律為 0
+    const isUntaxedPrice = options.detailVat === false;
 
-    const salesAmount = salesAmountTaxed - taxAmount;
+    const salesAmount = Math.round(
+      !isUntaxedPrice && options.vatNumber ? Math.round(salesAmountTaxed) / (1 + taxRate) : salesAmountTaxed,
+    );
+
+    const taxAmount = isUntaxedPrice ? Math.round(salesAmount * taxRate) : Math.round(salesAmountTaxed) - salesAmount;
 
     const totalAmount = salesAmount + salesAmountZeroTax + salesAmountTaxFree + taxAmount;
 
@@ -550,6 +568,7 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
       CarrierId1: carrierId ?? '',
       CarrierId2: carrierId ?? '',
       NPOBAN: loveCode,
+      MainRemark: options.remark ?? '',
       ProductItem: options.items.map(item => {
         return {
           Description: item.name,
@@ -568,7 +587,7 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
       TaxRate: taxRate,
       TaxAmount: taxAmount, // 稅額
       TotalAmount: totalAmount, // 總金額
-      DetailVat: options.vatNumber && options.detailVat === false ? 0 : 1, // 明細單價類型: 1:含稅價(預設), 0:未稅價(只有打統編才能設定)
+      DetailVat: isUntaxedPrice ? 0 : 1, // 明細單價類型: 1:含稅價(預設), 0:未稅價(只有打統編才能設定)
       DetailAmountRound: 0, // 明細小計處理: 0:小數精準度到7位數(預設), 1:四捨五入到整數
     };
 
@@ -602,6 +621,7 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
       state: InvoiceState.ISSUED,
       allowances: [],
       taxRate: taxRate,
+      detailVat: !isUntaxedPrice,
       carrier,
       buyerInfo,
     });
@@ -626,7 +646,12 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
 
     const data = await this.makeApiRequest<{ code: number; msg: string }>('/json/barcode', encodedPayload);
 
-    return data.code === 0;
+    if (data.code === 0) return true;
+
+    if (AMEGO_CONSTANTS.INVALID_BARCODE_CODES.includes(data.code)) return false;
+
+    // 簽名錯誤、系統維護等狀況無法判斷條碼是否有效
+    throw new Error(`Amego mobile barcode query failed: ${data.msg}`);
   }
 
   async isLoveCodeValid(_code: string): Promise<boolean> {
@@ -656,6 +681,66 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
     });
 
     return data;
+  }
+
+  /**
+   * 折讓單金額只接受整數。同課稅別先累計再取整，差額落在各明細；
+   * 稅額接續先前有效的折讓累計，使全數折讓後的稅額與發票一致。
+   */
+  private getAllowanceAmounts(items: AmegoPaymentItem[], invoice: AmegoInvoice): { dutyFree: number; tax: number }[] {
+    const previous = this.getPreviousAllowanceTax(invoice);
+
+    const { amounts } = items.reduce<{
+      sums: Partial<Record<TaxType, number>>;
+      tax: number;
+      amounts: { dutyFree: number; tax: number }[];
+    }>(
+      (state, item) => {
+        const previousSum = state.sums[item.taxType] ?? 0;
+        const currentSum = previousSum + item.quantity * item.unitPrice;
+        const amount = Math.round(currentSum) - Math.round(previousSum);
+        const sums = { ...state.sums, [item.taxType]: currentSum };
+
+        if (item.taxType !== TaxType.TAXED) {
+          return { ...state, sums, amounts: [...state.amounts, { dutyFree: amount, tax: 0 }] };
+        }
+
+        const taxedTotal = previous.taxedPrice + Math.round(currentSum);
+
+        const totalTax = Math.min(
+          previous.maxTax,
+          invoice.detailVat
+            ? taxedTotal - Math.round(taxedTotal / (1 + invoice.taxRate))
+            : Math.round(taxedTotal * invoice.taxRate),
+        );
+
+        const tax = Math.min(amount, Math.max(0, totalTax - state.tax));
+
+        return {
+          sums,
+          tax: state.tax + tax,
+          amounts: [...state.amounts, { dutyFree: invoice.detailVat ? amount - tax : amount, tax }],
+        };
+      },
+      { sums: {}, tax: previous.tax, amounts: [] },
+    );
+
+    return amounts;
+  }
+
+  /** 先前有效折讓的累計稅額，以及與發票明細相同計價方式（含稅／未稅）的應稅金額 */
+  private getPreviousAllowanceTax(invoice: AmegoInvoice): { taxedPrice: number; tax: number; maxTax: number } {
+    const allowances = invoice.allowances.filter(({ status }) => status === InvoiceAllowanceState.ISSUED);
+    const tax = allowances.reduce((sum, allowance) => sum + (allowance.taxAmount ?? 0), 0);
+
+    // 查詢回來的混合稅率折讓無法得知應稅金額，僅能確保稅額合計不超過發票
+    if (allowances.some(allowance => allowance.taxAmount === undefined || allowance.taxedAmount === undefined)) {
+      return { taxedPrice: 0, tax: 0, maxTax: Math.max(0, invoice.taxAmount - tax) };
+    }
+
+    const taxedAmount = allowances.reduce((sum, allowance) => sum + (allowance.taxedAmount ?? 0), 0);
+
+    return { taxedPrice: invoice.detailVat ? taxedAmount : taxedAmount - tax, tax, maxTax: Infinity };
   }
 
   private validateAllowanceItems(items: AmegoPaymentItem[]): void {

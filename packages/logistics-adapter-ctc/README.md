@@ -1,6 +1,6 @@
 # Rytass Utils - CTC Logistics Adapter
 
-Taiwan CTC Express (宅配通) logistics tracking and shipping order management adapter. Provides comprehensive package tracking, shipping order creation, and status management through CTC's API.
+Taiwan CTC Express (全統物流) logistics tracking and shipping order management adapter. Provides comprehensive package tracking, shipping order creation, and status management through CTC's API.
 
 ## Features
 
@@ -25,12 +25,15 @@ yarn add @rytass/logistics-adapter-ctc
 ### Basic Tracking
 
 > `CtcLogistics` holds the endpoint and default options only. `apiToken` is required; the constructor throws without it.
+>
+> **The default `url` is the CTC test environment.** Override it with the endpoint CTC gave you before going to production.
 
 ```typescript
 import { CtcLogisticsService, CtcLogistics } from '@rytass/logistics-adapter-ctc';
 
 const logistics = new CtcLogisticsService({
   ...CtcLogistics,
+  url: process.env.CTC_API_URL!, // Full endpoint, e.g. https://<host>/api/v1/customer/orders
   apiToken: process.env.CTC_API_TOKEN!, // Use your own token
 });
 
@@ -61,6 +64,9 @@ const logistics = new CtcLogisticsService(customConfig);
 
 ### Create Shipping Order
 
+> - `customerDepartmentId` and `paidCode` are assigned by CTC for each account. `customerDepartmentId` is optional in the types, but CTC rejects the order with `customer_department_id is required` when the account needs it.
+> - Phone numbers must contain digits only.
+
 ```typescript
 const logistics = new CtcLogisticsService({
   url: 'https://tms2.ctc-express.cloud/api/v1/customer/orders',
@@ -72,12 +78,16 @@ const logistics = new CtcLogisticsService({
 const order = await logistics.create({
   trackingNumber: 'CUSTOM-TRACKING-001', // Optional custom tracking number
 
+  // Account settings provided by CTC
+  customerDepartmentId: Number(process.env.CTC_DEPARTMENT_ID),
+  paidCode: '客戶宅配', // Use the code configured for your account
+
   // Sender information
   senderCompany: 'Sender Company Ltd.',
   senderContactName: 'John Doe',
   senderAddress: '台北市中正區重慶南路一段122號',
   senderMobile: '0912345678',
-  senderTel: '02-23456789',
+  senderTel: '0223456789',
   senderRemark: 'Please handle with care',
 
   // Receiver information
@@ -85,7 +95,7 @@ const order = await logistics.create({
   receiverContactName: 'Jane Smith',
   receiverAddress: '台北市信義區信義路五段7號',
   receiverMobile: '0987654321',
-  receiverTel: '02-87654321',
+  receiverTel: '0287654321',
   receiverRemark: 'Call before delivery',
 
   // Shipment details (optional - will use defaults)
@@ -107,6 +117,10 @@ console.log('Shipping number:', order.shippingNumber);
 const updatedOrder = await logistics.update({
   trackingNumber: 'EXISTING-TRACKING-001', // Required for update
 
+  // Account settings provided by CTC
+  customerDepartmentId: Number(process.env.CTC_DEPARTMENT_ID),
+  paidCode: '客戶宅配',
+
   // Updated receiver information
   receiverContactName: 'New Contact',
   receiverAddress: '新地址',
@@ -115,6 +129,7 @@ const updatedOrder = await logistics.update({
   // Other fields remain the same
   senderCompany: 'Sender Company Ltd.',
   senderAddress: '台北市中正區重慶南路一段122號',
+  senderMobile: '0912345678',
   receiverCompany: 'Receiver Company Ltd.',
 });
 ```
@@ -327,7 +342,7 @@ Main service class for CTC logistics operations.
 | ---------------- | ------- | -------- | -------------------------------------------------------- |
 | `url`            | string  | Yes      | CTC API endpoint URL                                     |
 | `apiToken`       | string  | Yes      | API authentication token                                 |
-| `ignoreNotFound` | boolean | No       | If true, returns empty history instead of throwing error |
+| `ignoreNotFound` | boolean | No       | If true, unknown orders (HTTP 403 / 404) return an empty history. Rejected tokens, outages and timeouts always throw |
 
 ### Types
 
@@ -339,6 +354,9 @@ interface CtcLogisticsDto {
 
 interface CreateOrUpdateCtcLogisticsOptions {
   trackingNumber?: string;
+  customerDepartmentId?: number; // Assigned by CTC, required by some accounts
+  customerDepartmentUnitId?: number;
+  paidCode: string; // Assigned by CTC
   senderCompany: string;
   senderContactName?: string;
   senderAddress: string;
