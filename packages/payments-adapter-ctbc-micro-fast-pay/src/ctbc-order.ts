@@ -15,7 +15,12 @@ import { posApiCancelRefund, posApiQuery, posApiSmartCancelOrRefund } from './ct
 import { redactCardData } from './ctbc-redact';
 import { assertValidRefundAmount } from './ctbc-refund-guard';
 import { amexCancelRefund, amexSmartCancelOrRefund } from './ctbc-amex-api-utils';
-import { CTBC_HTML_ERROR_RESPONSE_FAILED_CODE, CTBCHtmlErrorResponseError, CTBCRefundNotExecutedError } from './errors';
+import {
+  CTBC_HTML_ERROR_RESPONSE_FAILED_CODE,
+  CTBCAlreadyRefundedError,
+  CTBCHtmlErrorResponseError,
+  CTBCRefundNotExecutedError,
+} from './errors';
 import type { CTBCAmexCancelRefundParams, CTBCAmexConfig, CTBCAmexRefundParams } from './typings';
 import {
   CTBCCheckoutWithBoundCardRequestPayload,
@@ -322,6 +327,14 @@ export class CTBCOrder<OCM extends CTBCOrderCommitMessage = CTBCOrderCommitMessa
           throw new Error(this._failedMessage);
         }
       } catch (error) {
+        // 銀行端已退款，同步本地狀態，但仍拋出讓呼叫端知道本次未送出退款
+        if (error instanceof CTBCAlreadyRefundedError) {
+          this._refundedAt = now;
+          this._state = OrderState.REFUNDED;
+
+          throw error;
+        }
+
         // 未送出退款請求，訂單仍為已付款
         if (error instanceof CTBCRefundNotExecutedError) {
           throw error;
@@ -394,6 +407,14 @@ export class CTBCOrder<OCM extends CTBCOrderCommitMessage = CTBCOrderCommitMessa
           throw new Error(this._failedMessage);
         }
       } catch (error) {
+        // 銀行端已退款，同步本地狀態，但仍拋出讓呼叫端知道本次未送出退款
+        if (error instanceof CTBCAlreadyRefundedError) {
+          this._refundedAt = now;
+          this._state = OrderState.REFUNDED;
+
+          throw error;
+        }
+
         // 未送出退款請求，訂單仍為已付款
         if (error instanceof CTBCRefundNotExecutedError) {
           throw error;

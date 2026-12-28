@@ -49,8 +49,16 @@ export class CTBCPosQueryFailedError extends Error {
 
 // 尚未向銀行送出任何取消／退款請求就中止時拋出，訂單仍維持原狀態（已付款）
 export class CTBCRefundNotExecutedError extends Error {
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = 'CTBCRefundNotExecutedError';
+  }
+}
+
+// 銀行端已有退款紀錄，本次未送出退款請求。已退金額可能與本次要求的不同，因此不可視為本次退款成功
+export class CTBCAlreadyRefundedError extends CTBCRefundNotExecutedError {
+  constructor(message = 'The bank has already refunded this transaction, no refund was requested.') {
+    super(message);
+    this.name = 'CTBCAlreadyRefundedError';
   }
 }

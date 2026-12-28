@@ -1446,7 +1446,7 @@ describe('Exported helper functions', () => {
           cb(null, {
             count: 1,
             errCode: 'A000',
-            poDetails: [{ txnType: 'RF' }],
+            poDetails: [{ txnType: 'AU', status: 'DC' }],
           }),
         ),
       };

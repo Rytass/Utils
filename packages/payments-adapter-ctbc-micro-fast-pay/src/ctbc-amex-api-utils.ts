@@ -17,7 +17,7 @@ import { OrderState } from '@rytass/payments';
 import { debugPayment } from './ctbc-payment';
 import { getErrorMessage, redactCardData } from './ctbc-redact';
 import { assertFullCancellation } from './ctbc-refund-guard';
-import { CTBCRefundNotExecutedError } from './errors';
+import { CTBCAlreadyRefundedError, CTBCRefundNotExecutedError } from './errors';
 
 /** node-soap 會將空元素解析為 null、帶屬性的元素解析為物件，統一轉為字串；沒有內容時為 undefined */
 function toSoapText(value: unknown): string | undefined {
@@ -1081,7 +1081,8 @@ export function getAmexNextActionFromInquiry(inquiryResp: CTBCPosApiResponse): A
 
 /**
  * AMEX 智慧取消/退款：查詢 → 決策 → 執行
- * @throws {CTBCRefundNotExecutedError} 請款完成前的部分退款，或查詢結果無法判斷交易狀態時拋出（未送出任何退款請求）
+ * @throws {CTBCAlreadyRefundedError} 銀行端已有退款紀錄時拋出（未送出任何退款請求）
+ * @throws {CTBCRefundNotExecutedError} 查詢失敗、請款完成前的部分退款，或無法判斷交易狀態時拋出（未送出任何退款請求）
  */
 export async function amexSmartCancelOrRefund(
   config: CTBCAmexConfig,
@@ -1094,11 +1095,22 @@ export async function amexSmartCancelOrRefund(
     IN_MAC_KEY: params.IN_MAC_KEY,
   });
 
+  if (inquiry.RespCode !== '0') {
+    throw new CTBCRefundNotExecutedError(
+      `Transaction inquiry failed (RespCode: ${inquiry.RespCode}, ErrCode: ${inquiry.ErrCode}), no refund was requested.`,
+    );
+  }
+
   const action = getAmexNextActionFromInquiry(inquiry);
 
   const { IN_MAC_KEY: _macKey, ...loggableParams } = params;
 
   debugPayment(`Determined AMEX action: ${action}, parameters:`, loggableParams);
+
+  // 退貨交易本身被拒絕（DC）、逾時（TO）、失敗（B6）或取消（RV）時款項仍在，不視為已退款
+  if (inquiry.txnType === 'RF' && !['DC', 'TO', 'B6', 'RV'].includes(inquiry.status?.trim() ?? '')) {
+    throw new CTBCAlreadyRefundedError();
+  }
 
   let response: CTBCPosApiResponse;
 
@@ -1160,7 +1172,7 @@ export async function amexSmartCancelOrRefund(
     // 查詢成功時，只有授權已取消（VD）能證明款項已取消；RV（退款取消）、BV（請款取消）的授權仍然有效
     const isVoided = inquiry.txnType === 'VD' || (inquiry.txnType === 'AU' && inquiry.status === 'VD');
 
-    if (inquiry.RespCode === '0' && !isVoided) {
+    if (!isVoided) {
       throw new CTBCRefundNotExecutedError(
         `Cannot determine the transaction state (txnType: ${inquiry.txnType}, status: ${inquiry.status}), no refund was requested.`,
       );

@@ -245,7 +245,7 @@ describe('CTBC POS API - Smart Cancel/Refund Action Paths', () => {
       });
 
       await expect(posApiSmartCancelOrRefund(validConfig, refundParams)).rejects.toThrow(
-        'Transaction is in a forbidden state for cancellation or refund.',
+        'The bank has already refunded this transaction',
       );
     });
 

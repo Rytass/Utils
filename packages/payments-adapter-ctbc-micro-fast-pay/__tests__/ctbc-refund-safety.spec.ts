@@ -11,7 +11,7 @@
 import { createDecipheriv } from 'node:crypto';
 import { CardType, Channel, OrderState, PaymentItem } from '@rytass/payments';
 import * as soap from 'soap';
-import { CTBCOrder, CTBCPayment, CTBCRefundNotExecutedError } from '../src';
+import { CTBCAlreadyRefundedError, CTBCOrder, CTBCPayment, CTBCRefundNotExecutedError } from '../src';
 import { desMac, getSSLAuthIV } from '../src/ctbc-crypto-core';
 import { redactCardData } from '../src/ctbc-redact';
 
@@ -303,7 +303,7 @@ describe('CTBC refund input and order state', () => {
     expect(order.state).toBe(OrderState.COMMITTED);
   });
 
-  it.each(['11', '20', '-1'])('should keep the order paid when the bank refuses to refund in state %s', async state => {
+  it.each(['11', '-1'])('should keep the order paid when the bank refuses to refund in state %s', async state => {
     mockPosResponses({ CurrentState: state });
 
     const order = createCommittedOrder(CardType.VMJ);
@@ -311,6 +311,85 @@ describe('CTBC refund input and order state', () => {
     await expect(order.refund()).rejects.toThrow(CTBCRefundNotExecutedError);
 
     expect(order.state).toBe(OrderState.COMMITTED);
+  });
+
+  it.each(['20', '21', '22'])('should follow the bank when it already refunded the order (%s)', async state => {
+    const fetchMock = mockPosResponses({ CurrentState: state });
+    const order = createCommittedOrder(CardType.VMJ);
+
+    await expect(order.refund()).rejects.toThrow(CTBCAlreadyRefundedError);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(order.state).toBe(OrderState.REFUNDED);
+    expect(order.refundedAt).toBeInstanceOf(Date);
+  });
+
+  it('should follow the bank when it already refunded the AMEX order', async () => {
+    mockAmexInquiry({ txnType: 'RF', status: 'B5' });
+
+    const order = createCommittedOrder(CardType.AE);
+
+    await expect(order.refund()).rejects.toThrow(CTBCAlreadyRefundedError);
+
+    expect(order.state).toBe(OrderState.REFUNDED);
+    expect(order.refundedAt).toBeInstanceOf(Date);
+  });
+
+  it.each(['DC', 'TO', 'B6', 'RV'])('should keep the AMEX order paid when its refund ended in %s', async status => {
+    mockAmexInquiry({ txnType: 'RF', status });
+
+    const order = createCommittedOrder(CardType.AE);
+
+    await expect(order.refund()).rejects.toThrow('forbidden state');
+
+    expect(order.state).toBe(OrderState.COMMITTED);
+  });
+
+  describe('failed inquiry before a refund', () => {
+    it.each([
+      ['the bank is unreachable', (): Promise<Response> => Promise.reject(new Error('socket hang up'))],
+      ['the bank answers with 500', (): Promise<Response> => Promise.resolve(new Response('error', { status: 500 }))],
+      [
+        'the bank is under maintenance',
+        (): Promise<Response> => Promise.resolve(new Response('<!DOCTYPE html><html></html>', { status: 503 })),
+      ],
+      [
+        'the bank rejects the inquiry',
+        (): Promise<Response> =>
+          Promise.resolve(
+            new Response(
+              `merID=12345&ApiResEnc=${desMac(Buffer.from('{"RespCode":"9","ErrCode":"p3","CurrentState":"12"}'), TXN_KEY)}`,
+            ),
+          ),
+      ],
+    ])('should keep the order paid and refundable when %s', async (_label, respond) => {
+      const fetchMock = jest.fn(respond);
+
+      global.fetch = fetchMock as unknown as typeof fetch;
+
+      const order = createCommittedOrder(CardType.VMJ);
+
+      await expect(order.refund()).rejects.toThrow(CTBCRefundNotExecutedError);
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(order.state).toBe(OrderState.COMMITTED);
+
+      mockPosResponses({ CurrentState: '12' }, {});
+      await order.refund();
+
+      expect(order.state).toBe(OrderState.REFUNDED);
+    });
+
+    it('should keep the AMEX order paid when the inquiry fails', async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      mockedSoap.createClientAsync.mockRejectedValue(new Error('socket hang up'));
+
+      const order = createCommittedOrder(CardType.AE);
+
+      await expect(order.refund()).rejects.toThrow(CTBCRefundNotExecutedError);
+
+      expect(order.state).toBe(OrderState.COMMITTED);
+    });
   });
 
   describe('bound card orders', () => {
