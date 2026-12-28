@@ -114,6 +114,12 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
         allowanceNumber: thisAllowanceNumber,
         allowancedOn: now.toJSDate(),
         allowancePrice: totalAllowanceAmount,
+        taxAmount: totalTaxAmount,
+        taxedAmount: amounts.reduce(
+          (sum, { dutyFree, tax }, index) =>
+            allowanceItems[index].taxType === TaxType.TAXED ? sum + dutyFree + tax : sum,
+          0,
+        ),
         items: allowanceItems,
         status: InvoiceAllowanceState.ISSUED,
         invalidOn: null,
@@ -234,6 +240,8 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
       },
     });
 
+    const isAllTaxed = thisInvoiceItems.every(item => item.taxType === TaxType.TAXED);
+
     const thisInvoiceAllowances = data.data.allowance.map((allowanceData, index) => {
       // 創建一個該 allowance 專用的 invoice 副本
       const parentInvoice = new AmegoInvoice({ ...thisInvoice });
@@ -253,6 +261,8 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
               zone: TAIPEI_TIME_ZONE,
             }).toJSDate(),
             allowancePrice: prevAllowanceData.total_amount + prevAllowanceData.tax_amount,
+            taxAmount: prevAllowanceData.tax_amount,
+            taxedAmount: isAllTaxed ? prevAllowanceData.total_amount + prevAllowanceData.tax_amount : undefined,
             items: [], // Amego does not provide items in allowance query, so we set it to empty array
             status: this.getInvoiceAllowanceState(prevAllowanceData.invoice_type),
             invalidOn: isInvalid
@@ -279,6 +289,8 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
           zone: TAIPEI_TIME_ZONE,
         }).toJSDate(),
         allowancePrice: allowanceData.total_amount + allowanceData.tax_amount,
+        taxAmount: allowanceData.tax_amount,
+        taxedAmount: isAllTaxed ? allowanceData.total_amount + allowanceData.tax_amount : undefined,
         items: [], // Amego does not provide items in allowance query, so we set it to empty array
         status: this.getInvoiceAllowanceState(allowanceData.invoice_type),
         invalidOn: isCurrentInvalid
@@ -672,37 +684,63 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
   }
 
   /**
-   * 折讓單金額只接受整數。同課稅別先累計再取整，差額落在各明細，
-   * 使全額折讓的合計與開立時的發票總額一致。
+   * 折讓單金額只接受整數。同課稅別先累計再取整，差額落在各明細；
+   * 稅額接續先前有效的折讓累計，使全數折讓後的稅額與發票一致。
    */
   private getAllowanceAmounts(items: AmegoPaymentItem[], invoice: AmegoInvoice): { dutyFree: number; tax: number }[] {
-    const sums = new Map<TaxType, number>();
+    const previous = this.getPreviousAllowanceTax(invoice);
 
-    return items.map(item => {
-      const previousSum = sums.get(item.taxType) ?? 0;
-      const currentSum = previousSum + item.quantity * item.unitPrice;
+    const { amounts } = items.reduce<{
+      sums: Partial<Record<TaxType, number>>;
+      tax: number;
+      amounts: { dutyFree: number; tax: number }[];
+    }>(
+      (state, item) => {
+        const previousSum = state.sums[item.taxType] ?? 0;
+        const currentSum = previousSum + item.quantity * item.unitPrice;
+        const amount = Math.round(currentSum) - Math.round(previousSum);
+        const sums = { ...state.sums, [item.taxType]: currentSum };
 
-      sums.set(item.taxType, currentSum);
+        if (item.taxType !== TaxType.TAXED) {
+          return { ...state, sums, amounts: [...state.amounts, { dutyFree: amount, tax: 0 }] };
+        }
 
-      const amount = Math.round(currentSum) - Math.round(previousSum);
+        const taxedTotal = previous.taxedPrice + Math.round(currentSum);
 
-      if (item.taxType !== TaxType.TAXED) return { dutyFree: amount, tax: 0 };
+        const totalTax = Math.min(
+          previous.maxTax,
+          invoice.detailVat
+            ? taxedTotal - Math.round(taxedTotal / (1 + invoice.taxRate))
+            : Math.round(taxedTotal * invoice.taxRate),
+        );
 
-      if (!invoice.detailVat) {
-        // 未稅價：稅額外加
-        const tax =
-          Math.round(Math.round(currentSum) * invoice.taxRate) - Math.round(Math.round(previousSum) * invoice.taxRate);
+        const tax = Math.min(amount, Math.max(0, totalTax - state.tax));
 
-        return { dutyFree: amount, tax };
-      }
+        return {
+          sums,
+          tax: state.tax + tax,
+          amounts: [...state.amounts, { dutyFree: invoice.detailVat ? amount - tax : amount, tax }],
+        };
+      },
+      { sums: {}, tax: previous.tax, amounts: [] },
+    );
 
-      // 含稅價：稅額內含，同樣以累計差額拆分，避免逐項取整使折讓稅額大於發票稅額
-      const dutyFree =
-        Math.round(Math.round(currentSum) / (1 + invoice.taxRate)) -
-        Math.round(Math.round(previousSum) / (1 + invoice.taxRate));
+    return amounts;
+  }
 
-      return { dutyFree, tax: amount - dutyFree };
-    });
+  /** 先前有效折讓的累計稅額，以及與發票明細相同計價方式（含稅／未稅）的應稅金額 */
+  private getPreviousAllowanceTax(invoice: AmegoInvoice): { taxedPrice: number; tax: number; maxTax: number } {
+    const allowances = invoice.allowances.filter(({ status }) => status === InvoiceAllowanceState.ISSUED);
+    const tax = allowances.reduce((sum, allowance) => sum + (allowance.taxAmount ?? 0), 0);
+
+    // 查詢回來的混合稅率折讓無法得知應稅金額，僅能確保稅額合計不超過發票
+    if (allowances.some(allowance => allowance.taxAmount === undefined || allowance.taxedAmount === undefined)) {
+      return { taxedPrice: 0, tax: 0, maxTax: Math.max(0, invoice.taxAmount - tax) };
+    }
+
+    const taxedAmount = allowances.reduce((sum, allowance) => sum + (allowance.taxedAmount ?? 0), 0);
+
+    return { taxedPrice: invoice.detailVat ? taxedAmount : taxedAmount - tax, tax, maxTax: Infinity };
   }
 
   private validateAllowanceItems(items: AmegoPaymentItem[]): void {

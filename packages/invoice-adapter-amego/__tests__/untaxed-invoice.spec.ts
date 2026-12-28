@@ -185,6 +185,103 @@ describe('Amego invoice amounts', () => {
     },
   );
 
+  describe('consecutive allowances', () => {
+    const allow = async (
+      invoice: Awaited<ReturnType<typeof gateway.issue>>,
+      items: AmegoPaymentItem[],
+    ): Promise<number> => {
+      mockedAxios.post.mockResolvedValueOnce({ data: { code: 0, msg: '' } });
+      await gateway.allowance(invoice, items);
+
+      const body = mockedAxios.post.mock.calls[mockedAxios.post.mock.calls.length - 1][1] as string;
+
+      return JSON.parse(new URLSearchParams(body).get('data') as string)[0].TaxAmount;
+    };
+
+    it.each([
+      [true, [11, 11], [1, 0]],
+      [true, [10, 10, 10], [0, 1, 0]],
+      [true, [100, 333, 7, 1], [5, 16, 0, 0]],
+      [false, [10, 10], [1, 0]],
+      [false, [9, 9, 9], [0, 1, 0]],
+    ])('should add up to the invoice tax (detailVat %s, %j)', async (detailVat, prices, taxes) => {
+      const items = prices.map(price => taxed(price));
+      const { payload, invoice } = await issue({ detailVat, items });
+
+      const actual = await items.reduce<Promise<number[]>>(
+        async (previous, item) => [...(await previous), await allow(invoice, [item])],
+        Promise.resolve([]),
+      );
+
+      expect(actual).toEqual(taxes);
+      expect(actual.reduce((sum, tax) => sum + tax, 0)).toBe(payload.TaxAmount);
+      expect(invoice.nowAmount).toBe(0);
+    });
+
+    it('should only count the taxed items of earlier allowances', async () => {
+      const free = { ...taxed(100), taxType: TaxType.TAX_FREE } as AmegoPaymentItem;
+      const { invoice } = await issue({ detailVat: true, taxType: TaxType.MIXED, items: [taxed(11), free, taxed(11)] });
+
+      expect(await allow(invoice, [taxed(11), free])).toBe(1);
+      expect(await allow(invoice, [taxed(11)])).toBe(0);
+      expect(invoice.nowAmount).toBe(0);
+    });
+
+    it('should ignore invalidated allowances', async () => {
+      const { invoice } = await issue({ detailVat: true, items: [taxed(11), taxed(11)] });
+
+      await allow(invoice, [taxed(11)]);
+      invoice.allowances[0].invalid();
+
+      expect(await allow(invoice, [taxed(11)])).toBe(1);
+    });
+
+    it.each([
+      ['taxed', [1], 0],
+      ['mixed', [1, 3], 0],
+    ])('should continue from the allowances of a queried %s invoice', async (_label, taxTypes, expected) => {
+      mockedAxios.post.mockResolvedValueOnce({
+        data: {
+          code: 0,
+          msg: '',
+          data: {
+            order_id: 'A1',
+            invoice_number: 'AA00000001',
+            random_number: '1234',
+            invoice_type: 'F0401',
+            invoice_date: '20260101',
+            invoice_time: '12:00:00',
+            buyer_identifier: '28080623',
+            tax_rate: '0.05',
+            tax_type: 1,
+            detail_vat: 1,
+            cancel_date: 0,
+            product_item: taxTypes.map(taxType => ({
+              tax_type: taxType,
+              description: '測試商品',
+              unit_price: 22,
+              quantity: 1,
+              amount: 22,
+            })),
+            allowance: [
+              {
+                invoice_type: 'G0401',
+                invoice_status: 99,
+                allowance_type: '2',
+                allowance_number: 'AL1',
+                allowance_date: '20260102',
+                tax_amount: 1,
+                total_amount: 10,
+              },
+            ],
+          },
+        },
+      });
+
+      expect(await allow(await gateway.query({ orderId: 'A1' }), [taxed(11)])).toBe(expected);
+    });
+  });
+
   it.each([9000111, 9000112, 9000113])('should report barcode error %s as an invalid barcode', async code => {
     mockedAxios.post.mockResolvedValueOnce({ data: { code, msg: '' } });
 
