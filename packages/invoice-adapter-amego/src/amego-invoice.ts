@@ -88,16 +88,9 @@ export class AmegoInvoice implements Invoice<AmegoPaymentItem> {
     this.voidOn = options.voidOn ?? null;
     this.state = options.state ?? this.state;
     this.vatNumber = options.vatNumber ?? '0000000000';
+    // 含稅價的稅額內含於應稅總額，依總額拆分（與開立時送出的稅額一致）
     this.taxAmount = this.detailVat
-      ? options.items.reduce((sum, item) => {
-          if (item.taxType === TaxType.TAXED) {
-            const thisItemTax = Math.round((item.unitPrice * item.quantity * this.taxRate) / (1 + this.taxRate));
-
-            return sum + thisItemTax;
-          }
-
-          return sum;
-        }, 0)
+      ? taxedItemsAmount - Math.round(taxedItemsAmount / (1 + this.taxRate))
       : additionalTaxAmount;
 
     this.carrier = options.carrier;

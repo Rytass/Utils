@@ -141,7 +141,18 @@ describe('Amego invoice amounts', () => {
 
   it.each([
     ['tax-free items carry no tax', [{ ...taxed(100), taxType: TaxType.TAX_FREE }], [[100, 100, 0]], 0, 100],
-    ['lines add up to the totals', [taxed(10), taxed(10), taxed(10)], Array(3).fill([9.5238095, 9, 1]), 3, 27],
+    [
+      'tax matches the invoice',
+      [taxed(10), taxed(10), taxed(10)],
+      [
+        [9.5238095, 10, 0],
+        [9.5238095, 9, 1],
+        [9.5238095, 10, 0],
+      ],
+      1,
+      29,
+    ],
+    ['small items may carry no tax', [taxed(10)], [[9.5238095, 10, 0]], 0, 10],
     [
       'mixed items are taxed separately',
       [taxed(105), { ...taxed(100), taxType: TaxType.TAX_FREE }],
@@ -155,7 +166,9 @@ describe('Amego invoice amounts', () => {
   ] as [string, AmegoPaymentItem[], number[][], number, number][])(
     'should build allowances whose %s',
     async (_label, items, lines, tax, total) => {
-      const { invoice } = await issue({ detailVat: true, taxType: TaxType.MIXED, items });
+      const { payload: issued, invoice } = await issue({ detailVat: true, taxType: TaxType.MIXED, items });
+
+      expect([issued.TaxAmount, invoice.taxAmount]).toEqual([tax, tax]);
 
       mockedAxios.post.mockResolvedValueOnce({ data: { code: 0, msg: '' } });
       await gateway.allowance(invoice, items);

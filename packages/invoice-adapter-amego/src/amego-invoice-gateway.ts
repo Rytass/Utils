@@ -696,10 +696,12 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
         return { dutyFree: amount, tax };
       }
 
-      // 含稅價：稅額內含，應稅品項至少 1 元
-      const tax = Math.min(amount, Math.max(1, Math.round((amount / (1 + invoice.taxRate)) * invoice.taxRate)));
+      // 含稅價：稅額內含，同樣以累計差額拆分，避免逐項取整使折讓稅額大於發票稅額
+      const dutyFree =
+        Math.round(Math.round(currentSum) / (1 + invoice.taxRate)) -
+        Math.round(Math.round(previousSum) / (1 + invoice.taxRate));
 
-      return { dutyFree: amount - tax, tax };
+      return { dutyFree, tax: amount - dutyFree };
     });
   }
 
