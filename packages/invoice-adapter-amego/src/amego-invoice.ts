@@ -88,7 +88,7 @@ export class AmegoInvoice implements Invoice<AmegoPaymentItem> {
     this.voidOn = options.voidOn ?? null;
     this.state = options.state ?? this.state;
     this.vatNumber = options.vatNumber ?? '0000000000';
-    // 含稅價的稅額內含於應稅總額，依總額拆分（與開立時送出的稅額一致）
+    // 含稅價的稅額內含於應稅總額，依總額拆分。未打統編的發票開立時送出的稅額為 0，此處仍為內含稅額
     this.taxAmount = this.detailVat
       ? taxedItemsAmount - Math.round(taxedItemsAmount / (1 + this.taxRate))
       : additionalTaxAmount;
