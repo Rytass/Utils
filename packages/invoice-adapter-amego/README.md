@@ -1013,6 +1013,8 @@ Queries an invoice by order ID or invoice number.
 
 Creates an allowance (partial refund) for an existing invoice. Item prices follow the invoice: untaxed when it was issued with `detailVat: false`, tax-included otherwise.
 
+The tax of consecutive allowances continues from the earlier ones, so it adds up to the invoice tax. Amego does not report the taxed amount of earlier allowances, so for a mixed-tax invoice loaded with `query()` the total tax never exceeds the invoice tax but may be lower.
+
 **Parameters:**
 
 - `invoice: AmegoInvoice` - Original invoice
