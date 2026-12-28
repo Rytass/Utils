@@ -1080,6 +1080,20 @@ export function getAmexNextActionFromInquiry(inquiryResp: CTBCPosApiResponse): A
 }
 
 /**
+ * 退貨交易（RF）對應的訂單狀態。拒絕、逾時、失敗或取消時款項仍在，視為已付款；
+ * 等待結果（空白）或未知狀態無法判斷，回傳 undefined
+ */
+export function getAmexRefundOrderState(status?: string): OrderState.REFUNDED | OrderState.COMMITTED | undefined {
+  const normalizedStatus = status?.trim() ?? '';
+
+  if (['AP', 'B1', 'B2', 'B3', 'B4', 'B5'].includes(normalizedStatus)) return OrderState.REFUNDED;
+
+  if (['DC', 'TO', 'B6', 'RV'].includes(normalizedStatus)) return OrderState.COMMITTED;
+
+  return undefined;
+}
+
+/**
  * AMEX 智慧取消/退款：查詢 → 決策 → 執行
  * @throws {CTBCAlreadyRefundedError} 銀行端已有退款紀錄時拋出（未送出任何退款請求）
  * @throws {CTBCRefundNotExecutedError} 查詢失敗、請款完成前的部分退款，或無法判斷交易狀態時拋出（未送出任何退款請求）
@@ -1107,8 +1121,7 @@ export async function amexSmartCancelOrRefund(
 
   debugPayment(`Determined AMEX action: ${action}, parameters:`, loggableParams);
 
-  // 退貨交易本身被拒絕（DC）、逾時（TO）、失敗（B6）或取消（RV）時款項仍在，不視為已退款
-  if (inquiry.txnType === 'RF' && !['DC', 'TO', 'B6', 'RV'].includes(inquiry.status?.trim() ?? '')) {
+  if (inquiry.txnType === 'RF' && getAmexRefundOrderState(inquiry.status) === OrderState.REFUNDED) {
     throw new CTBCAlreadyRefundedError();
   }
 

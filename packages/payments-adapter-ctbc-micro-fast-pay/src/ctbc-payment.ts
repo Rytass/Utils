@@ -19,7 +19,7 @@ import { createDecipheriv, randomBytes } from 'node:crypto';
 import EventEmitter from 'node:events';
 import { createServer, IncomingMessage, Server, ServerResponse } from 'node:http';
 import { URLSearchParams } from 'node:url';
-import { amexInquiry } from './ctbc-amex-api-utils';
+import { amexInquiry, getAmexRefundOrderState } from './ctbc-amex-api-utils';
 import { CTBCBindCardRequest } from './ctbc-bind-card-request';
 import {
   decrypt3DES,
@@ -742,14 +742,22 @@ export class CTBCPayment<CM extends CTBCOrderCommitMessage = CTBCOrderCommitMess
           throw new Error(`AMEX transaction is still waiting for the authorization result: ${id}`);
         }
 
+        const refundState = result.txnType === 'RF' ? getAmexRefundOrderState(status) : undefined;
+
+        if (result.txnType === 'RF' && !refundState) {
+          throw new Error(`AMEX refund result is not available yet (status "${status ?? ''}"): ${id}`);
+        }
+
         const state =
           result.txnType === 'AU'
             ? this.mapAmexAuthorizationState(id, status as string)
-            : result.txnType && ['BQ', 'RV'].includes(result.txnType)
-              ? OrderState.COMMITTED
-              : result.txnType && ['VD', 'RF', 'BV'].includes(result.txnType)
-                ? OrderState.REFUNDED
-                : OrderState.FAILED;
+            : refundState
+              ? refundState
+              : result.txnType && ['BQ', 'RV'].includes(result.txnType)
+                ? OrderState.COMMITTED
+                : result.txnType && ['VD', 'BV'].includes(result.txnType)
+                  ? OrderState.REFUNDED
+                  : OrderState.FAILED;
 
         // 從查詢結果重建訂單物件
         const reconstructedOrder = new CTBCOrder<CM>({

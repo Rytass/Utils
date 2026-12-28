@@ -1032,7 +1032,7 @@ is re-thrown.
 
 When the bank has already refunded the transaction, `refund(amount)` throws `CTBCAlreadyRefundedError` (a subclass of `CTBCRefundNotExecutedError`) and moves the order to `REFUNDED`. No refund is requested, and the amount the bank refunded may differ from `amount`.
 
-`prepare()` rejects AMEX order IDs containing `_`, because the AMEX query and refund APIs only accept alphanumeric IDs. `query()` throws while an AMEX authorization is still waiting for its result, or when its status is unknown. An order whose refund failed at the bank is reported as `COMMITTED`, because the payment still stands.
+`prepare()` rejects AMEX order IDs containing `_`, because the AMEX query and refund APIs only accept alphanumeric IDs. `query()` throws while an AMEX authorization or refund is still waiting for its result, or when its status is unknown. An order whose refund failed at the bank is reported as `COMMITTED`, because the payment still stands.
 
 ### Common Error Scenarios
 

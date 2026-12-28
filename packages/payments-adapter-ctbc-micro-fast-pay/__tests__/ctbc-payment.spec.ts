@@ -851,6 +851,7 @@ describe('CTBCPayment core behaviours', () => {
         ECI: '07',
         XID: 'XID123',
         txnType: 'RF', // Refund
+        status: 'B5',
         Txn_date: '2024-08-28',
         Txn_time: '12:00:00',
       });
@@ -858,6 +859,7 @@ describe('CTBCPayment core behaviours', () => {
       const order = await payment.query('AMEX_REFUND');
 
       expect(order).toBeInstanceOf(CTBCOrder);
+      expect(order.state).toBe(OrderState.REFUNDED);
       expect(orderSet).toHaveBeenCalled();
     });
 

@@ -729,9 +729,9 @@ export function getPosNextActionFromInquiry(inquiry: CTBCPosApiResponse): PosAct
 export type PosAction = 'Reversal' | 'CapRev' | 'Refund' | 'None' | 'Pending' | 'Failed' | 'Forbidden';
 
 // 退款前的查詢失敗時尚未送出任何退款請求，一律以 CTBCRefundNotExecutedError 表示
-async function inquireBeforeRefund(
+export async function inquireBeforeRefund(
   config: CTBCPosApiConfig,
-  params: CTBCPosApiRefundParams,
+  params: Pick<CTBCPosApiRefundParams, 'MERID' | 'LID-M'>,
 ): Promise<CTBCPosApiResponse> {
   const inquiry = await posApiQuery(config, {
     MERID: params.MERID,

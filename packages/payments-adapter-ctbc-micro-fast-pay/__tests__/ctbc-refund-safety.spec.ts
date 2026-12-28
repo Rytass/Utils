@@ -335,15 +335,18 @@ describe('CTBC refund input and order state', () => {
     expect(order.refundedAt).toBeInstanceOf(Date);
   });
 
-  it.each(['DC', 'TO', 'B6', 'RV'])('should keep the AMEX order paid when its refund ended in %s', async status => {
-    mockAmexInquiry({ txnType: 'RF', status });
+  it.each([undefined, ' ', '??', 'DC', 'TO', 'B6', 'RV'])(
+    'should keep the AMEX order paid when its refund status is %s',
+    async status => {
+      mockAmexInquiry({ txnType: 'RF', status });
 
-    const order = createCommittedOrder(CardType.AE);
+      const order = createCommittedOrder(CardType.AE);
 
-    await expect(order.refund()).rejects.toThrow('forbidden state');
+      await expect(order.refund()).rejects.toThrow('forbidden state');
 
-    expect(order.state).toBe(OrderState.COMMITTED);
-  });
+      expect(order.state).toBe(OrderState.COMMITTED);
+    },
+  );
 
   describe('failed inquiry before a refund', () => {
     it.each([
@@ -424,6 +427,16 @@ describe('CTBC refund input and order state', () => {
       expect(order.state).toBe(OrderState.REFUNDED);
     });
 
+    it('should stay paid when the bank is under maintenance', async () => {
+      global.fetch = jest.fn().mockResolvedValue(new Response('<!DOCTYPE html><html></html>', { status: 503 }));
+
+      const order = createBoundCardOrder();
+
+      await expect(order.refund()).rejects.toThrow(CTBCRefundNotExecutedError);
+
+      expect(order.state).toBe(OrderState.COMMITTED);
+    });
+
     it('should stay paid when the authorization cannot be found', async () => {
       mockPosResponses({ RespCode: '9', ErrCode: 'p3' });
 
@@ -449,6 +462,25 @@ describe('CTBC refund input and order state', () => {
 
       expect(order.state).toBe(state);
       expect(order.committable).toBe(false);
+    });
+
+    it.each([
+      ['AP', OrderState.REFUNDED],
+      ['B5', OrderState.REFUNDED],
+      ['DC', OrderState.COMMITTED],
+      ['TO', OrderState.COMMITTED],
+      ['B6', OrderState.COMMITTED],
+      ['RV', OrderState.COMMITTED],
+    ])('should map an AMEX refund (%s) to %s', async (status, state) => {
+      mockAmexInquiry({ txnType: 'RF', status });
+
+      expect((await createGateway(true).query('ORDER1')).state).toBe(state);
+    });
+
+    it.each([undefined, ' ', '??'])('should not guess the result of an AMEX refund with status %s', async status => {
+      mockAmexInquiry({ txnType: 'RF', status });
+
+      await expect(createGateway(true).query('ORDER1')).rejects.toThrow('refund result is not available yet');
     });
 
     it.each([

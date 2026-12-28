@@ -11,7 +11,7 @@ import {
   PaymentItem,
 } from '@rytass/payments';
 import { CTBCPayment, debugPayment } from './ctbc-payment';
-import { posApiCancelRefund, posApiQuery, posApiSmartCancelOrRefund } from './ctbc-pos-api-utils';
+import { inquireBeforeRefund, posApiCancelRefund, posApiSmartCancelOrRefund } from './ctbc-pos-api-utils';
 import { redactCardData } from './ctbc-redact';
 import { assertValidRefundAmount } from './ctbc-refund-guard';
 import { amexCancelRefund, amexSmartCancelOrRefund } from './ctbc-amex-api-utils';
@@ -443,13 +443,9 @@ export class CTBCOrder<OCM extends CTBCOrderCommitMessage = CTBCOrderCommitMessa
   }
 
   private async queryAuthInfo(config: CTBCPosApiConfig): Promise<AdditionalInfo<OCM>> {
-    const result = await posApiQuery(config, {
-      MERID: this._gateway.merId,
-      'LID-M': this._id,
-      Tx_ATTRIBUTE: 'TX_AUTH',
-    });
+    const result = await inquireBeforeRefund(config, { MERID: this._gateway.merId, 'LID-M': this._id });
 
-    if (typeof result === 'number' || result.RespCode !== '0' || !result.XID?.trim()) {
+    if (!result.XID?.trim()) {
       throw new CTBCRefundNotExecutedError('Cannot retrieve the authorization of this order, no refund was requested.');
     }
 
