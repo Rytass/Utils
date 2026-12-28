@@ -15,3 +15,19 @@ export function assertValidRefundAmount(amount: number): void {
     throw new CTBCRefundNotExecutedError(`Refund amount must be a positive integer, received: ${amount}`);
   }
 }
+
+export const AMEX_MAX_REFUND_AMOUNT = 999999;
+export const AMEX_MAX_XID_LENGTH = 12;
+
+// AMEX 取消／退款的參數限制，不合規的請求不會送到銀行端
+export function assertAmexRequest(xid: string, refundAmount?: number): void {
+  if (!xid || xid.length > AMEX_MAX_XID_LENGTH) {
+    throw new CTBCRefundNotExecutedError('AMEX transaction XID is missing or invalid, no refund was requested.');
+  }
+
+  if (refundAmount !== undefined && refundAmount > AMEX_MAX_REFUND_AMOUNT) {
+    throw new CTBCRefundNotExecutedError(
+      `AMEX refund amount must not exceed ${AMEX_MAX_REFUND_AMOUNT}, received: ${refundAmount}`,
+    );
+  }
+}

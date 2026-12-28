@@ -395,6 +395,81 @@ describe('CTBC refund input and order state', () => {
     });
   });
 
+  describe('requests the bank would never receive', () => {
+    const createOrder = (cardType: CardType, unitPrice: number, info: Record<string, unknown>): CTBCOrder =>
+      new CTBCOrder({
+        id: 'ORDER1',
+        items: [{ name: 'item', unitPrice, quantity: 1 }],
+        gateway: createGateway(cardType === CardType.AE),
+        cardType,
+        committedAt: new Date(),
+        additionalInfo: { channel: Channel.CREDIT_CARD, processDate: new Date(), amount: unitPrice, ...info },
+      } as unknown as ConstructorParameters<typeof CTBCOrder>[0]);
+
+    const mockAmex = (xid?: string): { cred: jest.Mock; inquiry: jest.Mock } => {
+      const cred = jest.fn((_args, callback) => callback(null, { errCode: 'A000' }));
+
+      const inquiry = jest.fn((_args, callback) =>
+        callback(null, { errCode: 'A000', count: 1, poDetails: [{ txnType: 'AU', status: 'B5', xid }] }),
+      );
+
+      mockedSoap.createClientAsync.mockResolvedValue({ Inquiry: inquiry, Cred: cred } as unknown as soap.Client);
+
+      return { cred, inquiry };
+    };
+
+    it('should keep the AMEX order paid when the refund amount is over the limit', async () => {
+      const { cred } = mockAmex('XID1');
+      const order = createOrder(CardType.AE, 1000000, { xid: 'XID1' });
+
+      await expect(order.refund()).rejects.toThrow(CTBCRefundNotExecutedError);
+
+      expect(cred).not.toHaveBeenCalled();
+      expect(order.state).toBe(OrderState.COMMITTED);
+
+      await order.refund(999999);
+
+      expect(cred).toHaveBeenCalledTimes(1);
+      expect(order.state).toBe(OrderState.REFUNDED);
+    });
+
+    it('should refund with the XID of the inquiry when the AMEX order has none', async () => {
+      const { cred } = mockAmex('XID9 ');
+      const order = new CTBCOrder({
+        id: 'ORDER1',
+        items: ITEMS,
+        gateway: createGateway(true),
+        cardType: CardType.AE,
+        committedAt: new Date(),
+      } as unknown as ConstructorParameters<typeof CTBCOrder>[0]);
+
+      await order.refund();
+
+      expect(cred.mock.calls[0][0].request.xid).toBe('XID9');
+      expect(order.state).toBe(OrderState.REFUNDED);
+    });
+
+    it('should keep the AMEX order paid when no XID is available', async () => {
+      const { cred } = mockAmex();
+      const order = createOrder(CardType.AE, 1000, {});
+
+      await expect(order.refund()).rejects.toThrow('XID is missing');
+
+      expect(cred).not.toHaveBeenCalled();
+      expect(order.state).toBe(OrderState.COMMITTED);
+    });
+
+    it('should keep the order paid when the authorization code is invalid', async () => {
+      const fetchMock = mockPosResponses({ CurrentState: '12' });
+      const order = createOrder(CardType.VMJ, 1000, { xid: 'XID1', authCode: 'TOO-LONG' });
+
+      await expect(order.refund()).rejects.toThrow(CTBCRefundNotExecutedError);
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(order.state).toBe(OrderState.COMMITTED);
+    });
+  });
+
   describe('bound card orders', () => {
     const createBoundCardOrder = (): CTBCOrder => {
       const order = new CTBCOrder({

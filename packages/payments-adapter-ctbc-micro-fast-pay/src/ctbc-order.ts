@@ -293,7 +293,7 @@ export class CTBCOrder<OCM extends CTBCOrderCommitMessage = CTBCOrderCommitMessa
 
         const amexParams: CTBCAmexRefundParams = {
           merId: this._gateway.merId,
-          xid: (this.additionalInfo as CreditCardAuthInfo).xid as string,
+          xid: (this.additionalInfo as CreditCardAuthInfo | undefined)?.xid ?? '',
           lidm: this._id,
           orgAmt: totalAmount,
           purchAmt: refundAmount,
@@ -361,11 +361,9 @@ export class CTBCOrder<OCM extends CTBCOrderCommitMessage = CTBCOrderCommitMessa
 
       // 檢查是否有必要的 XID 和 AuthCode
       if (!(this.additionalInfo as CreditCardAuthInfo).xid && !(this.additionalInfo as CreditCardAuthInfo).authCode) {
-        this._state = OrderState.FAILED;
-        this._failedMessage =
-          'Missing XID or AuthCode for refund operation. Please ensure the order was properly committed with information.';
-
-        throw new Error(this._failedMessage);
+        throw new CTBCRefundNotExecutedError(
+          'Missing XID or AuthCode for refund operation. Please ensure the order was properly committed with information.',
+        );
       }
 
       try {

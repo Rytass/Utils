@@ -824,6 +824,11 @@ export async function posApiSmartCancelOrRefund(
 
     debugPayment('posApiSmartCancelOrRefund Reversal after CapRev response:', redactCardData(response));
   } else if (action === 'Refund') {
+    // 參數不合規時 posApiRefund 不會送出請求，需與銀行端的失敗區分
+    if (checkOrgAmt(params.OrgAmt) !== true || checkAuthCode(params.AuthCode) !== true) {
+      throw new CTBCRefundNotExecutedError('Invalid OrgAmt or AuthCode, no refund was requested.');
+    }
+
     response = await posApiRefund(config, params);
 
     debugPayment('posApiSmartCancelOrRefund Refund response:', redactCardData(response));

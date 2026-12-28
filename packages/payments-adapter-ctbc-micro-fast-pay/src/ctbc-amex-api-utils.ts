@@ -16,7 +16,12 @@ import * as soap from 'soap';
 import { OrderState } from '@rytass/payments';
 import { debugPayment } from './ctbc-payment';
 import { getErrorMessage, redactCardData } from './ctbc-redact';
-import { assertFullCancellation } from './ctbc-refund-guard';
+import {
+  AMEX_MAX_REFUND_AMOUNT,
+  AMEX_MAX_XID_LENGTH,
+  assertAmexRequest,
+  assertFullCancellation,
+} from './ctbc-refund-guard';
 import { CTBCAlreadyRefundedError, CTBCRefundNotExecutedError } from './errors';
 
 /** node-soap 會將空元素解析為 null、帶屬性的元素解析為物件，統一轉為字串；沒有內容時為 undefined */
@@ -775,7 +780,7 @@ export class CTBCAEGateway {
     }
 
     // 根據 Java ParametersChecker，XID 長度應該在 1-12 字符之間
-    if (xid.length < 1 || xid.length > 12) {
+    if (xid.length < 1 || xid.length > AMEX_MAX_XID_LENGTH) {
       this.response.errCode = 'I130';
       this.response.errDesc = 'XID錯誤';
 
@@ -862,7 +867,7 @@ export class CTBCAEGateway {
       return false;
     }
 
-    if (credAmt > 999999) {
+    if (credAmt > AMEX_MAX_REFUND_AMOUNT) {
       this.response.errCode = 'PARAM_ERROR';
       this.response.errDesc = 'Credit amount too large';
 
@@ -1131,10 +1136,17 @@ export async function amexSmartCancelOrRefund(
     assertFullCancellation(params.purchAmt, params.orgAmt);
   }
 
+  // 付款回傳可能不含 XID，改用查詢取得的 XID；仍不合規時必須在送出前擋下
+  const xid = params.xid || inquiry.XID?.trim() || '';
+
+  if (['AuthRev', 'CapRev', 'Refund'].includes(action)) {
+    assertAmexRequest(xid, action === 'Refund' ? params.purchAmt : undefined);
+  }
+
   if (action === 'AuthRev') {
     response = await amexAuthRev(config, {
       merId: params.merId,
-      xid: params.xid,
+      xid,
       lidm: params.lidm,
       purchAmt: params.purchAmt,
       orgAmt: params.orgAmt,
@@ -1145,7 +1157,7 @@ export async function amexSmartCancelOrRefund(
   } else if (action === 'CapRev') {
     response = await amexCapRev(config, {
       merId: params.merId,
-      xid: params.xid,
+      xid,
       lidm: params.lidm,
       purchAmt: params.purchAmt,
       orgAmt: params.orgAmt,
@@ -1156,7 +1168,7 @@ export async function amexSmartCancelOrRefund(
 
     response = await amexAuthRev(config, {
       merId: params.merId,
-      xid: params.xid,
+      xid,
       lidm: params.lidm,
       purchAmt: params.purchAmt,
       orgAmt: params.orgAmt,
@@ -1167,7 +1179,7 @@ export async function amexSmartCancelOrRefund(
   } else if (action === 'Refund') {
     response = await amexRefund(config, {
       merId: params.merId,
-      xid: params.xid,
+      xid,
       lidm: params.lidm,
       IN_MAC_KEY: params.IN_MAC_KEY,
       purchAmt: params.purchAmt,

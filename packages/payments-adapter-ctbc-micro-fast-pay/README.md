@@ -1027,6 +1027,7 @@ is re-thrown.
 - a partial refund before the capture is settled, because the bank can only cancel the whole order at that point
 - a transaction state that does not prove the payment was cancelled
 - a transaction the bank reports as pending, failed or not refundable
+- an AMEX refund over 999,999, or a transaction whose XID or authorization code is missing or invalid
 - an amount that is not a positive integer (also applies to `cancelRefund(amount)`)
 - a bound card order whose authorization cannot be looked up
 
