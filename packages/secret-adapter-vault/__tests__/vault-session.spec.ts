@@ -87,6 +87,16 @@ describe('VaultSecret session handling', () => {
 
   const wait = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 
+  // A fixed delay fails when the process stalls: timers fire before the pending responses are handled.
+  // Returns on timeout as well, so the assertion that follows reports what is missing.
+  const waitUntil = async (condition: () => boolean, timeout = 3000): Promise<void> => {
+    const deadline = performance.now() + timeout;
+
+    while (!condition() && performance.now() < deadline) {
+      await wait(5);
+    }
+  };
+
   const logins = (): number => vault.requests.filter(request => request.includes('/login/')).length;
 
   beforeAll(done => {
@@ -197,7 +207,7 @@ describe('VaultSecret session handling', () => {
     const { ready, errors } = create({ online: true, tokenTTL: 20 });
 
     await ready;
-    await wait(100);
+    await waitUntil(() => logins() > 1);
 
     expect(logins()).toBeGreaterThan(1);
     expect(errors).toEqual([]);
@@ -211,7 +221,7 @@ describe('VaultSecret session handling', () => {
     vault.renewStatus = 503;
     vault.loginStatus = 503;
 
-    await wait(100);
+    await waitUntil(() => errors.length > 0);
 
     expect(errors.length).toBeGreaterThan(0);
     expect(manager.state).toBe(VaultSecretState.READY);
