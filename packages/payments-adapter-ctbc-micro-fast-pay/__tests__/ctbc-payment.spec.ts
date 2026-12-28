@@ -36,10 +36,11 @@ jest.mock('../src/ctbc-pos-api-utils', () => ({
 }));
 
 jest.mock('../src/ctbc-amex-api-utils', () => ({
+  ...jest.requireActual('../src/ctbc-amex-api-utils'),
   amexInquiry: jest.fn(),
 }));
 
-import { CardType, PaymentEvents } from '@rytass/payments';
+import { CardType, OrderState, PaymentEvents } from '@rytass/payments';
 import iconv from 'iconv-lite';
 import { CtbcPaymentFailedError, CTBCPosQueryFailedError } from '../src/errors';
 import { CTBCBindCardRequest } from '../src/ctbc-bind-card-request';
