@@ -3,6 +3,20 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.5.0](https://github.com/Rytass/Utils/compare/@rytass/invoice-adapter-amego@0.4.0...@rytass/invoice-adapter-amego@0.5.0) (2026-12-28)
+
+### Bug Fixes
+
+- **invoice-adapter-amego:** correct tax, rounding and allowance amounts ([d8abd43](https://github.com/Rytass/Utils/commit/d8abd437d6955e3cd416509099e3a18da3211079))
+- **invoice-adapter-amego:** keep allowance tax equal to the invoice tax ([b177f77](https://github.com/Rytass/Utils/commit/b177f776333f815bfb63ed809ea5f84ff2dba12d))
+- **invoice-adapter-amego:** keep the tax of consecutive allowances equal to the invoice tax ([c377d8f](https://github.com/Rytass/Utils/commit/c377d8fe9a3acad0f014cd621ec69e279167df0f))
+
+### BREAKING CHANGES
+
+- appKey and vatNumber are required, the public test
+  credentials are no longer the default. isMobileBarcodeValid() throws on
+  API errors instead of returning false.
+
 # [0.4.0](https://github.com/Rytass/Utils/compare/%40rytass%2Finvoice-adapter-amego%400.3.1...%40rytass%2Finvoice-adapter-amego%400.4.0) (2026-12-24)
 
 - fix(invoice-adapter-amego)!: use Asia/Taipei for every provider date ([2ecce55](https://github.com/Rytass/Utils/commit/2ecce550e91f114d9a9d6fefa3b665ab0258a911))

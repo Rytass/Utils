@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.6.0](https://github.com/Rytass/Utils/compare/@rytass/logistics-adapter-ctc@0.5.0...@rytass/logistics-adapter-ctc@0.6.0) (2026-12-28)
+
+### Bug Fixes
+
+- **logistics-adapter-ctc:** stop hiding API errors as missing packages ([fbe9a65](https://github.com/Rytass/Utils/commit/fbe9a657c685447706f278c3709f3739046e48f9))
+
+### BREAKING CHANGES
+
+- trace() throws on authentication, server and network
+  errors even with ignoreNotFound, and url is required.
+
 # [0.5.0](https://github.com/Rytass/Utils/compare/%40rytass%2Flogistics-adapter-ctc%400.4.1...%40rytass%2Flogistics-adapter-ctc%400.5.0) (2026-12-24)
 
 - fix(logistics-adapter-ctc)!: stop shipping an API token in the defaults ([e755f7a](https://github.com/Rytass/Utils/commit/e755f7a5d143eaacada7411486504e4590cb1291))

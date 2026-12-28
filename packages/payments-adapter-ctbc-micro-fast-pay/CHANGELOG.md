@@ -3,6 +3,29 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.4.0](https://github.com/Rytass/Utils/compare/@rytass/payments-adapter-ctbc-micro-fast-pay@0.3.0...@rytass/payments-adapter-ctbc-micro-fast-pay@0.4.0) (2026-12-28)
+
+### Bug Fixes
+
+- **payments-adapter-ctbc-micro-fast-pay:** keep refunds and queries true to the bank state ([c13e8ab](https://github.com/Rytass/Utils/commit/c13e8ab29a7f0192e84ed89c2ead76b2d8d7d7e6))
+- **payments-adapter-ctbc-micro-fast-pay:** keep orders paid when a refund request is never sent ([c354482](https://github.com/Rytass/Utils/commit/c35448255ceed56c4ef687fd8ee17387ea904da2))
+- **payments-adapter-ctbc-micro-fast-pay:** keep orders refundable when the inquiry fails ([96def02](https://github.com/Rytass/Utils/commit/96def02c0fe345ad38fceccc9f6b82ab417eb171))
+- **payments-adapter-ctbc-micro-fast-pay:** keep the AMEX refund details needed to cancel a refund ([5e57e67](https://github.com/Rytass/Utils/commit/5e57e67e129e962fe508febdaebdbfaceac7e4d6))
+- **payments-adapter-ctbc-micro-fast-pay:** read the AMEX refund status before reporting a refund ([63c15ef](https://github.com/Rytass/Utils/commit/63c15ef6e79ec546a711d543feeb958016aca857))
+
+### BREAKING CHANGES
+
+- refund() throws CTBCRefundNotExecutedError when the bank
+  state does not allow it, and only accepts positive integer amounts.
+  query() throws for an AMEX authorization with a blank or unknown status.
+  prepare() rejects AMEX order IDs that contain an underscore.
+- refund() keeps the order COMMITTED instead of FAILED when the inquiry fails or the request is
+  never sent. When the bank has already refunded the transaction, it throws CTBCAlreadyRefundedError
+  and moves the order to REFUNDED.
+- query() reports a rejected AMEX refund as COMMITTED, and throws while the result is unknown.
+- posApiSmartCancelOrRefund() and amexSmartCancelOrRefund() throw CTBCRefundNotExecutedError when the
+  inquiry fails, instead of returning the inquiry result.
+
 # [0.3.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fpayments-adapter-ctbc-micro-fast-pay%400.2.1...%40rytass%2Fpayments-adapter-ctbc-micro-fast-pay%400.3.0) (2026-12-24)
 
 - chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
