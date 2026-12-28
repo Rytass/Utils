@@ -407,7 +407,9 @@ describe('CTBC refund input and order state', () => {
       } as unknown as ConstructorParameters<typeof CTBCOrder>[0]);
 
     const mockAmex = (xid?: string): { cred: jest.Mock; inquiry: jest.Mock } => {
-      const cred = jest.fn((_args, callback) => callback(null, { errCode: 'A000' }));
+      const cred = jest.fn((_args, callback) =>
+        callback(null, { errCode: 'A000', capBatchId: '12345678', capBatchSeq: '123456789012' }),
+      );
 
       const inquiry = jest.fn((_args, callback) =>
         callback(null, { errCode: 'A000', count: 1, poDetails: [{ txnType: 'AU', status: 'B5', xid }] }),
@@ -446,6 +448,14 @@ describe('CTBC refund input and order state', () => {
       await order.refund();
 
       expect(cred.mock.calls[0][0].request.xid).toBe('XID9');
+
+      // cancelRefund() needs all three
+      expect(order.additionalInfo).toMatchObject({
+        xid: 'XID9',
+        capBatchId: '12345678',
+        capBatchSeq: '123456789012',
+      });
+
       expect(order.state).toBe(OrderState.REFUNDED);
     });
 

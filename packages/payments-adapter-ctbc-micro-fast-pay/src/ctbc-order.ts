@@ -300,7 +300,7 @@ export class CTBCOrder<OCM extends CTBCOrderCommitMessage = CTBCOrderCommitMessa
           IN_MAC_KEY: this._gateway.txnKey,
         };
 
-        const { action, response } = await amexSmartCancelOrRefund(amexConfig, amexParams);
+        const { action, response, inquiry } = await amexSmartCancelOrRefund(amexConfig, amexParams);
 
         debugPayment(`AMEX flow action=${action}, result=${redactCardData(response)}`);
 
@@ -311,9 +311,20 @@ export class CTBCOrder<OCM extends CTBCOrderCommitMessage = CTBCOrderCommitMessa
           const capBatchId = response.capBatchId;
           const capBatchSeq = response.capBatchSeq;
 
-          if (capBatchId && capBatchSeq && this._additionalInfo) {
+          // 撤銷退款需要 XID 與批次資訊，付款回傳缺少 XID 時保留查詢取得的值
+          if (capBatchId && capBatchSeq) {
+            const authInfo = (this._additionalInfo ?? {
+              channel: Channel.CREDIT_CARD,
+              processDate: this._committedAt,
+              amount: totalAmount,
+              authCode: inquiry.AuthCode ?? '',
+              card6Number: inquiry.PAN?.substring(0, 6) ?? '',
+              card4Number: inquiry.PAN?.slice(-4) ?? '',
+            }) as CreditCardAuthInfo;
+
             const updatedInfo: AmexCreditCardAuthInfo = {
-              ...(this._additionalInfo as CreditCardAuthInfo),
+              ...authInfo,
+              xid: authInfo.xid || inquiry?.XID?.trim() || '',
               capBatchId,
               capBatchSeq,
             };
