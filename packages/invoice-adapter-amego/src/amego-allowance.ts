@@ -11,6 +11,8 @@ export class AmegoAllowance implements InvoiceAllowance<AmegoPaymentItem> {
 
   readonly taxedAmount?: number;
 
+  readonly exactPrice?: number;
+
   readonly allowancedOn: Date;
 
   readonly invoiceType: string;
@@ -39,6 +41,7 @@ export class AmegoAllowance implements InvoiceAllowance<AmegoPaymentItem> {
     this.allowancePrice = options.allowancePrice;
     this.taxAmount = options.taxAmount;
     this.taxedAmount = options.taxedAmount;
+    this.exactPrice = options.exactPrice;
     this.allowancedOn = options.allowancedOn;
     this._items = options.items;
     this.parentInvoice = options.parentInvoice;

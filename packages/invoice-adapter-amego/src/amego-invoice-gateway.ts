@@ -29,6 +29,11 @@ import {
 
 const TAIPEI_TIME_ZONE = 'Asia/Taipei';
 
+const PRICE_EPSILON = 1e-6; // 浮點數誤差
+
+const sumPrices = (items: AmegoPaymentItem[]): number =>
+  items.reduce((sum, { quantity, unitPrice }) => sum + quantity * unitPrice, 0);
+
 export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, AmegoInvoice> {
   private static readonly DEFAULT_ALLOWANCE_TYPE = 2;
   private static readonly COMMON_HEADERS = {
@@ -62,6 +67,7 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
     this.validateAllowanceItems(allowanceItems);
 
     const amounts = this.getAllowanceAmounts(allowanceItems, invoice);
+    const exactPrice = sumPrices(allowanceItems);
     const totalTaxAmount = amounts.reduce((sum, { tax }) => sum + tax, 0);
     const dutyFreeTotalAmount = amounts.reduce((sum, { dutyFree }) => sum + dutyFree, 0);
     const totalAllowanceAmount = dutyFreeTotalAmount + totalTaxAmount;
@@ -120,6 +126,7 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
             allowanceItems[index].taxType === TaxType.TAXED ? sum + dutyFree + tax : sum,
           0,
         ),
+        exactPrice,
         items: allowanceItems,
         status: InvoiceAllowanceState.ISSUED,
         invalidOn: null,
@@ -689,23 +696,30 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
    */
   private getAllowanceAmounts(items: AmegoPaymentItem[], invoice: AmegoInvoice): { dutyFree: number; tax: number }[] {
     const previous = this.getPreviousAllowanceTax(invoice);
+    const remaining = this.getRemainingPrice(items, invoice);
+    const roundPrice = (sum: number): number => Math.min(Math.round(sum), remaining.price);
+
+    // 最後一次折讓的不足額，由金額最大的明細補足
+    const shortage = remaining.isLast ? remaining.price - roundPrice(sumPrices(items)) : 0;
+    const prices = items.map(item => sumPrices([item]));
+    const largestIndex = prices.indexOf(Math.max(...prices));
 
     const { amounts } = items.reduce<{
       sums: Partial<Record<TaxType, number>>;
       tax: number;
       amounts: { dutyFree: number; tax: number }[];
     }>(
-      (state, item) => {
+      (state, item, index) => {
         const previousSum = state.sums[item.taxType] ?? 0;
         const currentSum = previousSum + item.quantity * item.unitPrice;
-        const amount = Math.round(currentSum) - Math.round(previousSum);
+        const amount = roundPrice(currentSum) - roundPrice(previousSum) + (index === largestIndex ? shortage : 0);
         const sums = { ...state.sums, [item.taxType]: currentSum };
 
         if (item.taxType !== TaxType.TAXED) {
           return { ...state, sums, amounts: [...state.amounts, { dutyFree: amount, tax: 0 }] };
         }
 
-        const taxedTotal = previous.taxedPrice + Math.round(currentSum);
+        const taxedTotal = previous.taxedPrice + roundPrice(currentSum) + (index >= largestIndex ? shortage : 0);
 
         const totalTax = Math.min(
           previous.maxTax,
@@ -726,6 +740,29 @@ export class AmegoInvoiceGateway implements InvoiceGateway<AmegoPaymentItem, Ame
     );
 
     return amounts;
+  }
+
+  /**
+   * 小數單價分次折讓時，每次取整的誤差會累積。取整前未超過發票的折讓，取整後也不可超過發票的剩餘金額；
+   * 剛好折完時等於剩餘金額。混合稅率、查詢回來的發票已有折讓，或確實超額時不限制，由光貿判斷。
+   */
+  private getRemainingPrice(items: AmegoPaymentItem[], invoice: AmegoInvoice): { price: number; isLast: boolean } {
+    const allowances = invoice.allowances.filter(({ status }) => status === InvoiceAllowanceState.ISSUED);
+    const invoicedPrice = sumPrices(invoice.items);
+
+    const exactRemaining =
+      invoicedPrice - sumPrices(items) - allowances.reduce((sum, { exactPrice }) => sum + (exactPrice ?? NaN), 0);
+
+    const isSingleTaxType = [...invoice.items, ...items].every(({ taxType }) => taxType === items[0].taxType);
+
+    if (!isSingleTaxType || !(exactRemaining > -PRICE_EPSILON)) return { price: Infinity, isLast: false };
+
+    const allowedPrice = allowances.reduce(
+      (sum, { allowancePrice, taxAmount }) => sum + allowancePrice - (invoice.detailVat ? 0 : (taxAmount ?? 0)),
+      0,
+    );
+
+    return { price: Math.round(invoicedPrice) - allowedPrice, isLast: exactRemaining < PRICE_EPSILON };
   }
 
   /** 先前有效折讓的累計稅額，以及與發票明細相同計價方式（含稅／未稅）的應稅金額 */
