@@ -1013,6 +1013,8 @@ Queries an invoice by order ID or invoice number.
 
 Creates an allowance (partial refund) for an existing invoice. Item prices follow the invoice: untaxed when it was issued with `detailVat: false`, tax-included otherwise.
 
+Allowance amounts are rounded to integers. With fractional unit prices, rounding never makes an allowance exceed the remaining amount, and the allowance that uses up the invoice takes all of it. Late small allowances can therefore be 0. This does not apply to mixed-tax invoices, or when the invoice was loaded with `query()` or returned by `invalidAllowance()` and has other allowances: those can leave a small remainder or be rejected by Amego.
+
 The tax of consecutive allowances continues from the earlier ones, so it adds up to the invoice tax. Amego does not report the taxed amount of earlier allowances, so for a mixed-tax invoice loaded with `query()` the total tax never exceeds the invoice tax but may be lower.
 
 **Parameters:**

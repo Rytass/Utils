@@ -218,6 +218,149 @@ describe('Amego invoice amounts', () => {
       expect(invoice.nowAmount).toBe(0);
     });
 
+    describe('with fractional prices', () => {
+      const allowancePrices = (invoice: Awaited<ReturnType<typeof gateway.issue>>): number[] =>
+        invoice.allowances.map(({ allowancePrice }) => allowancePrice);
+
+      it.each([
+        [true, [33.3, 33.3, 33.3], [33, 33, 34]],
+        [true, [10.5, 10.5], [11, 10]],
+        [true, [33.6, 33.6, 33.6], [34, 34, 33]],
+        [false, [33.3, 33.3, 33.3], [35, 34, 36]],
+        [false, [10.5, 10.5], [12, 10]],
+        [false, [95.2381, 95.2381, 95.2381], [100, 100, 100]],
+      ])('should settle the difference in the last allowance (detailVat %s, %j)', async (detailVat, prices, totals) => {
+        const { payload, invoice } = await issue({ detailVat, items: prices.map(price => taxed(price)) });
+
+        await prices.reduce<Promise<unknown>>(
+          (previous, price) => previous.then(() => allow(invoice, [taxed(price)])),
+          Promise.resolve(),
+        );
+
+        expect(allowancePrices(invoice)).toEqual(totals);
+        expect(invoice.allowances.reduce((sum, { taxAmount }) => sum + (taxAmount ?? 0), 0)).toBe(payload.TaxAmount);
+        expect(invoice.nowAmount).toBe(0);
+      });
+
+      it('should settle one line that is allowed unit by unit', async () => {
+        const { invoice } = await issue({ detailVat: true, items: [taxed(10.5, 2)] });
+
+        await allow(invoice, [taxed(10.5)]);
+        await allow(invoice, [taxed(10.5)]);
+
+        expect(allowancePrices(invoice)).toEqual([11, 10]);
+      });
+
+      it('should settle on the largest item', async () => {
+        const { invoice } = await issue({ detailVat: true, items: [taxed(10.5), taxed(10.5), taxed(0.2)] });
+
+        await allow(invoice, [taxed(10.5)]);
+        await allow(invoice, [taxed(10.5), taxed(0.2)]);
+
+        expect(allowancePrices(invoice)).toEqual([11, 10]);
+      });
+
+      it.each([
+        [true, [10.5, 10.5, 10.5, 10.5, 10.5, 10.5, 1], [11, 11, 11, 11, 11, 9, 0]],
+        [true, [0.5, 0.5, 0.5, 0.5], [1, 1, 0, 0]],
+        [false, [0.5, 0.5, 0.5, 0.5], [1, 1, 0, 0]],
+      ])('should never exceed the remaining amount (detailVat %s, %j)', async (detailVat, prices, totals) => {
+        const { payload, invoice } = await issue({ detailVat, items: prices.map(price => taxed(price)) });
+
+        await prices.reduce<Promise<unknown>>(
+          (previous, price) => previous.then(() => allow(invoice, [taxed(price)])),
+          Promise.resolve(),
+        );
+
+        expect(allowancePrices(invoice)).toEqual(totals);
+        expect(invoice.allowances.reduce((sum, { taxAmount }) => sum + (taxAmount ?? 0), 0)).toBe(payload.TaxAmount);
+        expect(invoice.nowAmount).toBe(0);
+      });
+
+      it('should use up the invoice when an invalidated allowance is split differently', async () => {
+        const { invoice } = await issue({ detailVat: true, items: Array(3).fill(taxed(10.4)) });
+
+        await allow(invoice, [taxed(10.4)]);
+        await allow(invoice, [taxed(10.4)]);
+        await allow(invoice, [taxed(10.4)]);
+        invoice.allowances[0].invalid();
+        await allow(invoice, [taxed(9.5)]);
+        await allow(invoice, [taxed(0.9)]);
+
+        expect(allowancePrices(invoice)).toEqual([10, 10, 11, 10, 0]);
+        expect(invoice.nowAmount).toBe(0);
+      });
+
+      it('should use up an invoice with a discount line', async () => {
+        const { invoice } = await issue({ detailVat: true, items: [taxed(33.6, 3), taxed(-0.6)] });
+
+        await allow(invoice, [taxed(33.6)]);
+        await allow(invoice, [taxed(33.6)]);
+        await allow(invoice, [taxed(33)]);
+
+        expect(allowancePrices(invoice)).toEqual([34, 34, 32]);
+        expect(invoice.nowAmount).toBe(0);
+      });
+
+      it('should use the prices of the request when the items change before the response', async () => {
+        const { invoice } = await issue({ detailVat: true, items: Array(3).fill(taxed(10.5)) });
+        const items = [taxed(10.5)];
+        const pending = allow(invoice, items);
+
+        items[0] = taxed(21);
+        await pending;
+        await allow(invoice, [taxed(10.5)]);
+
+        expect(allowancePrices(invoice)).toEqual([11, 11]);
+      });
+
+      it.each([
+        [5, 5],
+        [10.5, 11],
+      ])('should not carry the difference of an invalidated allowance into the next (%s)', async (price, expected) => {
+        const { invoice } = await issue({ detailVat: true, items: [taxed(10.5), taxed(10.5)] });
+
+        await allow(invoice, [taxed(10.5)]);
+        await allow(invoice, [taxed(10.5)]);
+        invoice.allowances[0].invalid();
+        await allow(invoice, [taxed(price)]);
+
+        expect(allowancePrices(invoice)).toEqual([11, 10, expected]);
+      });
+
+      it('should not adjust an allowance that exceeds the invoice', async () => {
+        const { invoice } = await issue({ detailVat: true, items: [taxed(10.5), taxed(10.5)] });
+
+        await allow(invoice, [taxed(21)]);
+        await allow(invoice, [taxed(5)]);
+
+        expect(allowancePrices(invoice)).toEqual([21, 5]);
+      });
+    });
+
+    it.each([TaxType.SPECIAL, TaxType.MIXED])('should allow queried items of tax type %s in full', async taxType => {
+      const { invoice } = await issue({
+        detailVat: true,
+        items: [{ ...taxed(100), taxType } as unknown as AmegoPaymentItem],
+      });
+
+      await allow(invoice, invoice.items);
+
+      expect(invoice.nowAmount).toBe(0);
+    });
+
+    it('should not depend on the item array after an allowance', async () => {
+      const { invoice } = await issue({ detailVat: true, items: [taxed(100), taxed(50), taxed(30)] });
+      const items = [taxed(100)];
+
+      await allow(invoice, items);
+      items.splice(0, 1, taxed(50), taxed(30));
+      await allow(invoice, items);
+
+      expect(invoice.allowances.map(({ allowancePrice }) => allowancePrice)).toEqual([100, 80]);
+      expect(invoice.nowAmount).toBe(0);
+    });
+
     it('should only count the taxed items of earlier allowances', async () => {
       const free = { ...taxed(100), taxType: TaxType.TAX_FREE } as AmegoPaymentItem;
       const { invoice } = await issue({ detailVat: true, taxType: TaxType.MIXED, items: [taxed(11), free, taxed(11)] });

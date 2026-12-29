@@ -113,6 +113,7 @@ export interface AmegoAllowanceOptions extends InvoiceAllowanceOptions {
   allowancePrice: number;
   taxAmount?: number; // 折讓稅額
   taxedAmount?: number; // 應稅品項的折讓金額（含稅）, 無法得知時不填
+  exactPrice?: number; // 取整前的折讓金額, 計價方式（含稅／未稅）與發票明細相同, 無法得知時不填
   allowancedOn: Date;
   items: AmegoPaymentItem[];
   parentInvoice: AmegoInvoice;
