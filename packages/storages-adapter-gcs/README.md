@@ -94,6 +94,9 @@ console.log('Signed URL:', url);
 const customUrl = await storage.url('uploads/photo.jpg', Date.now() + 1000 * 60 * 60);
 console.log('1-hour URL:', customUrl);
 
+// Relative lifetime in seconds (same option on every adapter); combines with filename / responseDisposition
+const tenMinuteUrl = await storage.url('uploads/photo.jpg', { expiresIn: 600 });
+
 // Use in HTML
 const publicUrl = await storage.url('images/avatar.png');
 // <img src="${publicUrl}" alt="User Avatar" />
@@ -423,10 +426,12 @@ console.log('Generated URLs:', urls);
 
 ### GCSUrlOptions
 
-Optional third argument of `url(key, expires?, options?)`.
+`url(key, expires?, options?)`: `expires` is either an absolute expiry in epoch **milliseconds** or a `GCSUrlOptions`
+object; the default is 24 hours. When both a number and `expiresIn` are given, the number wins. An `expiresIn` that is not a positive integer rejects with `ErrorCode.INVALID_EXPIRES_IN`.
 
 | Option                | Type     | Default | Description                                                            |
 | --------------------- | -------- | ------- | ---------------------------------------------------------------------- |
+| `expiresIn`           | `number` | 86400   | URL lifetime in seconds                                                |
 | `filename`            | `string` | -       | Download filename, sent as `Content-Disposition: attachment` (UTF-8)   |
 | `responseDisposition` | `string` | -       | Raw `Content-Disposition` response header; takes precedence over above |
 
