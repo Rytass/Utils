@@ -3,6 +3,11 @@ import type { StorageOptions } from '@rytass/storages';
 export interface StorageLocalOptions extends StorageOptions {
   directory: string;
   autoMkdir?: boolean;
+  /**
+   * Builds the link returned by `url()`. The package neither signs URLs nor serves files: the host application
+   * has to serve them and enforce `expiresAt`, which is only given when the caller passed `expiresIn`.
+   */
+  urlBuilder?: (key: string, options: { expiresAt?: Date }) => string | Promise<string>;
 }
 
 // @dev: for *NIX systems
