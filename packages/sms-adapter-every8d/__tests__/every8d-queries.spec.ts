@@ -13,7 +13,7 @@ interface Received {
   readonly params: Record<string, string>;
 }
 
-/** A real HTTP server: how axios treats a body is part of what is tested. */
+/** A real HTTP server: how axios treats a body and a timeout is part of what is tested. */
 describe('SMSServiceEvery8D queries', () => {
   let server: Server;
   let service: SMSServiceEvery8D;
@@ -53,6 +53,22 @@ describe('SMSServiceEvery8D queries', () => {
   afterAll(async () => {
     server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));
+  });
+
+  describe('timeout', () => {
+    it('should give up on a server that never answers', async () => {
+      const impatient = new SMSServiceEvery8D({ username: 'user', password: 'pass', baseUrl, timeout: 50 });
+
+      await expect(impatient.send({ mobile: '0987654321', text: 'hi' })).rejects.toMatchObject({
+        code: 'ECONNABORTED',
+      });
+
+      await expect(impatient.getCredit()).rejects.toMatchObject({ code: 'ECONNABORTED' });
+    });
+
+    it.each([-1, 1.5, Number.NaN, Infinity, 2_147_483_648])('should refuse a timeout of %s', timeout => {
+      expect(() => new SMSServiceEvery8D({ username: 'user', password: 'pass', timeout })).toThrow('timeout');
+    });
   });
 
   describe('getCredit', () => {

@@ -12,6 +12,11 @@ import {
   Every8DSMSSendResponse,
 } from './typings';
 
+const DEFAULT_TIMEOUT = 30_000;
+
+/** Longest delay a Node.js timer takes; anything above fires at once. */
+const MAX_TIMEOUT = 2_147_483_647;
+
 /** `-99,發生不明錯誤`: how Every8D reports an error whatever format was asked for. */
 const ERROR_RE = /^(-\d+)(?:,([\s\S]*))?$/;
 
@@ -56,12 +61,18 @@ export class SMSServiceEvery8D implements SMSService<
   private readonly password: string;
   private readonly baseUrl: string = 'https://api.e8d.tw';
   private readonly onlyTaiwanMobileNumber: boolean = false;
+  private readonly timeout: number;
 
   constructor(options: Every8DSMSRequestInit) {
     this.username = options.username;
     this.password = options.password;
     this.baseUrl = options.baseUrl || this.baseUrl;
     this.onlyTaiwanMobileNumber = options.onlyTaiwanMobileNumber || this.onlyTaiwanMobileNumber;
+    this.timeout = options.timeout ?? DEFAULT_TIMEOUT;
+
+    if (!Number.isInteger(this.timeout) || this.timeout < 0 || this.timeout > MAX_TIMEOUT) {
+      throw new Error(`\`timeout\` must be an integer from 0 to ${MAX_TIMEOUT} (milliseconds).`);
+    }
   }
 
   /** Credits left in the account. */
@@ -119,6 +130,7 @@ export class SMSServiceEvery8D implements SMSService<
       new URLSearchParams({ UID: this.username, PWD: this.password, ...params }),
       {
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        timeout: this.timeout,
         // As text: axios would turn `-99` and a credit balance into numbers.
         responseType: 'text',
         transformResponse: (body: unknown): unknown => body,
@@ -198,6 +210,7 @@ export class SMSServiceEvery8D implements SMSService<
                 headers: {
                   'Content-Type': 'application/x-www-form-urlencoded',
                 },
+                timeout: this.timeout,
               },
             );
 

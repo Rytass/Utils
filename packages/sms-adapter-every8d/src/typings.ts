@@ -5,6 +5,15 @@ export interface Every8DSMSRequestInit {
   password: string;
   baseUrl?: string;
   onlyTaiwanMobileNumber?: boolean;
+  /**
+   * Milliseconds to wait for each request to Every8D. `0` waits forever.
+   *
+   * A `send()` that timed out may still have been accepted: sending it again
+   * can deliver the message twice.
+   *
+   * @default 30000
+   */
+  timeout?: number;
 }
 
 export enum Every8DError {
