@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, Inject, Injectable, Logger, OnApplicationBootstrap, Optional } from '@nestjs/common';
-import { DeepPartial, FindOptionsWhere, LessThan, MoreThan, QueryFailedError, Repository } from 'typeorm';
+import { DeepPartial, FindOptionsWhere, LessThan, MoreThan, Repository } from 'typeorm';
 import { hash, verify } from 'argon2';
 import { BaseMemberEntity } from '../models/base-member.entity';
 import {
@@ -28,6 +28,7 @@ import type { AuthTokenPayloadBase } from '../typings/auth-token-payload';
 import type { SignTokenOptions } from '../typings/sign-token-options';
 import { currentEpochSeconds } from '../utils/current-epoch-seconds';
 import { isMissing } from '../utils/is-missing';
+import { isUniqueViolation } from '../utils/is-unique-violation';
 import { createTokenPolicyResolver } from '../utils/create-token-policy-resolver';
 import type { TokenPolicy, TokenPolicyResolver } from '../typings/token-policy';
 import { toStorableCidr } from '../utils/to-inet-cidr';
@@ -863,28 +864,7 @@ export class MemberBaseService<
       throw new PasswordDoesNotMeetPolicyError();
     }
 
-    let member = this.baseMemberRepo.create({ account });
-
-    member.password = await hash(password, this.passwordHashOptions);
-
-    try {
-      member = await this.baseMemberRepo.save({
-        ...memberOptions,
-        account: member.account,
-        password: member.password,
-      });
-
-      await this.memberPasswordHistoryRepo.save(
-        this.memberPasswordHistoryRepo.create({
-          memberId: member.id,
-          password: member.password,
-        }),
-      );
-    } catch (ex) {
-      if (/unique/.test((ex as QueryFailedError).message)) {
-        throw new MemberAlreadyExistedError();
-      }
-    }
+    const member = await this.insertMember(account, password, memberOptions);
 
     return member as T;
   }
@@ -895,31 +875,34 @@ export class MemberBaseService<
   ): Promise<[T, string]> {
     const password = this.passwordValidatorService.generateValidPassword();
 
-    let member = this.baseMemberRepo.create({ account });
-
-    member.password = await hash(password, this.passwordHashOptions);
-
-    try {
-      member = await this.baseMemberRepo.save({
-        shouldUpdatePassword: true,
-        ...memberOptions,
-        account: member.account,
-        password: member.password,
-      });
-
-      await this.memberPasswordHistoryRepo.save(
-        this.memberPasswordHistoryRepo.create({
-          memberId: member.id,
-          password: member.password,
-        }),
-      );
-    } catch (ex) {
-      if (/unique/.test((ex as QueryFailedError).message)) {
-        throw new MemberAlreadyExistedError();
-      }
-    }
+    const member = await this.insertMember(account, password, { shouldUpdatePassword: true, ...memberOptions });
 
     return [member as T, password];
+  }
+
+  /** Both rows or neither, so that a registration reported as failed can be tried again. */
+  private async insertMember(account: string, password: string, memberOptions?: object): Promise<BaseMemberEntity> {
+    const passwordHash = await hash(password, this.passwordHashOptions);
+
+    try {
+      return await this.baseMemberRepo.manager.transaction(async (manager): Promise<BaseMemberEntity> => {
+        const member = await manager.getRepository<BaseMemberEntity>(this.baseMemberRepo.target).save({
+          ...memberOptions,
+          account,
+          password: passwordHash,
+        });
+
+        await manager
+          .getRepository<MemberPasswordHistoryEntity>(this.memberPasswordHistoryRepo.target)
+          .save({ memberId: member.id, password: passwordHash });
+
+        return member;
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new MemberAlreadyExistedError();
+
+      throw error;
+    }
   }
 
   /**
