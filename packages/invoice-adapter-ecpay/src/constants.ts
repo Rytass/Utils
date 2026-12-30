@@ -14,10 +14,11 @@ export const ECPayCarrierTypeCode = {
   [InvoiceCarrierType.MOBILE]: '3',
 };
 
+// ECPay B2C 課稅類別 TaxType / ItemTaxType: 1 應稅, 2 零稅率, 3 免稅, 4 特種稅率, 9 混合
 export const ECPayTaxTypeCode = {
   [TaxType.TAXED]: '1',
-  [TaxType.TAX_FREE]: '2',
-  [TaxType.ZERO_TAX]: '3',
+  [TaxType.ZERO_TAX]: '2',
+  [TaxType.TAX_FREE]: '3',
   [TaxType.SPECIAL]: '4',
   [TaxType.MIXED]: '9',
 };

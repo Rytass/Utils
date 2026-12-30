@@ -212,13 +212,10 @@ describe('ECPayInvoiceGateway Extended Tests', () => {
         };
       });
 
-      // customer.id with special characters that fail the regex test (not 0-9, a-z, or _)
-      // The regex /[0-9a-z_]/gi.test() returns true if string contains ANY alphanumeric or underscore
-      // So to pass (not throw), the string must contain NO alphanumeric or underscore characters
       const invoice = await invoiceGateway.issue({
         orderId,
         customer: {
-          id: '!@#$%^&*()', // Special characters only - regex test returns false
+          id: 'Member_01',
           email: 'test@fake.com',
         },
         items: [

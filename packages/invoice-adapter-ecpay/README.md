@@ -422,34 +422,29 @@ console.log(`Successfully issued ${invoices.length} invoices`);
 
 ## Error Handling
 
+When ECPay rejects a request, `issue`, `void`, `query`, `allowance`, `invalidAllowance` and `list` throw an `ECPayInvoiceError`. Its message includes ECPay's code and text, for example `ECPay issue failed: [5070357] B2C開立發票+自訂編號重覆，請重新設定`.
+
+- `error.code`: ECPay's `RtnCode` (or `TransCode` when the request was rejected before reaching the invoice service), as a number
+- `error.ecpayMessage`: ECPay's `RtnMsg` (or `TransMsg`)
+
+Input validation done by this package before calling ECPay (for example an invalid `customer.id`) still throws a plain `Error`. When ECPay answers with an HTTP error status, the Axios error is thrown unchanged; ECPay's `TransMsg`, if it sent one, is in `error.response.data`.
+
 ```typescript
 import { ECPayInvoiceError } from '@rytass/invoice-adapter-ecpay';
 
 try {
-  const invoice = await invoiceGateway.issue({
-    orderId: 'INVALID_ORDER',
-    customer: { email: 'invalid-email' },
-    items: [],
+  await invoiceGateway.issue({
+    orderId: 'ORDER001',
+    customer: { email: 'customer@example.com' },
+    items: [{ name: 'Item', quantity: 1, unitPrice: 100 }],
   });
 } catch (error) {
   if (error instanceof ECPayInvoiceError) {
-    console.error('ECPay Error Code:', error.code);
-    console.error('Error Message:', error.message);
-
-    switch (error.code) {
-      case '10000999':
-        console.log('System error - please try again later');
-        break;
-      case '10002003':
-        console.log('Invalid merchant ID');
-        break;
-      case '10002004':
-        console.log('Duplicate order ID');
-        break;
-      default:
-        console.log('Unknown error occurred');
-    }
+    console.error('ECPay code:', error.code); // e.g. 5070357
+    console.error('ECPay message:', error.ecpayMessage); // e.g. B2C開立發票+自訂編號重覆，請重新設定
   }
+
+  throw error;
 }
 ```
 
