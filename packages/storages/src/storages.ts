@@ -10,8 +10,10 @@ import {
   ReadStreamFileOptions,
   StorageFile,
   StorageOptions,
+  StorageUrlOptions,
   WriteFileOptions,
 } from './typings';
+import { ErrorCode, StorageError } from './errors';
 
 export interface StorageInterface {
   write(file: InputFile): Promise<StorageFile>;
@@ -22,6 +24,9 @@ export interface StorageInterface {
   read(key: string, options: ReadStreamFileOptions): Promise<Readable>;
 
   remove(key: string): Promise<void>;
+
+  url(key: string, options?: StorageUrlOptions): Promise<string>;
+  isExists(key: string): Promise<boolean>;
 }
 
 const MIN_BUFFER_LENGTH = 16;
@@ -212,5 +217,18 @@ export class Storage<O extends Record<string, unknown> = Record<string, unknown>
 
   isExists(_key: string): Promise<boolean> {
     throw new Error('Method not implemented.');
+  }
+
+  url(_key: string, _options?: StorageUrlOptions): Promise<string> {
+    throw new Error('Method not implemented.');
+  }
+
+  protected assertValidExpiresIn(expiresIn: number | undefined): void {
+    if (expiresIn === undefined || (Number.isInteger(expiresIn) && expiresIn > 0)) return;
+
+    throw new StorageError(
+      ErrorCode.INVALID_EXPIRES_IN,
+      `expiresIn must be a positive whole number of seconds, received ${expiresIn}`,
+    );
   }
 }

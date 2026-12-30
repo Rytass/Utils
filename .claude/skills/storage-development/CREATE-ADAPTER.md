@@ -368,29 +368,22 @@ async isExists(key: string): Promise<boolean> {
 }
 ```
 
-## Step 5: Optional Features
+## Step 5: URLs and Optional Features
 
-### Implement Presigned URL Generation
+### Implement `url()` Method
+
+`url()` is part of `StorageInterface`. `expiresIn` is a lifetime in seconds.
 
 ```typescript
-async url(key: string, options?: { expires?: number }): Promise<string> {
-  const expires = options?.expires || Date.now() + 1000 * 60 * 60 * 24; // 24 hours
+async url(key: string, options?: StorageUrlOptions): Promise<string> {
+  this.assertValidExpiresIn(options?.expiresIn);
 
-  try {
-    const url = await this.client.getSignedUrl({
-      bucket: this.bucket,
-      key,
-      expires,
-      action: 'read',
-    });
-
-    return url;
-  } catch (error) {
-    throw new StorageError(
-      ErrorCode.READ_FILE_ERROR,
-      `Failed to generate URL: ${error.message}`
-    );
-  }
+  return this.client.getSignedUrl({
+    bucket: this.bucket,
+    key,
+    action: 'read',
+    expires: Date.now() + (options?.expiresIn ?? 60 * 60 * 24) * 1000,
+  });
 }
 ```
 
@@ -524,7 +517,7 @@ describe('MyCloudStorage', () => {
 Before publishing your adapter, ensure:
 
 - [ ] Extends `Storage<YourOptions>` base class
-- [ ] Implements all required methods (`write`, `batchWrite`, `read`, `remove`, `isExists`)
+- [ ] Implements all required methods (`write`, `batchWrite`, `read`, `remove`, `url`, `isExists`)
 - [ ] Handles both Buffer and Stream inputs
 - [ ] Uses hash-based filename generation (`getBufferFilename`, `getStreamFilename`)
 - [ ] Integrates file converter system (`converterManager.convert()`)
@@ -672,6 +665,10 @@ class MemoryStorage extends Storage<MemoryStorageOptions> {
 
   async isExists(key: string): Promise<boolean> {
     return this.storage.has(key);
+  }
+
+  async url(key: string): Promise<string> {
+    return `memory://${encodeURIComponent(key)}`; // permanent, so expiresIn is ignored
   }
 
   private async streamToBuffer(stream: Readable): Promise<Buffer> {

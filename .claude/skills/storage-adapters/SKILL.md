@@ -37,6 +37,14 @@ interface StorageInterface {
 
   // Delete files
   remove(key: string): Promise<void>;
+
+  // File link (expiresIn: seconds) and existence check
+  url(key: string, options?: StorageUrlOptions): Promise<string>;
+  isExists(key: string): Promise<boolean>;
+}
+
+interface StorageUrlOptions {
+  expiresIn?: number; // 秒；永久連結的 adapter 會忽略
 }
 
 // ReadFileOptions 型別
@@ -47,11 +55,8 @@ interface ReadStreamFileOptions {
   format: 'stream';
 }
 
-// 以下方法在 Storage 抽象類別中定義（不在 StorageInterface）：
-// - isExists(key: string): Promise<boolean>;  // 所有 adapter 都支援
-
-// 以下方法為各 adapter 的額外功能（不在 StorageInterface）：
-// - url(key: string, options?): Promise<string>;  // 僅雲端 adapter 支援
+// 自行實作 StorageInterface 的類別必須提供 url 與 isExists；
+// 覆寫 url 的子類別簽章必須相容於 url(key, options?)。
 ```
 
 > **注意**: `batchWrite()` 的 options 陣列參數**僅 LocalStorage 支援**。雲端適配器 (S3, GCS, R2, Azure Blob) 的 `batchWrite()` 不接受 options 參數。
@@ -92,7 +97,8 @@ abstract class Storage<O = Record<string, unknown>> implements StorageInterface 
   abstract read(key: string, options: ReadBufferFileOptions): Promise<Buffer>;
   abstract read(key: string, options: ReadStreamFileOptions): Promise<Readable>;
   abstract remove(key: string): Promise<void>;
-  abstract isExists(key: string): Promise<boolean>;  // 在 Storage 抽象類別中，不在 StorageInterface
+  abstract isExists(key: string): Promise<boolean>;
+  abstract url(key: string, options?: StorageUrlOptions): Promise<string>;
 }
 ```
 
@@ -407,6 +413,8 @@ try {
 - `READ_FILE_ERROR` ('102') - Failed to download file
 - `REMOVE_FILE_ERROR` ('103') - Failed to delete file
 - `UNRECOGNIZED_ERROR` ('104') - Unknown error
+- `INVALID_EXPIRES_IN` ('105') - `expiresIn` is not a positive integer
+- `URL_NOT_SUPPORTED` ('106') - Local adapter without `urlBuilder`
 - `DIRECTORY_NOT_FOUND` ('201') - Directory not found (Local adapter)
 - `FILE_NOT_FOUND` ('202') - File does not exist
 
@@ -436,37 +444,29 @@ if (await storage.isExists(key)) {
 
 ### Generating Presigned URLs
 
-Cloud adapters support generating temporary URLs for direct file access:
+所有 adapter 都可透過 `StorageInterface` 呼叫 `url(key, { expiresIn })`（秒）。不是正整數會丟 `ErrorCode.INVALID_EXPIRES_IN`。
 
 ```typescript
-// S3 - NO custom expiration supported (uses default)
-const s3Url = await s3Storage.url('file.pdf');
-
-// GCS - custom expiration (timestamp in milliseconds, default: 24 hours)
-const gcsUrl = await gcsStorage.url('file.pdf', Date.now() + 1000 * 60 * 30); // 30 minutes
-
-// R2 - custom expiration (seconds in options object) with custom domain
-const r2Url = await r2Storage.url('file.pdf', { expires: 1800 }); // 30 minutes in seconds
-
-// Azure Blob - custom expiration (timestamp in milliseconds, default: 24 hours)
-const azureUrl = await azureStorage.url('file.pdf', Date.now() + 1000 * 60 * 60); // 1 hour
+const storage: StorageInterface = new StorageS3Service(options);
+const url = await storage.url('file.pdf', { expiresIn: 1800 }); // 30 minutes
 ```
 
-**URL Method Signatures:**
-| Adapter | Signature | Expiration |
-|---------|-----------|------------|
-| S3      | `url(key: string)` | Default only |
-| GCS     | `url(key: string, expires?: number)` | Timestamp (ms), default: 24 hours |
-| R2      | `url(key: string, options?: { expires?: number })` | Seconds |
-| Azure   | `url(key: string, expires?: number)` | Timestamp (ms), default: 24 hours |
+| Adapter     | 未給 `expiresIn` 時                            | 上限              | 仍支援的舊寫法                        |
+|-------------|------------------------------------------------|-------------------|---------------------------------------|
+| S3          | 900 秒（AWS SDK 預設）                         | 604800 秒（7 天） | -                                     |
+| R2          | 900 秒（AWS SDK 預設）                         | 604800 秒（7 天） | `{ expires }`（秒，deprecated）       |
+| GCS         | 24 小時                                        | -                 | 第二參數為到期時間 epoch 毫秒         |
+| Azure       | 24 小時                                        | -                 | 第二參數為到期時間 epoch 毫秒         |
+| Vercel Blob | private：`signedUrlExpiresIn`（3600 秒）；public：永久連結，忽略 `expiresIn` | - | -   |
+| Local       | 不帶到期時間；需要 `urlBuilder`                | 由宿主控管        | -                                     |
 
-**Note:** Local adapter does not support `url()` method as files are stored locally.
+Local adapter 不簽章也不提供 HTTP 服務：`urlBuilder(key, { expiresAt })` 回傳的連結必須由宿主服務提供並驗證效期；未設定 `urlBuilder` 時丟 `ErrorCode.URL_NOT_SUPPORTED`。
 
 ## Feature Comparison
 
 | Feature                  | S3 | GCS | R2 | Azure Blob | Local |
 |--------------------------|:--:|:---:|:--:|:----------:|:-----:|
-| Presigned URL            | ✓  | ✓   | ✓  | ✓          | ✗     |
+| Presigned URL            | ✓  | ✓   | ✓  | ✓          | ✗（`urlBuilder`） |
 | Custom Domain            | ✗  | ✗   | ✓  | ✗          | N/A   |
 | Batch Upload             | ✓  | ✓   | ✓  | ✓          | ✓     |
 | Batch Upload w/ Options  | ✗  | ✗   | ✗  | ✗          | ✓     |
@@ -531,11 +531,8 @@ export class FileStorageService {
   }
 
   async getFileUrl(key: string): Promise<string> {
-    // Type guard to check if storage supports url()
-    if ('url' in this.storage && typeof this.storage.url === 'function') {
-      return this.storage.url(key);
-    }
-    throw new Error('Storage provider does not support presigned URLs');
+    // LocalStorage without `urlBuilder` rejects with ErrorCode.URL_NOT_SUPPORTED
+    return this.storage.url(key, { expiresIn: 600 });
   }
 }
 ```

@@ -23,6 +23,14 @@ export interface StorageFile {
   readonly key: FileKey;
 }
 
+export interface StorageUrlOptions {
+  /**
+   * Lifetime of the URL in whole seconds, counted from now. Each adapter applies its own default when omitted;
+   * adapters that return permanent URLs ignore it.
+   */
+  expiresIn?: number;
+}
+
 export interface WriteFileOptions {
   filename?: string;
   contentType?: string;
