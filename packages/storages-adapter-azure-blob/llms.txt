@@ -112,6 +112,9 @@ const customUrl = await storage.url(
 );
 console.log('1-hour URL:', customUrl);
 
+// Relative lifetime in seconds (same option on every adapter)
+const tenMinuteUrl = await storage.url('uploads/photo.jpg', { expiresIn: 600 });
+
 // Use in HTML
 const publicUrl = await storage.url('images/avatar.png');
 // <img src="${publicUrl}" alt="User Avatar" />
