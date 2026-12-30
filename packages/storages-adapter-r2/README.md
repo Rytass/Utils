@@ -69,8 +69,12 @@ const downloadedFile = await storage.read('documents/important-doc.pdf', {
 // Download file as stream (default)
 const fileStream = await storage.read('documents/important-doc.pdf');
 
-// Generate public URL
+// Without options the AWS SDK default applies: 900 seconds (15 minutes)
 const publicUrl = await storage.url('documents/important-doc.pdf');
+
+// Lifetime in seconds, at most 604800 (7 days, AWS Signature V4 limit).
+// The former `{ expires }` option still works but is deprecated; `expiresIn` wins when both are given.
+const oneHourUrl = await storage.url('documents/important-doc.pdf', { expiresIn: 3600 });
 
 // Check if file exists
 const exists = await storage.isExists('documents/important-doc.pdf');

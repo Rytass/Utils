@@ -54,13 +54,16 @@ export class StorageR2Service extends Storage<StorageR2Options> {
   }
 
   async url(key: string, options?: PresignedURLOptions): Promise<string> {
+    this.assertValidExpiresIn(options?.expiresIn);
+
+    const expiresIn = options?.expiresIn ?? options?.expires;
     const command = new GetObjectCommand({
       Bucket: this.bucket,
       Key: key,
     });
 
     const signedURL = await getSignedUrl(this.client, command, {
-      ...(options?.expires ? { expiresIn: options.expires } : {}),
+      ...(expiresIn ? { expiresIn } : {}),
     });
 
     if (this.parseSignedURL) {
