@@ -29,7 +29,8 @@ export class BaseMemberEntity {
   @Column('varchar')
   password: string;
 
-  @Column('timestamptz', { default: 'now()' })
+  // A function, or PostgreSQL would evaluate it once, when the table is created.
+  @Column('timestamptz', { default: () => 'CURRENT_TIMESTAMP' })
   passwordChangedAt: Date;
 
   @Column('timestamptz', { nullable: true })
