@@ -50,6 +50,7 @@ import {
   SESSION_ROTATION_GRACE_SECONDS,
   SESSION_RECORD_USER_AGENT,
   SESSION_RECORD_IP,
+  TOKEN_POLICY_RESOLVER,
 } from '../typings/member-base.tokens';
 import type { MemberSessionEntity } from '../models/member-session.entity';
 import { PasswordAuthProvider } from '../providers/password-auth.provider';
@@ -61,6 +62,8 @@ import type {
 } from '../typings/authentication-provider.interface';
 import { type Enforcer, newModelFromString } from 'casbin';
 import { ReloadableEnforcer } from '../utils/reloadable-enforcer';
+import { createTokenPolicyResolver } from '../utils/create-token-policy-resolver';
+import type { TokenPolicyResolver } from '../typings/token-policy';
 import { MemberBaseModuleOptionsDTO } from '../typings/member-base-module-options.dto';
 import type { CookieOptionsConfig } from '../utils/resolve-cookie-options';
 import { resolveRedirectAuthOptions, type ResolvedRedirectAuthOptions } from '../typings/redirect-auth.options';
@@ -241,6 +244,25 @@ export const OptionProviders = [
     useFactory: (options?: MemberBaseModuleOptionsDTO): boolean =>
       options?.onlyResetRefreshTokenExpirationByPassword ?? false,
     inject: [MEMBER_BASE_MODULE_OPTIONS],
+  },
+  {
+    provide: TOKEN_POLICY_RESOLVER,
+    useFactory: (
+      accessTokenExpiration: number,
+      refreshTokenExpiration: number,
+      onlyResetRefreshTokenExpirationByPassword: boolean,
+      options?: MemberBaseModuleOptionsDTO,
+    ): TokenPolicyResolver =>
+      createTokenPolicyResolver(
+        { accessTokenExpiration, refreshTokenExpiration, onlyResetRefreshTokenExpirationByPassword },
+        options?.domainTokenPolicies,
+      ),
+    inject: [
+      ACCESS_TOKEN_EXPIRATION,
+      REFRESH_TOKEN_EXPIRATION,
+      ONLY_RESET_REFRESH_TOKEN_EXPIRATION_BY_PASSWORD,
+      MEMBER_BASE_MODULE_OPTIONS,
+    ],
   },
   {
     provide: FORCE_REJECT_LOGIN_ON_PASSWORD_EXPIRED,

@@ -23,6 +23,7 @@ import {
   REDIRECT_AUTH_OPTIONS,
   REDIRECT_AUTH_MOUNTED_PREFIX,
   RESOLVED_MEMBER_SESSION_REPO,
+  TOKEN_POLICY_RESOLVER,
 } from './typings/member-base.tokens';
 import { APP_GUARD } from '@nestjs/core';
 import { MemberBaseModuleAsyncOptionsDTO } from './typings/member-base-module-async-options';
@@ -81,6 +82,7 @@ const exportInjectable = [
   ACCESS_TOKEN_EXPIRATION,
   REFRESH_TOKEN_SECRET,
   REFRESH_TOKEN_EXPIRATION,
+  TOKEN_POLICY_RESOLVER,
   COOKIE_MODE,
   ACCESS_TOKEN_COOKIE_NAME,
   REFRESH_TOKEN_COOKIE_NAME,

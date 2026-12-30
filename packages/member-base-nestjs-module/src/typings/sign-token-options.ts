@@ -4,6 +4,12 @@ export interface SignTokenOptions {
   /** Preserve a refresh token's absolute expiry, in epoch seconds. */
   refreshExpiresAt?: number;
   /**
+   * The domain whose `domainTokenPolicies` entry decides how long the token
+   * lasts. default: the domain the token is signed for. A refresh passes the
+   * one its session was opened with; null means the module-level settings.
+   */
+  policyDomain?: string | null;
+  /**
    * Epoch seconds of the moment the member actually proved its identity.
    *
    * Defaults to "now" when omitted, which is correct for a fresh login. Flows

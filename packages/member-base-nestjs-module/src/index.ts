@@ -44,6 +44,7 @@ export {
   ACCESS_TOKEN_EXPIRATION,
   REFRESH_TOKEN_SECRET,
   REFRESH_TOKEN_EXPIRATION,
+  TOKEN_POLICY_RESOLVER,
   ENABLE_GLOBAL_GUARD,
   ONLY_RESET_REFRESH_TOKEN_EXPIRATION_BY_PASSWORD,
   COOKIE_MODE,
@@ -76,6 +77,7 @@ export type {
 export type { AuthTokenPayloadBase } from './typings/auth-token-payload';
 export type { PasswordHashOptions } from './typings/password-hash-options';
 export type { SignTokenOptions } from './typings/sign-token-options';
+export type { DomainTokenPolicy, TokenPolicy, TokenPolicyResolver } from './typings/token-policy';
 // What every login is held to once `/mfa` is in use. Declared here because the
 // errors and `completeLogin` speak in these terms with or without that entry.
 export type {
