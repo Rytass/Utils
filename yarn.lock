@@ -8285,7 +8285,7 @@ __metadata:
   resolution: "@rytass/member-base-nestjs-module@workspace:packages/member-base-nestjs-module"
   dependencies:
     axios: "npm:^1.23.0"
-    casbin: "npm:^5"
+    casbin: "npm:^5.27.0"
     generate-password: "npm:^1.7.1"
     luxon: "npm:^3.7.2"
   peerDependencies:
@@ -11961,7 +11961,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"casbin@npm:^5, casbin@npm:^5.27.0":
+"casbin@npm:^5.27.0":
   version: 5.51.1
   resolution: "casbin@npm:5.51.1"
   dependencies:

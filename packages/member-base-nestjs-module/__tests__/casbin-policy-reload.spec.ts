@@ -136,6 +136,76 @@ describe('reloading Casbin rules', () => {
     expect([await allowed('alice'), await allowed('bob')]).toEqual([false, true]);
   });
 
+  it('should not bring back a role granted and revoked while the storage was being read', async () => {
+    const before = enforcer.getAdapter();
+    const reading = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+
+    enforcer.setAdapter({
+      ...before,
+      loadPolicy: async (model: Model): Promise<void> => {
+        await reading.promise;
+        await before.loadPolicy(model);
+        await release.promise;
+      },
+    } as Adapter);
+
+    const reload = enforcer.loadPolicy();
+
+    await settle();
+    await enforcer.addGroupingPolicy('bob', 'reader', DOMAIN);
+    reading.resolve();
+    await settle();
+    await enforcer.removeGroupingPolicy('bob', 'reader', DOMAIN);
+    release.resolve();
+    await reload;
+
+    expect([await allowed('alice'), await allowed('bob')]).toEqual([true, false]);
+  });
+
+  it('should not bring back a revoked role through a role manager of the application', async () => {
+    class OwnRoleManager extends DefaultRoleManager {}
+
+    enforcer.setRoleManager(new OwnRoleManager(10));
+    await enforcer.buildRoleLinks();
+
+    const release = table.hold();
+    const reload = enforcer.loadPolicy();
+
+    await settle();
+    await enforcer.removeGroupingPolicy('alice', 'reader', DOMAIN);
+    table.failing = true;
+    release();
+
+    await expect(reload).rejects.toThrow('connection lost');
+    expect(await allowed('alice')).toBe(false);
+  });
+
+  it('should keep a matching function set during a reload', async () => {
+    const release = table.hold();
+    const reload = enforcer.loadPolicy();
+
+    await settle();
+    await enforcer.addNamedMatchingFunc('g', (name, pattern) => pattern === '*' || name === pattern);
+    table.rules = ['p, reader, d, doc, read', 'g, *, reader, d'];
+    release();
+    await reload;
+
+    expect(await allowed('anyone')).toBe(true);
+  });
+
+  it('should leave the links to an application that builds them itself', async () => {
+    enforcer.enableAutoBuildRoleLinks(false);
+    table.rules = [...table.rules, 'g, bob, reader, d'];
+    await enforcer.loadPolicy();
+
+    expect([await allowed('alice'), await allowed('bob')]).toEqual([true, false]);
+
+    await enforcer.buildRoleLinks();
+
+    expect([await allowed('alice'), await allowed('bob')]).toEqual([true, true]);
+  });
+
   it('should answer a call made during a reload with one that starts after it', async () => {
     const before = table.reads;
     const release = table.hold();
@@ -246,6 +316,20 @@ describe('reloading Casbin rules', () => {
       await enforcer.addGroupingPolicy('bob', 'reader', DOMAIN);
 
       expect(update).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not replace rules loaded with a filter', async () => {
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      const { watcher, notify } = createWatcher();
+      const { reads } = table;
+
+      create({ casbinWatcher: watcher });
+      jest.spyOn(enforcer, 'isFiltered').mockReturnValue(true);
+      notify();
+      await settle();
+
+      expect(table.reads).toBe(reads);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('filter'));
     });
 
     it('should not let a broken watcher end the process or fail the change', async () => {

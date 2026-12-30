@@ -24,14 +24,11 @@ const withoutPolicy = (source: Model): Model => {
   return copy;
 };
 
-/**
- * An empty role manager with the same matching functions. One of the
- * application's own cannot be copied, so it is reused and rebuilt in place,
- * which is what casbin does with every one of them.
- */
-const emptyRoleManager = async (source: RoleManager): Promise<RoleManager> => {
-  if (source.constructor !== DefaultRoleManager) return source;
+/** One of the application's own, subclasses included, cannot be copied. */
+const isCopyable = (manager: RoleManager): boolean => manager.constructor === DefaultRoleManager;
 
+/** An empty role manager with the same matching functions. */
+const emptyCopyOf = async (source: RoleManager): Promise<RoleManager> => {
   const copy: RoleManager = Object.assign(new DefaultRoleManager(10), source);
 
   // Replaces the copy's map of links rather than emptying the one it shares.
@@ -40,10 +37,8 @@ const emptyRoleManager = async (source: RoleManager): Promise<RoleManager> => {
   return copy;
 };
 
-const policyFingerprint = (model: Model): string =>
-  JSON.stringify(
-    ['p', 'g'].map(section => [...(model.model.get(section) ?? [])].map(([key, { policy }]) => [key, policy])),
-  );
+const isUnchanged = (before: readonly unknown[], after: readonly unknown[]): boolean =>
+  before.length === after.length && before.every((value, index) => value === after[index]);
 
 /**
  * An enforcer whose `loadPolicy()` can run while requests are being checked.
@@ -76,36 +71,79 @@ export class ReloadableEnforcer extends Enforcer {
     return this.queued;
   }
 
+  /**
+   * Everything a reload replaces or copies, to be compared by identity. By
+   * content, a rule added and taken away again would look like no change,
+   * while the storage may have been read in between.
+   */
+  private fingerprint(): readonly unknown[] {
+    const assertions = ['p', 'g'].flatMap(section => [...(this.model.model.get(section)?.values() ?? [])]);
+
+    return [
+      this.model,
+      ...assertions.flatMap(({ policy }) => [policy, ...policy]),
+      ...[...this.rmMap].flatMap(([key, manager]) => [
+        key,
+        manager,
+        ...(isCopyable(manager) ? Object.values(manager) : []),
+      ]),
+    ];
+  }
+
   private async reload(attemptsLeft: number): Promise<void> {
     if (attemptsLeft === 0) {
       throw new Error('[MemberBase] Casbin rules kept changing while they were being reloaded; the current ones stay.');
     }
 
-    const current = this.model;
-    const before = policyFingerprint(current);
+    const before = this.fingerprint();
+    const copiesManagers = this.autoBuildRoleLinks && [...this.rmMap.values()].every(isCopyable);
 
     // casbin's own loadPolicy, run on an object that reads through to this
-    // enforcer for everything but the two things it fills in.
+    // enforcer for everything but what it fills in. Links are left for later:
+    // a role manager in use must not see rules that may yet be thrown away.
     const next = Object.create(this) as this;
 
-    next.model = withoutPolicy(current);
-    next.rmMap = new Map(
-      await Promise.all(
-        [...this.rmMap].map(async ([key, manager]): Promise<[string, RoleManager]> => [
-          key,
-          await emptyRoleManager(manager),
-        ]),
-      ),
-    );
+    next.model = withoutPolicy(this.model);
+    next.autoBuildRoleLinks = false;
 
     await super.loadPolicy.call(next);
+
+    if (copiesManagers) {
+      next.rmMap = new Map(
+        await Promise.all(
+          [...this.rmMap].map(async ([key, manager]): Promise<[string, RoleManager]> => [
+            key,
+            await emptyCopyOf(manager),
+          ]),
+        ),
+      );
+
+      await next.buildRoleLinks();
+    }
 
     // A rule added or removed here since the read began may be missing from
     // what was read, and putting that in place would undo it: a role just
     // taken away would be back.
-    if (this.model !== current || policyFingerprint(current) !== before) return this.reload(attemptsLeft - 1);
+    if (!isUnchanged(before, this.fingerprint())) return this.reload(attemptsLeft - 1);
 
     this.model = next.model;
-    this.rmMap = next.rmMap;
+
+    if (copiesManagers) {
+      this.rmMap = next.rmMap;
+    } else if (this.autoBuildRoleLinks) {
+      await this.rebuildLinksInPlace();
+    }
+  }
+
+  /** Again if a rule changed meanwhile, which the rebuild may have missed or undone. */
+  private async rebuildLinksInPlace(): Promise<void> {
+    const policies = (): readonly unknown[] =>
+      [...(this.model.model.get('g')?.values() ?? [])].flatMap(({ policy }) => [policy, ...policy]);
+
+    const before = policies();
+
+    await this.buildRoleLinks();
+
+    if (!isUnchanged(before, policies())) await this.rebuildLinksInPlace();
   }
 }

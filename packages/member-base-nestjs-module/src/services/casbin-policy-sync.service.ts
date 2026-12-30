@@ -71,6 +71,13 @@ export class CasbinPolicySyncService implements OnApplicationBootstrap, OnModule
   }
 
   private async reload(): Promise<void> {
+    // Reloading would replace the part the application chose to load by everything.
+    if (this.enforcer?.isFiltered()) {
+      this.logger.warn('Casbin rules were loaded with a filter and are not reloaded automatically.');
+
+      return;
+    }
+
     try {
       await this.enforcer?.loadPolicy();
     } catch (error) {
