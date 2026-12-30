@@ -2,7 +2,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { verify as verifyJWT } from 'jsonwebtoken';
 import { DataSource, getMetadataArgsStorage } from 'typeorm';
-import { MemberAlreadyExistedError } from '../src/constants/errors/base.error';
+import { InvalidToken, MemberAlreadyExistedError } from '../src/constants/errors/base.error';
 import { MemberBaseModule } from '../src/member-base.module';
 import { BaseMemberEntity } from '../src/models/base-member.entity';
 import { MemberLoginLogEntity } from '../src/models/member-login-log.entity';
@@ -185,13 +185,26 @@ describe('MemberBaseModule', () => {
       );
     });
 
-    it('should not let a refresh move a login to the rules of another domain', async () => {
-      const staff = await service.login('alice', PASSWORD, { domain: 'staff' });
-      const asApp = await service.refreshToken(staff.refreshToken, { domain: 'app' });
-      const again = await service.refreshToken(asApp.refreshToken);
+    it.each([
+      ['app', 'staff'],
+      ['staff', 'app'],
+    ])('should refuse to exchange a login of %s for one of %s, and keep it', async (own, other) => {
+      const login = await service.login('alice', PASSWORD, { domain: own });
+      const { id } = await dataSource.getRepository(BaseMemberEntity).findOneByOrFail({ account: 'alice' });
 
-      expect(claimsOf(asApp.refreshToken).exp).toBe(claimsOf(staff.refreshToken).exp);
-      expect(claimsOf(again.refreshToken).exp).toBe(claimsOf(staff.refreshToken).exp);
+      await expect(service.refreshToken(login.refreshToken, { domain: other })).rejects.toBeInstanceOf(InvalidToken);
+      await expect(
+        service.reissueSessionTokens(id, claimsOf(login.refreshToken).sid, { domain: other }),
+      ).rejects.toBeInstanceOf(InvalidToken);
+
+      await expect(service.refreshToken(login.refreshToken)).resolves.toBeDefined();
+    });
+
+    it('should still let a login move between domains that last equally long', async () => {
+      const login = await service.login('alice', PASSWORD, { domain: 'staff' });
+      const moved = await service.refreshToken(login.refreshToken, { domain: 'support' });
+
+      expect(claimsOf(moved.refreshToken).exp).toBe(claimsOf(login.refreshToken).exp);
     });
 
     it('should hold a step-up to the rules of its session', async () => {

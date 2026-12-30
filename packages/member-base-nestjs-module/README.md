@@ -176,10 +176,11 @@ TypeORM applies a column type change as `DROP COLUMN` followed by `ADD COLUMN`. 
 
 3. Deploy the new version. TypeORM now sees no difference for these columns, so you can turn `synchronize` back on if you use it.
 
-Three behaviours changed as well:
+These changed as well:
 
 - `register()` and `registerWithoutPassword()` throw when the member could not be stored. They used to return an object without an `id` for anything but a taken account.
 - Refusing an account that does not exist, or is locked, now takes as long as checking a password. See **Telling accounts apart by time** under [Hashing, Casbin naming and the login log](#hashing-casbin-naming-and-the-login-log).
+- casbin 5.27 is the oldest supported version. It was any 5.x.
 - `MultiFactorService` no longer takes the two expirations in its constructor, for whoever builds one by hand.
 
 ## Defining Your Member Entity
@@ -414,7 +415,9 @@ Rules are read into memory at startup. A change made through this process's enfo
 
 Messages can be lost while a watcher reconnects, so with one keep a slow interval too. The application connects the watcher and closes it. Do not also call `enforcer.setWatcher()`: the last one set wins.
 
-To reload at a moment of your own, call `enforcer.loadPolicy()` on the injected `CASBIN_ENFORCER`. Checks made meanwhile are answered from the rules in force, and if the read fails those stay. That holds for casbin's own role manager; one you set through `setRoleManager()` is rebuilt in place.
+To reload at a moment of your own, call `enforcer.loadPolicy()` on the injected `CASBIN_ENFORCER`. Checks made meanwhile are answered from the rules in force, and if the read fails those stay. That holds for casbin's own role manager; one you set through `setRoleManager()` is emptied and rebuilt in place, so checks that depend on a role can be denied for that moment.
+
+Rules loaded with `loadFilteredPolicy()` are not reloaded automatically, as that would load all of them. Avoid `enforcer.savePolicy()` while other processes reload: typeorm-adapter empties the table before it writes it back, and a reload in between finds no rules.
 
 ## Request-Aware Authorization (casbinDomainResolver and Decision Tracing)
 
@@ -940,7 +943,7 @@ MemberBaseModule.forRoot({
 await memberBaseService.login(account, password, { domain: 'app' });
 ```
 
-Each entry takes `accessTokenExpiration`, `refreshTokenExpiration` and `onlyResetRefreshTokenExpirationByPassword`; what it leaves out is the module-level value. A session keeps the rules of the domain it was opened with: refreshing it with `refreshToken(token, { domain })` changes the `domain` claim, not how long the login lasts. `domain` decides nothing about who may log in where, so take it from the route, not from the request body.
+Each entry takes `accessTokenExpiration`, `refreshTokenExpiration` and `onlyResetRefreshTokenExpirationByPassword`; what it leaves out is the module-level value. A session keeps the rules of the domain it was opened with. `refreshToken(token, { domain })` and `reissueSessionTokens` still change the `domain` claim between domains with the same rules, but refuse one whose rules differ with `InvalidToken`: a 30-day login to the app would otherwise be a way around the 12 hours of the back office. If you open sessions yourself, pass `domain` in the session context too. `domain` decides nothing about who may log in where, so take it from the route, not from the request body.
 
 `tokenPolicyOf(domain)` returns what applies. For cookies, `writeTokenCookies` uses the lifetime of the tokens themselves when `accessTokenExpiration` and `refreshTokenExpiration` are left out. The mounted OAuth, redirect and OIDC bridge routes log in without a domain, so the module-level settings apply to them.
 

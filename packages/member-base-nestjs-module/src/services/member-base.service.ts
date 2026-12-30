@@ -420,6 +420,23 @@ export class MemberBaseService<
     );
   }
 
+  /**
+   * A login keeps the lifetime it was made with, so it must not be exchanged
+   * for tokens of a domain whose logins last differently: a month-long login
+   * to an app would otherwise get around the daily one of the back office.
+   */
+  private assertSameTokenPolicy(sessionDomain: string | null | undefined, domain: string | undefined): void {
+    const [own, asked] = [this.resolveTokenPolicy(sessionDomain), this.resolveTokenPolicy(domain)];
+
+    if (
+      own.accessTokenExpiration !== asked.accessTokenExpiration ||
+      own.refreshTokenExpiration !== asked.refreshTokenExpiration ||
+      own.onlyResetRefreshTokenExpirationByPassword !== asked.onlyResetRefreshTokenExpirationByPassword
+    ) {
+      throw new InvalidToken();
+    }
+  }
+
   private signingPolicy(domain?: string, options?: SignTokenOptions): TokenPolicy {
     return this.resolveTokenPolicy(options?.policyDomain === undefined ? domain : options.policyDomain);
   }
@@ -530,6 +547,10 @@ export class MemberBaseService<
 
     if (!member) throw new MemberNotFoundError();
 
+    const domain = options?.domain ?? session.domain ?? undefined;
+
+    this.assertSameTokenPolicy(session.domain, domain);
+
     // A session from before a password change is reissued only if that change
     // kept it (`changePassword(..., { keepSessionId })` marks it). Otherwise a
     // session that merely outlived a failed revocation could be turned, by
@@ -551,7 +572,6 @@ export class MemberBaseService<
         : undefined;
 
     const binding = await this.memberSessionService.rotateUnconditionally(member, sessionId, absoluteExpiresAt);
-    const domain = options?.domain ?? session.domain ?? undefined;
     // Not "now": this method authenticates nobody, so it must not let a token
     // claim a fresh authentication it never saw.
     const signOptions: SignTokenOptions = {
@@ -941,6 +961,7 @@ export class MemberBaseService<
       throw new InvalidToken();
     }
 
+    const resolvedDomain = options?.domain ?? domain ?? undefined;
     const loaded: { member?: BaseMemberEntity; sessionDomain?: string | null } = {};
 
     // The domain the session was opened with, not the one asked for now: which
@@ -952,6 +973,8 @@ export class MemberBaseService<
       { sessionId: sid, tokenId: jti },
       id,
       async openedSession => {
+        this.assertSameTokenPolicy(openedSession.domain, resolvedDomain);
+
         if (hasFixedExpiry(openedSession.domain) && !Number.isSafeInteger(claims.exp)) throw new InvalidToken();
 
         const member = await this.findMemberOnPrimary({ id, account });
@@ -985,7 +1008,6 @@ export class MemberBaseService<
       ...(amr === undefined ? { multiFactor: 'bypass' } : { amr }),
     };
 
-    const resolvedDomain = options?.domain ?? domain ?? undefined;
     const member = loaded.member as MemberEntity;
 
     return {

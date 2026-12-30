@@ -8,9 +8,9 @@ const assertDomainPolicy = (domain: string, policy: DomainTokenPolicy): void => 
 
     if (seconds === undefined) return;
 
-    if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0) {
+    if (!Number.isSafeInteger(seconds) || (seconds as number) <= 0) {
       throw new Error(
-        `[MemberBase] domainTokenPolicies[${JSON.stringify(domain)}].${name} must be a positive number of seconds, ` +
+        `[MemberBase] domainTokenPolicies[${JSON.stringify(domain)}].${name} must be a positive whole number of seconds, ` +
           `but got: ${String(seconds)}`,
       );
     }

@@ -68,8 +68,9 @@ export interface MemberBaseModuleOptionsDTO<
    * Keyed by the `domain` a login is made with; a domain not listed, or a login
    * without one, uses the module-level settings.
    *
-   * A session keeps to the domain it was opened with for as long as it lasts,
-   * even when a refresh asks for tokens of another one.
+   * A session keeps to the domain it was opened with for as long as it lasts.
+   * Refreshing it for a domain with other lifetimes is refused as an invalid
+   * token.
    */
   domainTokenPolicies?: Readonly<Record<string, DomainTokenPolicy>>;
 
