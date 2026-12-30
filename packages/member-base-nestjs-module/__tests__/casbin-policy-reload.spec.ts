@@ -27,7 +27,7 @@ class SharedTable {
     return release;
   }
 
-  adapter(): Adapter {
+  adapter(): Adapter & Record<string, unknown> {
     const line = (ptype: string, rule: string[]): string => [ptype, ...rule].join(', ');
 
     return {
@@ -51,6 +51,15 @@ class SharedTable {
         this.rules = this.rules.filter(existing => existing !== line(ptype, rule));
       },
       removeFilteredPolicy: async (): Promise<void> => undefined,
+      updatePolicy: async (_section: string, ptype: string, from: string[], to: string[]): Promise<void> => {
+        this.rules = this.rules.map(rule => (rule === line(ptype, from) ? line(ptype, to) : rule));
+      },
+      loadFilteredPolicy: async (model: Model, text: string): Promise<void> => {
+        await this.gate;
+        this.rules.filter(rule => rule.includes(text)).forEach(rule => Helper.loadPolicyLine(rule, model));
+      },
+      // As typeorm-adapter's once a filter was used: true for good.
+      isFiltered: (): boolean => true,
     };
   }
 }
@@ -161,6 +170,40 @@ describe('reloading Casbin rules', () => {
     await reload;
 
     expect([await allowed('alice'), await allowed('bob')]).toEqual([true, false]);
+  });
+
+  it('should not bring back a role given back and forth with the same arrays', async () => {
+    const adapter = enforcer.getAdapter();
+    const [alice, carol] = [
+      ['alice', 'reader', DOMAIN],
+      ['carol', 'reader', DOMAIN],
+    ];
+
+    await enforcer.updateGroupingPolicy(alice, carol);
+
+    const toRead = Promise.withResolvers<void>();
+    const toFinish = Promise.withResolvers<void>();
+
+    enforcer.setAdapter({
+      ...adapter,
+      loadPolicy: async (model: Model): Promise<void> => {
+        await toRead.promise;
+        await adapter.loadPolicy(model);
+        await toFinish.promise;
+      },
+    } as Adapter);
+
+    const reload = enforcer.loadPolicy();
+
+    await settle();
+    await enforcer.updateGroupingPolicy(carol, alice);
+    toRead.resolve();
+    await settle();
+    await enforcer.updateGroupingPolicy(alice, carol);
+    toFinish.resolve();
+    await reload;
+
+    expect([await allowed('alice'), await allowed('carol')]).toEqual([false, true]);
   });
 
   it('should not bring back a revoked role through a role manager of the application', async () => {
@@ -318,18 +361,50 @@ describe('reloading Casbin rules', () => {
       expect(update).toHaveBeenCalledTimes(1);
     });
 
-    it('should not replace rules loaded with a filter', async () => {
+    it('should not replace rules being loaded with a filter, until all are loaded again', async () => {
       const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
       const { watcher, notify } = createWatcher();
-      const { reads } = table;
 
+      table.rules = ['p, alice, d, doc, read', 'p, bob, d, doc, read'];
       create({ casbinWatcher: watcher });
-      jest.spyOn(enforcer, 'isFiltered').mockReturnValue(true);
+
+      const release = table.hold();
+      const load = enforcer.loadFilteredPolicy('alice');
+
+      await settle();
+      notify();
+      release();
+      await load;
       notify();
       await settle();
 
-      expect(table.reads).toBe(reads);
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('filter'));
+      expect([await allowed('alice'), await allowed('bob')]).toEqual([true, false]);
+      expect(warn).toHaveBeenCalledTimes(1);
+
+      await enforcer.loadPolicy();
+      expect(await allowed('bob')).toBe(true);
+
+      table.rules = [];
+      notify();
+      await settle();
+      expect(await allowed('bob')).toBe(false);
+    });
+
+    it('should not lose a filter asked for during a reload', async () => {
+      table.rules = ['p, alice, d, doc, read', 'p, bob, d, doc, read'];
+
+      const release = table.hold();
+      const reload = enforcer.loadPolicy();
+
+      await settle();
+
+      const load = enforcer.loadFilteredPolicy('alice');
+
+      release();
+      await Promise.all([reload, load]);
+
+      expect(enforcer.holdsFilteredPolicy).toBe(true);
+      expect([await allowed('alice'), await allowed('bob')]).toEqual([true, false]);
     });
 
     it('should not let a broken watcher end the process or fail the change', async () => {

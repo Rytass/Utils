@@ -49,26 +49,80 @@ const isUnchanged = (before: readonly unknown[], after: readonly unknown[]): boo
  * ones in one step, and a failed read changes nothing.
  */
 export class ReloadableEnforcer extends Enforcer {
-  private running: Promise<void> = Promise.resolve();
+  /** The last load asked for, of either kind. They run one at a time. */
+  private lastLoad: Promise<unknown> = Promise.resolve();
 
-  private queued: Promise<void> | null = null;
+  private queuedReload: Promise<void> | null = null;
+
+  /** Another object for every load with a filter asked for, null once all rules are loaded again. */
+  private filterRequest: object | null = null;
+
+  /** Another object for every rule rewritten in place, which leaves nothing else to tell it by. */
+  private rewrite: object = {};
 
   /**
-   * One at a time. A call made while a reload is running gets one that starts
-   * after it, since the running one may have read the storage too early to see
-   * what the caller is asking for.
+   * Whether the application chose to load only some of the rules. The adapter
+   * cannot tell: it knows only once the load is done, and typeorm-adapter's
+   * never forgets.
+   */
+  get holdsFilteredPolicy(): boolean {
+    return this.filterRequest !== null;
+  }
+
+  /**
+   * A call made while a reload is running gets one that starts after it, since
+   * the running one may have read the storage too early to see what the caller
+   * is asking for.
    */
   override loadPolicy(): Promise<void> {
-    this.queued ??= this.running
-      .catch((): undefined => undefined)
-      .then((): Promise<void> => {
-        this.queued = null;
-        this.running = this.reload(MAX_RELOAD_ATTEMPTS);
+    const { filterRequest } = this;
 
-        return this.running;
-      });
+    this.queuedReload ??= this.enqueue(async (): Promise<void> => {
+      this.queuedReload = null;
 
-    return this.queued;
+      await this.reload(MAX_RELOAD_ATTEMPTS);
+
+      if (this.filterRequest === filterRequest) this.filterRequest = null;
+    });
+
+    return this.queuedReload;
+  }
+
+  override loadFilteredPolicy(filter: unknown): Promise<boolean> {
+    return this.enqueueFiltered((target): Promise<boolean> => super.loadFilteredPolicy.call(target, filter));
+  }
+
+  override loadIncrementalFilteredPolicy(filter: unknown): Promise<boolean> {
+    return this.enqueueFiltered((target): Promise<boolean> => super.loadIncrementalFilteredPolicy.call(target, filter));
+  }
+
+  override async updatePolicyInternal(...args: Parameters<Enforcer['updatePolicyInternal']>): Promise<boolean> {
+    this.rewrite = {};
+
+    return super.updatePolicyInternal(...args);
+  }
+
+  private enqueueFiltered(load: (target: this) => Promise<boolean>): Promise<boolean> {
+    this.filterRequest = {};
+    // A reload asked for from now on belongs after this load.
+    this.queuedReload = null;
+
+    // casbin's loadFilteredPolicy goes on to call the incremental one, which
+    // would wait in line behind itself.
+    const target = Object.create(this) as this;
+
+    target.loadIncrementalFilteredPolicy = (filter: unknown): Promise<boolean> =>
+      super.loadIncrementalFilteredPolicy.call(target, filter);
+
+    return this.enqueue((): Promise<boolean> => load(target));
+  }
+
+  private enqueue<Result>(load: () => Promise<Result>): Promise<Result> {
+    const result = this.lastLoad.catch((): undefined => undefined).then(load);
+
+    this.lastLoad = result;
+
+    return result;
   }
 
   /**
@@ -80,6 +134,7 @@ export class ReloadableEnforcer extends Enforcer {
     const assertions = ['p', 'g'].flatMap(section => [...(this.model.model.get(section)?.values() ?? [])]);
 
     return [
+      this.rewrite,
       this.model,
       ...assertions.flatMap(({ policy }) => [policy, ...policy]),
       ...[...this.rmMap].flatMap(([key, manager]) => [

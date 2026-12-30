@@ -417,7 +417,7 @@ Messages can be lost while a watcher reconnects, so with one keep a slow interva
 
 To reload at a moment of your own, call `enforcer.loadPolicy()` on the injected `CASBIN_ENFORCER`. Checks made meanwhile are answered from the rules in force, and if the read fails those stay. That holds for casbin's own role manager; one you set through `setRoleManager()` is emptied and rebuilt in place, so checks that depend on a role can be denied for that moment.
 
-Rules loaded with `loadFilteredPolicy()` are not reloaded automatically, as that would load all of them. Avoid `enforcer.savePolicy()` while other processes reload: typeorm-adapter empties the table before it writes it back, and a reload in between finds no rules.
+Rules loaded with `loadFilteredPolicy()` are not reloaded automatically, as that would load all of them; a `loadPolicy()` of your own ends that. With `enableAutoBuildRoleLinks(false)` a reload brings in the rules but not the role links: a granted or revoked role takes effect once you call `buildRoleLinks()`. Avoid `enforcer.savePolicy()` while other processes reload: typeorm-adapter empties the table before it writes it back, and a reload in between finds no rules.
 
 ## Request-Aware Authorization (casbinDomainResolver and Decision Tracing)
 
@@ -947,7 +947,7 @@ Each entry takes `accessTokenExpiration`, `refreshTokenExpiration` and `onlyRese
 
 `tokenPolicyOf(domain)` returns what applies. For cookies, `writeTokenCookies` uses the lifetime of the tokens themselves when `accessTokenExpiration` and `refreshTokenExpiration` are left out. The mounted OAuth, redirect and OIDC bridge routes log in without a domain, so the module-level settings apply to them.
 
-Changing an entry applies to sessions already open from their next refresh. A login of a domain that becomes fixed ends when the token it holds ends.
+Changing an entry applies to sessions already open from their next refresh. One that was refreshed for another domain is refused from then on if the two no longer have the same rules, and the member signs in again. A login of a domain that becomes fixed ends when the token it holds ends.
 
 ### The table
 

@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
-import type { Enforcer } from 'casbin';
+import type { ReloadableEnforcer } from '../utils/reloadable-enforcer';
 import type { MemberBaseModuleOptionsDTO } from '../typings/member-base-module-options.dto';
 import { CASBIN_ENFORCER, MEMBER_BASE_MODULE_OPTIONS } from '../typings/member-base.tokens';
 
@@ -16,11 +16,13 @@ const reasonOf = (error: unknown): string => (error instanceof Error ? error.mes
 export class CasbinPolicySyncService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(CasbinPolicySyncService.name);
 
+  private hasWarnedOfFilter = false;
+
   private timer: NodeJS.Timeout | null = null;
 
   constructor(
     @Inject(CASBIN_ENFORCER)
-    private readonly enforcer: Enforcer | null,
+    private readonly enforcer: ReloadableEnforcer | null,
     @Inject(MEMBER_BASE_MODULE_OPTIONS)
     private readonly options: MemberBaseModuleOptionsDTO | undefined,
   ) {
@@ -72,8 +74,11 @@ export class CasbinPolicySyncService implements OnApplicationBootstrap, OnModule
 
   private async reload(): Promise<void> {
     // Reloading would replace the part the application chose to load by everything.
-    if (this.enforcer?.isFiltered()) {
-      this.logger.warn('Casbin rules were loaded with a filter and are not reloaded automatically.');
+    if (this.enforcer?.holdsFilteredPolicy) {
+      if (!this.hasWarnedOfFilter) {
+        this.logger.warn('Casbin rules were loaded with a filter and are not reloaded automatically.');
+        this.hasWarnedOfFilter = true;
+      }
 
       return;
     }
