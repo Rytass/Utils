@@ -110,6 +110,18 @@ describe('DefaultAdminBootstrapService', () => {
     expect(passwordLogs).toHaveLength(0);
   });
 
+  it('starts without the account when it cannot be stored, and says why', async () => {
+    const registerImpl = jest.fn(async () => {
+      throw new Error('null value in column "phone"');
+    });
+
+    const { service, mocks } = buildService('root', 'Suppli3dPass', { registerImpl });
+
+    await expect(service.onApplicationBootstrap()).resolves.toBeUndefined();
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('null value in column "phone"'));
+    expect(mocks.addGroupingPolicy).not.toHaveBeenCalled();
+  });
+
   it('propagates PasswordDoesNotMeetPolicyError when a supplied password is non-compliant', async () => {
     const registerImpl = jest.fn(async () => {
       throw new PasswordDoesNotMeetPolicyError();

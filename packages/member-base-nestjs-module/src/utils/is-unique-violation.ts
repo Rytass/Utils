@@ -8,6 +8,11 @@ const UNIQUE_VIOLATION_CODES: readonly unknown[] = [
   2627,
 ];
 
+/** What PostgreSQL and other SQLSTATE databases report; says exactly what went wrong. */
+const SQLSTATE_RE = /^[0-9A-Z]{5}$/;
+
+const codeOf = (error: unknown): unknown => (error as { code?: unknown } | null | undefined)?.code;
+
 /**
  * Whether a write failed because a unique index already holds the value.
  *
@@ -26,7 +31,9 @@ export const isUniqueViolation = (error: unknown): boolean => {
 
   return (
     [code, number].some(value => UNIQUE_VIOLATION_CODES.includes(value)) ||
-    (typeof message === 'string' && /unique/i.test(message)) ||
+    (typeof message === 'string' &&
+      /unique/i.test(message) &&
+      ![code, codeOf(driverError)].some(value => typeof value === 'string' && SQLSTATE_RE.test(value))) ||
     (driverError !== error && isUniqueViolation(driverError))
   );
 };

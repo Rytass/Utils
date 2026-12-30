@@ -26,7 +26,7 @@ describe('createTokenPolicyResolver', () => {
     expect(createTokenPolicyResolver(DEFAULTS, { app: { refreshTokenExpiration: 1 } })(domain)).toEqual(DEFAULTS);
   });
 
-  it.each([0, -1, Number.NaN, Infinity, '30d'])('should refuse an expiration of %p at startup', value => {
+  it.each([0, -1, 900.5, Number.NaN, Infinity, '30d'])('should refuse an expiration of %p at startup', value => {
     expect(() => createTokenPolicyResolver(DEFAULTS, { app: { refreshTokenExpiration: value as number } })).toThrow(
       'domainTokenPolicies["app"].refreshTokenExpiration',
     );
@@ -77,6 +77,8 @@ describe('isUniqueViolation', () => {
 
   it.each([
     [{ code: '23502', message: 'null value in column "phone" violates not-null constraint' }],
+    [{ message: 'x', driverError: { code: '23502', message: 'null value in column "uniqueCode"' } }],
+    [{ code: '23502', message: 'null value in column "uniqueCode"' }],
     [new Error('Connection terminated')],
     [undefined],
     ['unique'],
