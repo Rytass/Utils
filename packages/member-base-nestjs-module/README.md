@@ -62,7 +62,7 @@ It is long because the package covers a lot; you are not meant to read it start 
 | Log in from a native app      | [Native apps: why a cookie cannot reach them](#native-apps-why-a-cookie-cannot-reach-them)                                                                      |
 | Reconcile against a directory | [Reading a directory through the gateway](#reading-a-directory-through-the-gateway)                                                                             |
 | Become an issuer yourself     | [Acting as an OpenID Connect Provider](#acting-as-an-openid-connect-provider)                                                                                   |
-| Upgrade an existing install   | [CHANGELOG.md](./CHANGELOG.md) — each release carries its own migration notes; from 0.14, [Upgrading from 0.14](#upgrading-from-014)                            |
+| Upgrade an existing install   | [CHANGELOG.md](./CHANGELOG.md) — each release carries its own migration notes; see also [from 0.19](#upgrading-from-019), [from 0.14](#upgrading-from-014)      |
 | Find what something is called | [Type Aliases and Injection Tokens](#type-aliases-and-injection-tokens)                                                                                         |
 
 ## Installation
@@ -109,6 +109,79 @@ means your `typeorm` version is the only one installed.
 
 Setting `casbinAdapterOptions` without installing it throws at startup with an explicit
 message rather than booting into a broken authorization state.
+
+### Upgrading from 0.19
+
+This applies to every version up to 0.19. These columns changed from `timestamp` (without time zone) to `timestamptz` on PostgreSQL. Every other date column of the package already was `timestamptz`.
+
+| Table                                                                 | Columns                               | Created by                      |
+| --------------------------------------------------------------------- | ------------------------------------- | ------------------------------- |
+| `members`                                                             | `createdAt`, `updatedAt`, `deletedAt` | package root, always            |
+| `member_login_logs`, `member_password_histories`, `member_sessions`   | `createdAt`                           | package root, always            |
+| `member_totp_credentials`, `member_passkeys`, `member_recovery_codes` | `createdAt`                           | importing `/mfa` only           |
+| `oidc_clients`                                                        | `createdAt`, `updatedAt`, `deletedAt` | importing `/oidc-provider` only |
+
+The old columns stored wall-clock time in whatever time zone the writing session used, and the driver read it back in the time zone of the Node.js process. Where the two differ, the dates came back shifted by the difference, and so did `loginFailedAutoUnlockSeconds`, which counts from `member_login_logs.createdAt`.
+
+TypeORM applies a column type change as `DROP COLUMN` followed by `ADD COLUMN`. With `synchronize: true` (or a migration produced by `migration:generate`) every existing `createdAt` and `updatedAt` would become the time of the upgrade, and every `deletedAt` would become `NULL`: **archived members could sign in again, and retired OIDC clients would work again.** Dropping `members.deletedAt` also drops the unique index on `account`, which depends on it. Convert the columns yourself first:
+
+1. Turn `synchronize` off for the deployment that runs the upgrade.
+2. Run, with your schema and the time zone your sessions used when they wrote the existing rows, the statements for the tables you have. A table of your own set through `sessionEntity` needs the `member_sessions` statement too.
+
+   ```sql
+   BEGIN;
+
+   ALTER TABLE <schema>.members
+     ALTER COLUMN "createdAt" TYPE timestamptz USING "createdAt" AT TIME ZONE '<session time zone of past writes>',
+     ALTER COLUMN "updatedAt" TYPE timestamptz USING "updatedAt" AT TIME ZONE '<session time zone of past writes>',
+     ALTER COLUMN "deletedAt" TYPE timestamptz USING "deletedAt" AT TIME ZONE '<session time zone of past writes>';
+
+   ALTER TABLE <schema>.member_login_logs
+     ALTER COLUMN "createdAt" TYPE timestamptz USING "createdAt" AT TIME ZONE '<session time zone of past writes>';
+
+   ALTER TABLE <schema>.member_password_histories
+     ALTER COLUMN "createdAt" TYPE timestamptz USING "createdAt" AT TIME ZONE '<session time zone of past writes>';
+
+   ALTER TABLE <schema>.member_sessions
+     ALTER COLUMN "createdAt" TYPE timestamptz USING "createdAt" AT TIME ZONE '<session time zone of past writes>';
+
+   -- Only with /mfa:
+   ALTER TABLE <schema>.member_totp_credentials
+     ALTER COLUMN "createdAt" TYPE timestamptz USING "createdAt" AT TIME ZONE '<session time zone of past writes>';
+
+   ALTER TABLE <schema>.member_passkeys
+     ALTER COLUMN "createdAt" TYPE timestamptz USING "createdAt" AT TIME ZONE '<session time zone of past writes>';
+
+   ALTER TABLE <schema>.member_recovery_codes
+     ALTER COLUMN "createdAt" TYPE timestamptz USING "createdAt" AT TIME ZONE '<session time zone of past writes>';
+
+   -- Only with /oidc-provider:
+   ALTER TABLE <schema>.oidc_clients
+     ALTER COLUMN "createdAt" TYPE timestamptz USING "createdAt" AT TIME ZONE '<session time zone of past writes>',
+     ALTER COLUMN "updatedAt" TYPE timestamptz USING "updatedAt" AT TIME ZONE '<session time zone of past writes>',
+     ALTER COLUMN "deletedAt" TYPE timestamptz USING "deletedAt" AT TIME ZONE '<session time zone of past writes>';
+
+   COMMIT;
+   ```
+
+   There is no universal value for the time zone: it is whatever `TimeZone` your application's connections had (for example `Asia/Taipei`, or `UTC` if the server default was never changed). Rows written from sessions in different zones cannot be told apart. If your own code set one of these columns from a JavaScript `Date`, that value was stored in the time zone of the Node.js process instead.
+
+   Run it once: on a column that is already `timestamptz`, `AT TIME ZONE` converts the other way and can shift the values. Each statement locks its table and rewrites it; `member_login_logs` is usually the largest.
+
+   In the same migration, `passwordChangedAt` needs its default repaired. Up to 0.19 it was the moment the table was created, the same for every row inserted without a value. Values already stored are not changed; rows your own SQL inserted without one carry that moment and count their password age from it.
+
+   ```sql
+   ALTER TABLE <schema>.members ALTER COLUMN "passwordChangedAt" SET DEFAULT now();
+   ```
+
+3. Deploy the new version. TypeORM now sees no difference for these columns, so you can turn `synchronize` back on if you use it.
+
+These changed as well:
+
+- `register()` and `registerWithoutPassword()` throw when the member could not be stored. They used to return an object without an `id` for anything but a taken account.
+- Refusing an account that does not exist, or is locked, now takes as long as checking a password. See **Telling accounts apart by time** under [Hashing, Casbin naming and the login log](#hashing-casbin-naming-and-the-login-log).
+- casbin 5.27 is the oldest supported version. It was any 5.x.
+- `MultiFactorService` no longer takes the two expirations in its constructor, for whoever builds one by hand.
 
 ## Defining Your Member Entity
 
@@ -330,6 +403,21 @@ Three caveats worth stating plainly.
 **The entity is more than a table name.** typeorm-adapter constructs every policy row from it, resolves the repository through it, and — on the branch where it opens the connection itself, where `synchronize` defaults to on — creates the table from it. So it has to keep the `ptype` and `v0`–`v5` columns the adapter reads and writes, which is exactly what subclassing `CasbinRule` guarantees. Columns of your own on top are supported; `@CreateDateColumn()` and `@UpdateDateColumn()` are the usual pair.
 
 **An existing connection needs the entity registered on it.** `casbinAdapterOptions` also accepts `{ connection: dataSource }`, and typeorm-adapter assembles an `entities` list only on the other branch, the one where it opens the connection itself. Handed a `DataSource` it takes that one's entity list as it finds it, while still resolving the repository through your class — so declare the entity on that `DataSource` yourself, and let its `synchronize` or a migration create the table. Miss it and boot fails inside `loadPolicy()` with TypeORM's `EntityMetadataNotFoundError`, which names the entity but not the option that introduced it.
+
+### Running more than one process
+
+Rules are read into memory at startup. A change made through this process's enforcer applies here at once, but another process keeps the rules it has: a role taken away stays in force there until it reloads. With more than one replica, or a worker next to the API, turn one of these on:
+
+| Option                      | Type      | Default | What it does                                                                                         |
+| --------------------------- | --------- | ------- | ---------------------------------------------------------------------------------------------------- |
+| `casbinPolicyReloadSeconds` | `number`  | —       | Reload every so many seconds. Nothing else to run; a change takes up to that long to arrive          |
+| `casbinWatcher`             | `Watcher` | —       | Any casbin watcher (Redis, PostgreSQL `LISTEN`/`NOTIFY`...). Reload when another process reports one |
+
+Messages can be lost while a watcher reconnects, so with one keep a slow interval too. The application connects the watcher and closes it. Do not also call `enforcer.setWatcher()`: the last one set wins.
+
+To reload at a moment of your own, call `enforcer.loadPolicy()` on the injected `CASBIN_ENFORCER`. Checks made meanwhile are answered from the rules in force, and if the read fails those stay. That holds for casbin's own role manager; one you set through `setRoleManager()` is emptied and rebuilt in place, so checks that depend on a role can be denied for that moment.
+
+Rules loaded with `loadFilteredPolicy()` are not reloaded automatically, as that would load all of them; a `loadPolicy()` of your own ends that. With `enableAutoBuildRoleLinks(false)` a reload brings in the rules but not the role links: a granted or revoked role takes effect once you call `buildRoleLinks()`. Avoid `enforcer.savePolicy()` while other processes reload: typeorm-adapter empties the table before it writes it back, and a reload in between finds no rules.
 
 ## Request-Aware Authorization (casbinDomainResolver and Decision Tracing)
 
@@ -837,6 +925,30 @@ User agent and IP are off by default because they are personal data and nothing 
 
 The session lives as long as its refresh token: `expiresAt` is set to now + `refreshTokenExpiration` when the session opens and again at every rotation.
 
+### Different lifetimes for different domains
+
+One application often serves logins that should not last equally long. `domainTokenPolicies` overrides the module-level settings for the logins made with a `domain`:
+
+```ts
+MemberBaseModule.forRoot({
+  // Back office, and anything not listed: 12 hours from the login, however much it is used.
+  refreshTokenExpiration: 12 * 60 * 60,
+  onlyResetRefreshTokenExpirationByPassword: true,
+  domainTokenPolicies: {
+    // App: 30 days since it was last used.
+    app: { refreshTokenExpiration: 30 * 24 * 60 * 60, onlyResetRefreshTokenExpirationByPassword: false },
+  },
+});
+
+await memberBaseService.login(account, password, { domain: 'app' });
+```
+
+Each entry takes `accessTokenExpiration`, `refreshTokenExpiration` and `onlyResetRefreshTokenExpirationByPassword`; what it leaves out is the module-level value. A session keeps the rules of the domain it was opened with. `refreshToken(token, { domain })` and `reissueSessionTokens` still change the `domain` claim between domains with the same rules, but refuse one whose rules differ with `InvalidToken`: a 30-day login to the app would otherwise be a way around the 12 hours of the back office. If you open sessions yourself, pass `domain` in the session context too. `domain` decides nothing about who may log in where, so take it from the route, not from the request body.
+
+`tokenPolicyOf(domain)` returns what applies. For cookies, `writeTokenCookies` uses the lifetime of the tokens themselves when `accessTokenExpiration` and `refreshTokenExpiration` are left out. The mounted OAuth, redirect and OIDC bridge routes log in without a domain, so the module-level settings apply to them.
+
+Changing an entry applies to sessions already open from their next refresh. One that was refreshed for another domain is refused from then on if the two no longer have the same rules, and the member signs in again. A login of a domain that becomes fixed ends when the token it holds ends.
+
 ### The table
 
 `MemberSessionEntity` is registered by the module alongside its other entities, so `autoLoadEntities` picks it up and `synchronize` creates it. With migrations, add it yourself:
@@ -845,7 +957,7 @@ The session lives as long as its refresh token: `expiresAt` is set to now + `ref
 | ------------------- | ------------- | ---- | ----------------------------------------------------------------------- |
 | `id`                | `uuid`        | no   | Primary key. The `sid` claim                                            |
 | `memberId`          | `uuid`        | no   | Indexed. No foreign key is declared by the entity                       |
-| `createdAt`         | `timestamp`   | no   | When the login happened                                                 |
+| `createdAt`         | `timestamptz` | no   | When the login happened                                                 |
 | `lastRefreshedAt`   | `timestamptz` | no   | Last rotation; equals the login time until the first one                |
 | `expiresAt`         | `timestamptz` | no   | Indexed. Moves forward at every rotation                                |
 | `currentTokenId`    | `uuid`        | no   | The only `jti` that rotates the session                                 |
@@ -862,7 +974,7 @@ The session lives as long as its refresh token: `expiresAt` is set to now + `ref
 CREATE TABLE "member_sessions" (
   "id" uuid NOT NULL DEFAULT gen_random_uuid(),
   "memberId" uuid NOT NULL,
-  "createdAt" timestamp NOT NULL DEFAULT now(),
+  "createdAt" timestamptz NOT NULL DEFAULT now(),
   "lastRefreshedAt" timestamptz NOT NULL,
   "expiresAt" timestamptz NOT NULL,
   "currentTokenId" uuid NOT NULL,
@@ -1328,6 +1440,8 @@ passwordHashOptions: { memoryCost: 65536, timeCost: 3, parallelism: 4 },
 ```
 
 **Casbin naming.** Change these only when an existing policy table already uses those strings for something else. Every grouping policy keeps the name it was written with, so renaming after members hold the grouping leaves them without it — grant the new name before switching.
+
+**Telling accounts apart by time.** A login refused without looking at the password — no such account, locked, or held to an expired password — still does the work of checking one, so the answer takes about as long as "wrong password". What is left is the few milliseconds of database writes a counted attempt makes, and any member whose hash has a different cost from the current `passwordHashOptions`. The errors themselves still differ (`MemberNotFoundError`, `MemberBannedError`, `InvalidPasswordError`): answer them alike if accounts must not be discoverable. As every attempt now costs a hash, limit the rate of login requests per address.
 
 **Password age.** `passwordAgeLimitInDays` reads `passwordChangedAt` whether it arrives as a `Date` or, with a pg type parser of your own, as a string. A member with no `passwordChangedAt`, or one set to `infinity`, is never expired, as before. A string that cannot be read as a timestamp counts as expired rather than as never expiring.
 

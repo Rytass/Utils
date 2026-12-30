@@ -1,12 +1,56 @@
 import { normalizedTaiwanMobilePhoneNumber, SMSRequestResult, SMSService, TAIWAN_PHONE_NUMBER_RE } from '@rytass/sms';
 import axios from 'axios';
+import { Every8DRequestError } from './errors';
 import {
+  Every8DDeliveryRecord,
+  Every8DDeliveryStatusOptions,
+  Every8DDeliveryStatusResult,
   Every8DError,
   Every8DSMSMultiTargetRequest,
   Every8DSMSRequest,
   Every8DSMSRequestInit,
   Every8DSMSSendResponse,
 } from './typings';
+
+const DEFAULT_TIMEOUT = 30_000;
+
+/** Longest delay a Node.js timer takes; anything above fires at once. */
+const MAX_TIMEOUT = 2_147_483_647;
+
+/** `-99,發生不明錯誤`: how Every8D reports an error whatever format was asked for. */
+const ERROR_RE = /^(-\d+)(?:,([\s\S]*))?$/;
+
+const toText = (value: unknown): string | undefined =>
+  (typeof value === 'string' || typeof value === 'number') && String(value).trim() ? String(value).trim() : undefined;
+
+const toNumber = (value: unknown): number | undefined => {
+  const text = toText(value);
+
+  return text === undefined || !Number.isFinite(Number(text)) ? undefined : Number(text);
+};
+
+const toMobile = (mobile: string): string =>
+  TAIWAN_PHONE_NUMBER_RE.test(mobile) ? normalizedTaiwanMobilePhoneNumber(mobile) : mobile;
+
+const toDeliveryRecord = (row: unknown): Every8DDeliveryRecord => {
+  const { MOBILE, STATUS, NAME, SEND_TIME, RECEIVED_TIME, COST, REAL_COST } = (row ?? {}) as Record<string, unknown>;
+  const mobile = toText(MOBILE);
+  const status = toNumber(STATUS);
+
+  if (mobile === undefined || status === undefined) {
+    throw new Every8DRequestError('Every8D returned a delivery record without a mobile number or status.');
+  }
+
+  return {
+    mobile: toMobile(mobile),
+    status,
+    name: toText(NAME),
+    sentAt: toText(SEND_TIME),
+    receivedAt: toText(RECEIVED_TIME),
+    cost: toNumber(COST),
+    realCost: toNumber(REAL_COST),
+  };
+};
 
 export class SMSServiceEvery8D implements SMSService<
   Every8DSMSRequest,
@@ -17,12 +61,90 @@ export class SMSServiceEvery8D implements SMSService<
   private readonly password: string;
   private readonly baseUrl: string = 'https://api.e8d.tw';
   private readonly onlyTaiwanMobileNumber: boolean = false;
+  private readonly timeout: number;
 
   constructor(options: Every8DSMSRequestInit) {
     this.username = options.username;
     this.password = options.password;
     this.baseUrl = options.baseUrl || this.baseUrl;
     this.onlyTaiwanMobileNumber = options.onlyTaiwanMobileNumber || this.onlyTaiwanMobileNumber;
+    this.timeout = options.timeout ?? DEFAULT_TIMEOUT;
+
+    if (!Number.isInteger(this.timeout) || this.timeout < 0 || this.timeout > MAX_TIMEOUT) {
+      throw new Error(`\`timeout\` must be an integer from 0 to ${MAX_TIMEOUT} (milliseconds).`);
+    }
+  }
+
+  /** Credits left in the account. */
+  async getCredit(): Promise<number> {
+    const answer = await this.query('GetCredit', {});
+    const credit = toNumber(answer);
+
+    if (credit === undefined) throw new Every8DRequestError('Every8D returned a credit that is not a number.');
+
+    return credit;
+  }
+
+  /**
+   * Whether the messages of one `send()` reached their phones.
+   *
+   * Every8D answers an unknown `messageId` and a batch with no records yet the
+   * same way: `total` is 0.
+   */
+  async getDeliveryStatus(
+    messageId: string,
+    options?: Every8DDeliveryStatusOptions,
+  ): Promise<Every8DDeliveryStatusResult> {
+    const page = options?.page ?? 1;
+
+    if (!messageId) throw new Error('No message id provided.');
+
+    if (!Number.isInteger(page) || page < 1) throw new Error('`page` must be an integer from 1.');
+
+    const answer = await this.query('GetDeliveryStatus', { BID: messageId, PNO: String(page), RESPFORMAT: '1' });
+    const { SMS_COUNT, DATA } = this.parseObject(answer);
+    const total = toNumber(SMS_COUNT);
+
+    if (total === undefined || (DATA !== undefined && DATA !== null && !Array.isArray(DATA))) {
+      throw new Every8DRequestError('Every8D returned a delivery status that could not be read.');
+    }
+
+    return { messageId, total, records: ((DATA ?? []) as unknown[]).map(toDeliveryRecord) };
+  }
+
+  private parseObject(answer: string): Record<string, unknown> {
+    try {
+      const parsed: unknown = JSON.parse(answer);
+
+      if (typeof parsed === 'object' && parsed !== null) return parsed as Record<string, unknown>;
+    } catch {
+      // Reported below, the same as JSON of another shape.
+    }
+
+    throw new Every8DRequestError('Every8D returned a delivery status that could not be read.');
+  }
+
+  private async query(action: 'GetCredit' | 'GetDeliveryStatus', params: Record<string, string>): Promise<string> {
+    const { data } = await axios.post<unknown>(
+      `${this.baseUrl}/API21/HTTP/${action}.ashx`,
+      new URLSearchParams({ UID: this.username, PWD: this.password, ...params }),
+      {
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        timeout: this.timeout,
+        // As text: axios would turn `-99` and a credit balance into numbers.
+        responseType: 'text',
+        transformResponse: (body: unknown): unknown => body,
+      },
+    );
+
+    const answer = typeof data === 'string' ? data.replace(/^\uFEFF/, '').trim() : '';
+    const [, code, message] = ERROR_RE.exec(answer) ?? [];
+
+    // A balance is never reported as a bare negative integer, but with decimals.
+    if (code !== undefined)
+      throw new Every8DRequestError(message?.trim() || 'Every8D refused the request.', Number(code));
+
+    return answer;
   }
 
   async send(requests: Every8DSMSRequest[]): Promise<Every8DSMSSendResponse[]>;
@@ -88,6 +210,7 @@ export class SMSServiceEvery8D implements SMSService<
                 headers: {
                   'Content-Type': 'application/x-www-form-urlencoded',
                 },
+                timeout: this.timeout,
               },
             );
 

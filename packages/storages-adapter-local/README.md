@@ -27,6 +27,7 @@ File storage utility, covering basic I/O and metadata guessing, and with plugged
 | directory  | string          | true     | directory will be used                                            |
 | autoMkdir  | boolean         | false    | should create folder if directory is not exists                   |
 | converters | FileConverter[] | false    | inject extensions for file conversion and respective manipulation |
+| urlBuilder | function        | false    | builds the link returned by `url()`, see [URLs](#urls)            |
 
 #### **Snippet**
 
@@ -90,6 +91,29 @@ write file to disk
 | Parameter | Type      | Required | Description               |
 | --------- | --------- | -------- | ------------------------- |
 | file      | InputFile | true     | Buffer or Readable stream |
+
+### URLs
+
+`LocalStorage` neither signs URLs nor serves files. Provide `urlBuilder` to turn a key into a link served by your own
+application:
+
+```typescript
+import { LocalStorage } from '@rytass/storages-adapter-local';
+
+const storage = new LocalStorage({
+  directory: './uploads',
+  urlBuilder: (key, { expiresAt }) => signDownloadUrl(key, expiresAt), // your own implementation
+});
+
+await storage.url('images/photo.jpg'); // expiresAt is undefined
+await storage.url('images/photo.jpg', { expiresIn: 600 }); // expiresAt = now + 600 seconds
+```
+
+- `expiresAt` is only information for the builder: **your host application must enforce it** (and authenticate the
+  request). A builder that ignores it produces links that never expire.
+- Keys resolving outside `directory` reject with `ErrorCode.FILE_NOT_FOUND` before the builder runs. The key is passed
+  through unencoded, and the file's existence is not checked (use `isExists`).
+- Without `urlBuilder`, `url()` rejects with `ErrorCode.URL_NOT_SUPPORTED`.
 
 ## Error Handling
 

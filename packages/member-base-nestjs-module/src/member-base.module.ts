@@ -23,6 +23,7 @@ import {
   REDIRECT_AUTH_OPTIONS,
   REDIRECT_AUTH_MOUNTED_PREFIX,
   RESOLVED_MEMBER_SESSION_REPO,
+  TOKEN_POLICY_RESOLVER,
 } from './typings/member-base.tokens';
 import { APP_GUARD } from '@nestjs/core';
 import { MemberBaseModuleAsyncOptionsDTO } from './typings/member-base-module-async-options';
@@ -32,6 +33,7 @@ import { MemberBaseModuleOptionsDTO } from './typings/member-base-module-options
 import { MemberBaseModuleOptionFactoryInterface } from './typings/member-base-module-option-factory';
 import { PasswordValidatorService } from './services/password-validator.service';
 import { DefaultAdminBootstrapService } from './services/default-admin-bootstrap.service';
+import { CasbinPolicySyncService } from './services/casbin-policy-sync.service';
 import { OAuthService } from './services/oauth.service';
 import { OAuthCallbacksController } from './controllers/oauth-callbacks.controller';
 import { BaseMemberEntity } from './models/base-member.entity';
@@ -48,6 +50,7 @@ const providers = [
   MemberBaseService,
   MemberBaseAdminService,
   DefaultAdminBootstrapService,
+  CasbinPolicySyncService,
   OAuthService,
   PasswordAuthProvider,
   AuthenticationGateway,
@@ -79,6 +82,7 @@ const exportInjectable = [
   ACCESS_TOKEN_EXPIRATION,
   REFRESH_TOKEN_SECRET,
   REFRESH_TOKEN_EXPIRATION,
+  TOKEN_POLICY_RESOLVER,
   COOKIE_MODE,
   ACCESS_TOKEN_COOKIE_NAME,
   REFRESH_TOKEN_COOKIE_NAME,

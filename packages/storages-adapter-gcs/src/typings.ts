@@ -1,4 +1,4 @@
-import { StorageOptions } from '@rytass/storages';
+import { StorageOptions, StorageUrlOptions } from '@rytass/storages';
 
 export interface GCSOptions extends StorageOptions {
   bucket: string;
@@ -10,7 +10,7 @@ export interface GCSOptions extends StorageOptions {
   [key: string]: unknown;
 }
 
-export interface GCSUrlOptions {
+export interface GCSUrlOptions extends StorageUrlOptions {
   /**
    * Filename shown to the browser when downloading through the signed URL.
    * Converted to a `Content-Disposition: attachment` response header (RFC 6266 / RFC 5987, UTF-8 safe).

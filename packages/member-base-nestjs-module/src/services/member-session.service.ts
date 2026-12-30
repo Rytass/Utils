@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { LessThan, Repository } from 'typeorm';
 import { MemberSessionEntity, type MemberSessionRevokedReason } from '../models/member-session.entity';
 import {
@@ -8,7 +8,9 @@ import {
   SESSION_RECORD_IP,
   SESSION_RECORD_USER_AGENT,
   SESSION_ROTATION_GRACE_SECONDS,
+  TOKEN_POLICY_RESOLVER,
 } from '../typings/member-base.tokens';
+import type { TokenPolicyResolver } from '../typings/token-policy';
 import type { SessionContext, SessionTokenBinding } from '../typings/session-tracking-options';
 import {
   RefreshTokenReuseDetectedError,
@@ -112,6 +114,9 @@ export class MemberSessionService {
     private readonly recordUserAgent: boolean,
     @Inject(SESSION_RECORD_IP)
     private readonly recordIp: boolean,
+    @Optional()
+    @Inject(TOKEN_POLICY_RESOLVER)
+    private readonly tokenPolicyOf: TokenPolicyResolver | null = null,
   ) {}
 
   /** Open a session for a login and return the claims its refresh token carries. */
@@ -208,25 +213,29 @@ export class MemberSessionService {
    * Two refreshes racing with the same token both reach it; the database lets
    * exactly one match, and the other re-reads the row and is treated as what it
    * now is — a request for the token that was just rotated away.
+   *
+   * `absoluteExpiresAt` keeps the session from being extended past that moment.
+   * A function is given the session, for a limit that depends on its domain.
    */
   async rotate(
     binding: SessionTokenBinding,
     memberId: string,
-    beforeRotate?: () => Promise<void>,
-    absoluteExpiresAt?: Date,
+    beforeRotate?: (session: MemberSessionEntity) => Promise<void>,
+    absoluteExpiresAt?: Date | ((session: MemberSessionEntity) => Date | undefined),
   ): Promise<SessionTokenBinding> {
     const session = await this.loadUsable(binding.sessionId, memberId);
     const standing = this.standingOf(session, binding.tokenId);
 
     if (standing === 'reused') return this.rejectReuse(session.id);
 
-    await beforeRotate?.();
+    await beforeRotate?.(session);
 
     if (standing === 'grace') return { sessionId: session.id, tokenId: session.currentTokenId };
 
     const nextTokenId = randomUUID();
+    const limit = typeof absoluteExpiresAt === 'function' ? absoluteExpiresAt(session) : absoluteExpiresAt;
 
-    if (await this.replaceToken(session.id, binding.tokenId, nextTokenId, absoluteExpiresAt)) {
+    if (await this.replaceToken(session, binding.tokenId, nextTokenId, limit)) {
       return { sessionId: session.id, tokenId: nextTokenId };
     }
 
@@ -239,7 +248,7 @@ export class MemberSessionService {
       // Whatever won may have been a reissue after a password change. The
       // caller's checks were made before the race; make them again before
       // handing this request the pair that came out of it.
-      await beforeRotate?.();
+      await beforeRotate?.(latest);
 
       return { sessionId: latest.id, tokenId: latest.currentTokenId };
     }
@@ -273,7 +282,7 @@ export class MemberSessionService {
     // has checked that it is the member's current one, and only
     // `adoptPassword` changes it: writing the value this request read would
     // undo a `changePassword(..., { keepSessionId })` that landed in between.
-    if (await this.replaceToken(session.id, session.currentTokenId, nextTokenId, absoluteExpiresAt)) {
+    if (await this.replaceToken(session, session.currentTokenId, nextTokenId, absoluteExpiresAt)) {
       return { sessionId: session.id, tokenId: nextTokenId };
     }
 
@@ -397,7 +406,7 @@ export class MemberSessionService {
 
   /** The conditional UPDATE every rotation goes through. True when it matched. */
   private async replaceToken(
-    sessionId: string,
+    session: MemberSessionEntity,
     fromTokenId: string,
     toTokenId: string,
     absoluteExpiresAt?: Date,
@@ -413,9 +422,11 @@ export class MemberSessionService {
           previousTokenId: fromTokenId,
           previousRotatedAt: now,
           lastRefreshedAt: now,
-          expiresAt: new Date(Math.min(this.expiryFrom(now).getTime(), absoluteExpiresAt?.getTime() ?? Infinity)),
+          expiresAt: new Date(
+            Math.min(this.expiryFrom(now, session.domain).getTime(), absoluteExpiresAt?.getTime() ?? Infinity),
+          ),
         })
-        .where('id = :id', { id: sessionId })
+        .where('id = :id', { id: session.id })
         .andWhere('currentTokenId = :tokenId', { tokenId: fromTokenId })
         .andWhere('revokedAt IS NULL')
         .execute(),
@@ -479,7 +490,7 @@ export class MemberSessionService {
       memberId: owner.id,
       passwordChangedAt: owner.passwordChangedAt ?? null,
       lastRefreshedAt: now,
-      expiresAt: this.expiryFrom(now),
+      expiresAt: this.expiryFrom(now, context?.domain),
       currentTokenId: randomUUID(),
       previousTokenId: null,
       previousRotatedAt: null,
@@ -491,8 +502,10 @@ export class MemberSessionService {
     });
   }
 
-  private expiryFrom(from: Date): Date {
-    return new Date(from.getTime() + this.refreshTokenExpiration * 1000);
+  private expiryFrom(from: Date, domain?: string | null): Date {
+    const seconds = this.tokenPolicyOf?.(domain).refreshTokenExpiration ?? this.refreshTokenExpiration;
+
+    return new Date(from.getTime() + seconds * 1000);
   }
 
   /** Wait for a detached insert of this session, if one is still in flight. */

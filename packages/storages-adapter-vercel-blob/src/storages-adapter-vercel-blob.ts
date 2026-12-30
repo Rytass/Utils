@@ -6,6 +6,7 @@ import {
   Storage,
   StorageError,
   StorageFile,
+  StorageUrlOptions,
   WriteFileOptions,
 } from '@rytass/storages';
 import { BlobAccessType, put, del, head, list, issueSignedToken, presignUrl } from '@vercel/blob';
@@ -35,6 +36,10 @@ interface CachedSignedUrl {
   expiresAt: number;
 }
 
+interface CachedKeySignedUrl extends CachedSignedUrl {
+  key: string;
+}
+
 export class StorageVercelBlobService extends Storage<StorageVercelBlobOptions> {
   private readonly token: string;
 
@@ -47,8 +52,9 @@ export class StorageVercelBlobService extends Storage<StorageVercelBlobOptions> 
   // Permanent public URLs — safe to cache for the lifetime of the service.
   private readonly keyUrlCache = new Map<string, string>();
 
-  // Presigned private URLs — expire, so cached together with their expiry timestamp.
-  private readonly signedUrlCache = new Map<string, CachedSignedUrl>();
+  // Presigned private URLs — expire, so cached together with their expiry timestamp. Keyed by key and lifetime,
+  // so a caller asking for a short-lived URL never receives a longer-lived one.
+  private readonly signedUrlCache = new Map<string, CachedKeySignedUrl>();
 
   constructor(options: StorageVercelBlobOptions) {
     super(options);
@@ -72,9 +78,12 @@ export class StorageVercelBlobService extends Storage<StorageVercelBlobOptions> 
     return `${this.pathPrefix}/${key}`;
   }
 
-  async url(key: string): Promise<string> {
+  /** `expiresIn` (seconds) applies to private blobs only; public blob URLs are permanent. */
+  async url(key: string, options?: StorageUrlOptions): Promise<string> {
     if (this.access === 'private') {
-      return this.privateUrl(key);
+      this.assertValidExpiresIn(options?.expiresIn);
+
+      return this.privateUrl(key, options?.expiresIn ?? this.signedUrlExpiresIn);
     }
 
     return this.publicUrl(key);
@@ -116,9 +125,9 @@ export class StorageVercelBlobService extends Storage<StorageVercelBlobOptions> 
     return blobs.find(blob => blob.pathname === key || blob.pathname.endsWith(`/${relativeKey}`));
   }
 
-  private async issuePresignedUrl(key: string): Promise<CachedSignedUrl> {
+  private async issuePresignedUrl(key: string, expiresIn: number): Promise<CachedSignedUrl> {
     const pathname = this.pathnameOf(key);
-    const validUntil = Date.now() + this.signedUrlExpiresIn * 1000;
+    const validUntil = Date.now() + expiresIn * 1000;
 
     const signedToken = await issueSignedToken({
       token: this.token,
@@ -136,17 +145,19 @@ export class StorageVercelBlobService extends Storage<StorageVercelBlobOptions> 
     return { url: presignedUrl, expiresAt: signedToken.validUntil };
   }
 
-  private async privateUrl(key: string): Promise<string> {
-    const cached = this.signedUrlCache.get(key);
-    const refreshBefore = this.signedUrlExpiresIn * 1000 * SIGNED_URL_REFRESH_THRESHOLD;
+  private async privateUrl(key: string, expiresIn: number): Promise<string> {
+    // JSON encoding keeps the pair unambiguous whatever characters the key contains
+    const cacheKey = JSON.stringify([key, expiresIn]);
+    const cached = this.signedUrlCache.get(cacheKey);
+    const refreshBefore = expiresIn * 1000 * SIGNED_URL_REFRESH_THRESHOLD;
 
     if (cached && cached.expiresAt - Date.now() > refreshBefore) {
       return cached.url;
     }
 
-    const fresh = await this.issuePresignedUrl(key);
+    const fresh = await this.issuePresignedUrl(key, expiresIn);
 
-    setBounded(this.signedUrlCache, key, fresh);
+    setBounded(this.signedUrlCache, cacheKey, { ...fresh, key });
 
     return fresh.url;
   }
@@ -296,7 +307,10 @@ export class StorageVercelBlobService extends Storage<StorageVercelBlobOptions> 
     await del(this.pathnameOf(key), { token: this.token });
 
     this.keyUrlCache.delete(key);
-    this.signedUrlCache.delete(key);
+
+    this.signedUrlCache.forEach((entry, cacheKey): void => {
+      if (entry.key === key) this.signedUrlCache.delete(cacheKey);
+    });
   }
 
   async isExists(key: string): Promise<boolean> {

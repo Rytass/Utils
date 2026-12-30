@@ -91,10 +91,16 @@ console.log('SAS URL:', url);
 const customUrl = await storage.url('uploads/photo.jpg', Date.now() + 1000 * 60 * 60);
 console.log('1-hour URL:', customUrl);
 
+// Relative lifetime in seconds (same option on every adapter)
+const tenMinuteUrl = await storage.url('uploads/photo.jpg', { expiresIn: 600 });
+
 // Use in HTML
 const publicUrl = await storage.url('images/avatar.png');
 // <img src="${publicUrl}" alt="User Avatar" />
 ```
+
+`url(key, expires?)` takes either an absolute expiry in epoch **milliseconds** or `{ expiresIn }` in seconds; the
+default is 24 hours. An `expiresIn` that is not a positive integer rejects with `ErrorCode.INVALID_EXPIRES_IN`.
 
 ### File Management
 

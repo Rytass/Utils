@@ -26,13 +26,7 @@ import type {
   PasskeyAssertionChallenge,
   VerifiedMultiFactor,
 } from '../typings/login-gate';
-import {
-  ACCESS_TOKEN_COOKIE_NAME,
-  ACCESS_TOKEN_EXPIRATION,
-  COOKIE_OPTIONS,
-  REFRESH_TOKEN_COOKIE_NAME,
-  REFRESH_TOKEN_EXPIRATION,
-} from '../typings/member-base.tokens';
+import { ACCESS_TOKEN_COOKIE_NAME, COOKIE_OPTIONS, REFRESH_TOKEN_COOKIE_NAME } from '../typings/member-base.tokens';
 import { currentEpochSeconds } from '../utils/current-epoch-seconds';
 import type { CookieOptionsConfig } from '../utils/resolve-cookie-options';
 import { writeTokenCookies } from '../utils/write-token-cookies';
@@ -105,10 +99,6 @@ export class MultiFactorService implements LoginGate {
     private readonly refreshTokenCookieName: string,
     @Inject(COOKIE_OPTIONS)
     private readonly cookieOptions: CookieOptionsConfig,
-    @Inject(ACCESS_TOKEN_EXPIRATION)
-    private readonly accessTokenExpiration: number,
-    @Inject(REFRESH_TOKEN_EXPIRATION)
-    private readonly refreshTokenExpiration: number,
   ) {
     // In the constructor rather than a lifecycle hook: there is no moment at
     // which the module exists and logins are not held to it.
@@ -317,8 +307,6 @@ export class MultiFactorService implements LoginGate {
       accessTokenCookieName: this.accessTokenCookieName,
       refreshTokenCookieName: this.refreshTokenCookieName,
       cookieOptions: this.cookieOptions,
-      accessTokenExpiration: this.accessTokenExpiration,
-      refreshTokenExpiration: this.refreshTokenExpiration,
     });
   }
 

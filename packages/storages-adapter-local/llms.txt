@@ -40,6 +40,7 @@ yarn add @rytass/storages-adapter-local
 | `directory` | `string` | Yes | Base directory path for file storage |
 | `autoMkdir` | `boolean` | No | Automatically create directories if they don't exist (default: false) |
 | `converters` | `FileConverter[]` | No | Array of file converters for processing files |
+| `urlBuilder` | `(key, { expiresAt? }) => string \| Promise<string>` | No | Builds the link returned by `url()` |
 
 ## Basic Usage
 
@@ -93,11 +94,30 @@ console.log('File exists:', exists);
 // Remove file
 await storage.remove('images/old-file.jpg');
 console.log('File removed successfully');
-
-// Generate local file URL (file:// protocol)
-const localUrl = await storage.url('images/uploaded-image.jpg');
-console.log('Local file URL:', localUrl);
 ```
+
+### URLs
+
+`LocalStorage` neither signs URLs nor serves files. Provide `urlBuilder` to turn a key into a link served by your own
+application:
+
+```typescript
+import { LocalStorage } from '@rytass/storages-adapter-local';
+
+const storage = new LocalStorage({
+  directory: './uploads',
+  urlBuilder: (key, { expiresAt }) => signDownloadUrl(key, expiresAt), // your own implementation
+});
+
+await storage.url('images/photo.jpg'); // expiresAt is undefined
+await storage.url('images/photo.jpg', { expiresIn: 600 }); // expiresAt = now + 600 seconds
+```
+
+- `expiresAt` is only information for the builder: **your host application must enforce it** (and authenticate the
+  request). A builder that ignores it produces links that never expire.
+- Keys resolving outside `directory` reject with `ErrorCode.FILE_NOT_FOUND` before the builder runs. The key is passed
+  through unencoded, and the file's existence is not checked (use `isExists`).
+- Without `urlBuilder`, `url()` rejects with `ErrorCode.URL_NOT_SUPPORTED`.
 
 ### Batch Operations
 
@@ -216,7 +236,9 @@ const app = express();
 const upload = multer({ storage: multer.memoryStorage() });
 const storage = new StorageLocalService({
   directory: resolve(__dirname, 'uploads'),
-  autoMkdir: true
+  autoMkdir: true,
+  // Matches the static route below; it serves files without authentication or expiry
+  urlBuilder: key => `/uploads/${encodeURI(key)}`
 });
 
 app.post('/upload', upload.single('file'), async (req, res) => {
@@ -276,7 +298,8 @@ export class FileStorageService {
   constructor(private configService: ConfigService) {
     this.storage = new StorageLocalService({
       directory: this.configService.get('UPLOAD_DIR', resolve(process.cwd(), 'uploads')),
-      autoMkdir: this.configService.get('NODE_ENV') !== 'production'
+      autoMkdir: this.configService.get('NODE_ENV') !== 'production',
+      urlBuilder: key => `${this.configService.get('PUBLIC_UPLOAD_URL')}/${encodeURI(key)}`
     });
   }
 

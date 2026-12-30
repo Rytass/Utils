@@ -536,6 +536,7 @@ export class AppModule {}
 | `refreshTokenSecret`                        | 隨機    | Refresh Token 密鑰                        |
 | `refreshTokenExpiration`                    | 7776000 | Refresh Token 過期時間（秒）              |
 | `onlyResetRefreshTokenExpirationByPassword` | false   | 僅在密碼變更時重設 Refresh Token 過期時間 |
+| `domainTokenPolicies`                       | -       | 依登入的 `domain` 覆寫上面三項；沿用該工作階段開立時的 domain |
 
 ### Cookie（主要用於 cookieMode）
 
@@ -604,6 +605,8 @@ export class AppModule {}
 | `enableGlobalGuard`         | true              | 啟用全域 Guard       |
 | `casbinAdapterOptions`      | -                 | TypeORM Adapter 配置 |
 | `casbinModelString`         | RBAC with domains | Casbin Model 定義    |
+| `casbinPolicyReloadSeconds` | -                 | 每隔幾秒重新載入規則（多程序部署時需要） |
+| `casbinWatcher`             | -                 | casbin watcher，其他程序變更時重新載入 |
 | `casbinPermissionDecorator` | -                 | 自訂權限裝飾器       |
 | `casbinPermissionChecker`   | -                 | 自訂權限檢查函式     |
 

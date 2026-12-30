@@ -7,6 +7,7 @@ import {
   StorageFile,
   ReadBufferFileOptions,
   ReadStreamFileOptions,
+  StorageUrlOptions,
   WriteFileOptions,
 } from '@rytass/storages';
 import { promisify } from 'util';
@@ -24,10 +25,13 @@ const exec = promisify(execInCb);
 export class LocalStorage extends Storage {
   private readonly directory: string;
 
+  private readonly urlBuilder: StorageLocalOptions['urlBuilder'];
+
   constructor(options: StorageLocalOptions) {
     super(options);
 
     this.directory = options.directory;
+    this.urlBuilder = options.urlBuilder;
 
     if (options.autoMkdir) {
       mkdirSync(this.directory, { recursive: true });
@@ -181,6 +185,22 @@ export class LocalStorage extends Storage {
     this.checkFileExists(path);
 
     return unlink(path);
+  }
+
+  async url(key: string, options?: StorageUrlOptions): Promise<string> {
+    const expiresIn = options?.expiresIn;
+
+    this.assertValidExpiresIn(expiresIn);
+    this.getFileFullPath(key, ErrorCode.FILE_NOT_FOUND);
+
+    if (!this.urlBuilder) {
+      throw new StorageError(
+        ErrorCode.URL_NOT_SUPPORTED,
+        'LocalStorage cannot create URLs without the `urlBuilder` constructor option',
+      );
+    }
+
+    return this.urlBuilder(key, expiresIn === undefined ? {} : { expiresAt: new Date(Date.now() + expiresIn * 1000) });
   }
 
   async isExists(key: string): Promise<boolean> {

@@ -8,6 +8,7 @@ import {
   WriteFileOptions,
   ReadBufferFileOptions,
   ReadStreamFileOptions,
+  StorageUrlOptions,
 } from '@rytass/storages';
 import { Readable, PassThrough } from 'stream';
 import { pipeline } from 'stream/promises';
@@ -19,6 +20,8 @@ import {
 } from '@azure/storage-blob';
 import { AzureBlobOptions } from './typings';
 import { ContainerClient } from '@azure/storage-blob';
+
+const DEFAULT_URL_EXPIRES_IN = 60 * 60 * 24;
 
 export class StorageAzureBlobService extends Storage<AzureBlobOptions> {
   private readonly client: BlobServiceClient;
@@ -33,7 +36,12 @@ export class StorageAzureBlobService extends Storage<AzureBlobOptions> {
     this.container = this.client.getContainerClient(options.container);
   }
 
-  async url(key: string, expires = Date.now() + 1000 * 60 * 60 * 24): Promise<string> {
+  /**
+   * @param expires Absolute expiry in epoch milliseconds, or an options object whose `expiresIn` is in seconds.
+   * Defaults to 24 hours from now.
+   */
+  async url(key: string, expires?: number | StorageUrlOptions): Promise<string> {
+    const expiresAt = typeof expires === 'number' ? expires : this.toExpiresAt(expires?.expiresIn);
     const permissions = new BlobSASPermissions();
 
     permissions.read = true;
@@ -46,12 +54,18 @@ export class StorageAzureBlobService extends Storage<AzureBlobOptions> {
         blobName: key,
         permissions,
         startsOn: new Date(),
-        expiresOn: new Date(expires),
+        expiresOn: new Date(expiresAt),
       },
       blobClient.credential as StorageSharedKeyCredential,
     ).toString();
 
     return `${blobClient.url}?${sas}`;
+  }
+
+  private toExpiresAt(expiresIn: number | undefined): number {
+    this.assertValidExpiresIn(expiresIn);
+
+    return Date.now() + (expiresIn ?? DEFAULT_URL_EXPIRES_IN) * 1000;
   }
 
   read(key: string): Promise<Readable>;

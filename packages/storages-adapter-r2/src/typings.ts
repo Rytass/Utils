@@ -1,4 +1,4 @@
-import { StorageOptions } from '@rytass/storages';
+import { StorageOptions, StorageUrlOptions } from '@rytass/storages';
 
 export interface StorageR2Options extends StorageOptions {
   accessKey: string;
@@ -9,6 +9,7 @@ export interface StorageR2Options extends StorageOptions {
   [key: string]: unknown;
 }
 
-export interface PresignedURLOptions {
+export interface PresignedURLOptions extends StorageUrlOptions {
+  /** @deprecated Use `expiresIn`, which takes precedence. Also in seconds. */
   expires?: number;
 }

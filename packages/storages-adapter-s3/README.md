@@ -92,8 +92,11 @@ fileStream.pipe(process.stdout);
 ### Generate Signed URLs
 
 ```typescript
-// Generate a signed URL valid for 1 hour
+// Without options the AWS SDK default applies: 900 seconds (15 minutes)
 const signedUrl = await storage.url('documents/user-123/document.pdf');
+
+// Lifetime in seconds, at most 604800 (7 days, AWS Signature V4 limit)
+const oneHourUrl = await storage.url('documents/user-123/document.pdf', { expiresIn: 3600 });
 console.log('Download URL:', signedUrl);
 
 // URL expires automatically for security

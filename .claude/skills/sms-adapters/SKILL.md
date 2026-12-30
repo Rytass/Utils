@@ -74,6 +74,7 @@ const smsService = new SMSServiceEvery8D({
   username: process.env.EVERY8D_USERNAME!,
   password: process.env.EVERY8D_PASSWORD!,
   baseUrl: 'https://api.e8d.tw', // Default API endpoint
+  timeout: 30000, // Milliseconds per request (default); 0 disables
   onlyTaiwanMobileNumber: true, // Restrict to Taiwan numbers only
 });
 
@@ -87,6 +88,19 @@ console.log('Message ID:', result.messageId);
 console.log('Status:', result.status);
 console.log('Mobile:', result.mobile);
 ```
+
+`SUCCESS` means Every8D accepted the message. Whether the phone received it, and the credit left, are separate queries:
+
+```typescript
+import { Every8DDeliveryStatus } from '@rytass/sms-adapter-every8d';
+
+const { total, records } = await smsService.getDeliveryStatus(result.messageId!, { page: 1 }); // 1000 per page
+const delivered = records.filter(({ status }) => status === Every8DDeliveryStatus.DELIVERED);
+
+const credit = await smsService.getCredit();
+```
+
+Both throw `Every8DRequestError` when Every8D refuses. A timed out `send()` may still have been accepted: do not retry it blindly.
 
 ## Common Usage Patterns
 

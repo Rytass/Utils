@@ -71,7 +71,8 @@ interface StorageInterface {
 
   // File management
   remove(key: string): Promise<void>;
-  // Note: isExists() is NOT part of the interface, it's in Storage class
+  url(key: string, options?: StorageUrlOptions): Promise<string>;
+  isExists(key: string): Promise<boolean>;
 }
 ```
 
@@ -99,8 +100,11 @@ class Storage<O extends Record<string, unknown> = Record<string, unknown>>
   read(key: string, options: ReadStreamFileOptions): Promise<Readable>;
   remove(key: string): Promise<void>;
 
-  // Additional method to override (NOT in StorageInterface)
   isExists(key: string): Promise<boolean>;
+  url(key: string, options?: StorageUrlOptions): Promise<string>;
+
+  // Rejects a given expiresIn that is not a positive integer
+  protected assertValidExpiresIn(expiresIn: number | undefined): void;
 }
 ```
 
@@ -116,9 +120,10 @@ All adapters extending `Storage<O>` **MUST** override these methods (not abstrac
 | `batchWrite(files, options?)` | Storage class (options not in interface) | Upload multiple files in parallel |
 | `read(key, options?)` | StorageInterface | Download file as Buffer or Stream |
 | `remove(key)` | StorageInterface | Delete a file |
-| `isExists(key)` | Storage class only | Check if file exists (not in interface) |
+| `url(key, options?)` | StorageInterface | Link to a file; `expiresIn` in seconds |
+| `isExists(key)` | StorageInterface | Check if file exists |
 
-> **Note:** `isExists()` is defined in the `Storage` class but NOT in `StorageInterface`. This means adapters must implement it, but code depending only on `StorageInterface` cannot assume it exists. Similarly, the `options` parameter for `write` and `batchWrite` is only in the `Storage` class implementation.
+> **Breaking change:** classes implementing `StorageInterface` themselves must provide `url` and `isExists`, and overrides of `url` must stay compatible with `url(key, options?)`. The `options` parameter of `write` and `batchWrite` is only in the `Storage` class.
 
 ### Optional Features
 
@@ -126,7 +131,6 @@ Adapters **MAY** implement these additional methods:
 
 | Method | Description | Example |
 |--------|-------------|---------|
-| `url(key, options?)` | Generate presigned/signed URL for temporary access | Cloud adapters (S3, GCS, R2, Azure) |
 | Custom helpers | Provider-specific utilities | `getUsageInfo()` in Local adapter |
 
 ### Common Types
@@ -170,6 +174,8 @@ enum ErrorCode {
   READ_FILE_ERROR = '102',      // Failed to download file
   REMOVE_FILE_ERROR = '103',    // Failed to delete file
   UNRECOGNIZED_ERROR = '104',   // Unknown error
+  INVALID_EXPIRES_IN = '105',   // expiresIn is not a positive integer
+  URL_NOT_SUPPORTED = '106',    // Adapter is not configured to create URLs
   DIRECTORY_NOT_FOUND = '201',  // Directory doesn't exist (Local adapter)
   FILE_NOT_FOUND = '202',       // File doesn't exist
 }

@@ -1,3 +1,4 @@
+import type { TokenPolicyResolver } from './token-policy';
 import type { MemberBaseModuleOptionsDTO } from './member-base-module-options.dto';
 import type { Enforcer } from 'casbin';
 import type { AuthTokenPayloadBase } from './auth-token-payload';
@@ -36,6 +37,8 @@ export const CASBIN_PERMISSION_CHECKER = Symbol('CASBIN_PERMISSION_CHECKER') as 
 export const ACCESS_TOKEN_SECRET = Symbol('ACCESS_TOKEN_SECRET') as symbol & { __type: string };
 export const ACCESS_TOKEN_EXPIRATION = Symbol('ACCESS_TOKEN_EXPIRATION') as symbol & { __type: number };
 export const REFRESH_TOKEN_SECRET = Symbol('REFRESH_TOKEN_SECRET') as symbol & { __type: string };
+/** Resolves a domain to its `TokenPolicy`; see `domainTokenPolicies`. */
+export const TOKEN_POLICY_RESOLVER = Symbol('TOKEN_POLICY_RESOLVER') as symbol & { __type: TokenPolicyResolver };
 export const REFRESH_TOKEN_EXPIRATION = Symbol('REFRESH_TOKEN_EXPIRATION') as symbol & { __type: number };
 export const ENABLE_GLOBAL_GUARD = Symbol('ENABLE_GLOBAL_GUARD') as symbol & { __type: boolean };
 export const ONLY_RESET_REFRESH_TOKEN_EXPIRATION_BY_PASSWORD = Symbol(
@@ -175,6 +178,7 @@ export interface MemberBaseProviders {
   ACCESS_TOKEN_EXPIRATION: number;
   REFRESH_TOKEN_SECRET: string;
   REFRESH_TOKEN_EXPIRATION: number;
+  TOKEN_POLICY_RESOLVER: TokenPolicyResolver;
   ENABLE_GLOBAL_GUARD: boolean;
   ONLY_RESET_REFRESH_TOKEN_EXPIRATION_BY_PASSWORD: boolean;
   COOKIE_MODE: boolean;

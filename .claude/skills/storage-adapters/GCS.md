@@ -61,13 +61,13 @@ const storage = new StorageGCSService({
 
 All methods are identical to [S3 adapter methods](S3.md#methods), with the following difference:
 
-### `url(key, expires?)`
+### `url(key, expires?, options?)`
 
 Generate a signed URL for temporary file access with custom expiration.
 
 **Signature:**
 ```typescript
-url(key: string, expires?: number): Promise<string>
+url(key: string, expires?: number | GCSUrlOptions, options?: GCSUrlOptions): Promise<string>
 ```
 
 **Parameters:**
@@ -75,7 +75,8 @@ url(key: string, expires?: number): Promise<string>
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `key` | `string` | File key (path) to generate URL for |
-| `expires` | `number` | Optional expiration timestamp in milliseconds (default: 24 hours from now) |
+| `expires` | `number \| GCSUrlOptions` | Absolute expiry in epoch milliseconds, or an object with `expiresIn` in **seconds** (default: 24 hours); a number wins over `options.expiresIn` |
+| `options` | `GCSUrlOptions` | `expiresIn`, `filename`, `responseDisposition` |
 
 **Returns:** `Promise<string>` - Signed URL valid until expiration time
 
@@ -84,6 +85,9 @@ url(key: string, expires?: number): Promise<string>
 ```typescript
 // Default: 24 hours expiration
 const url1 = await storage.url('documents/report.pdf');
+
+// Relative lifetime in seconds
+const shortLived = await storage.url('documents/report.pdf', { expiresIn: 600 });
 
 // Custom: 1 hour expiration
 const oneHourFromNow = Date.now() + 1000 * 60 * 60;

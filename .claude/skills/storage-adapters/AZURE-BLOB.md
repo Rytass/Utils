@@ -62,7 +62,7 @@ Generate a SAS (Shared Access Signature) token URL for temporary file access.
 
 **Signature:**
 ```typescript
-url(key: string, expires?: number): Promise<string>
+url(key: string, expires?: number | StorageUrlOptions): Promise<string>
 ```
 
 **Parameters:**
@@ -70,7 +70,7 @@ url(key: string, expires?: number): Promise<string>
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `key` | `string` | File key (path) to generate URL for |
-| `expires` | `number` | Optional expiration timestamp in milliseconds (default: 24 hours from now) |
+| `expires` | `number \| StorageUrlOptions` | Absolute expiry in epoch milliseconds, or an object with `expiresIn` in **seconds** (default: 24 hours) |
 
 **Returns:** `Promise<string>` - SAS token URL valid until expiration time
 
@@ -79,6 +79,9 @@ url(key: string, expires?: number): Promise<string>
 ```typescript
 // Default: 24 hours expiration
 const url1 = await storage.url('documents/report.pdf');
+
+// Relative lifetime in seconds
+const shortLived = await storage.url('documents/report.pdf', { expiresIn: 600 });
 
 // Custom: 2 hours expiration
 const twoHoursFromNow = Date.now() + 1000 * 60 * 60 * 2;

@@ -42,7 +42,7 @@ export class MemberPasskeyEntity {
   @Column('varchar')
   aaguid: string;
 
-  @CreateDateColumn()
+  @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 
   @Column('timestamptz', { nullable: true })

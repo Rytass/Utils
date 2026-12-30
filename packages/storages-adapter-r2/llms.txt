@@ -113,22 +113,19 @@ fileStream.pipe(process.stdout);
 ### URL Generation and File Management
 
 ```typescript
-// Generate public URL (pre-signed)
+// Without options the AWS SDK default applies: 900 seconds (15 minutes)
 const publicUrl = await storage.url('documents/important-doc.pdf');
-console.log('Public URL:', publicUrl);
 
-// Custom expiration time (1 hour from now)
-const customUrl = await storage.url(
-  'documents/important-doc.pdf',
-  Date.now() + 1000 * 60 * 60
-);
+// Lifetime in seconds, at most 604800 (7 days, AWS Signature V4 limit).
+// The former `{ expires }` option still works but is deprecated; `expiresIn` wins when both are given.
+const oneHourUrl = await storage.url('documents/important-doc.pdf', { expiresIn: 3600 });
 
 // Check if file exists
-const exists = await storage.exists('documents/important-doc.pdf');
+const exists = await storage.isExists('documents/important-doc.pdf');
 console.log('File exists:', exists);
 
 // Delete file
-await storage.delete('documents/important-doc.pdf');
+await storage.remove('documents/important-doc.pdf');
 console.log('File deleted from R2');
 ```
 
@@ -330,8 +327,8 @@ export class CloudStorageService {
   }
 
   async getFileUrl(key: string, expiresInHours: number = 24): Promise<string> {
-    const expirationTime = Date.now() + (expiresInHours * 60 * 60 * 1000);
-    return this.storage.url(key, expirationTime);
+    // at most 7 days (168 hours)
+    return this.storage.url(key, { expiresIn: expiresInHours * 60 * 60 });
   }
 
   async deleteFile(key: string): Promise<void> {
@@ -370,11 +367,8 @@ class StaticAssetManager {
       contentType
     });
 
-    // Generate long-lived URL for static assets
-    const longLivedUrl = await this.storage.url(
-      result.key,
-      Date.now() + (365 * 24 * 60 * 60 * 1000) // 1 year
-    );
+    // Pre-signed URLs live at most 7 days
+    const longLivedUrl = await this.storage.url(result.key, { expiresIn: 7 * 24 * 60 * 60 });
 
     return {
       key: result.key,

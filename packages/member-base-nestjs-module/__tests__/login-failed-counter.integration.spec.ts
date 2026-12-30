@@ -39,10 +39,6 @@ for (const column of getMetadataArgsStorage().columns) {
   if (typeof column.options.type === 'string') {
     column.options.type = (SQLITE_TYPES[column.options.type] ?? column.options.type) as typeof column.options.type;
   }
-
-  if (column.options.default === 'now()') {
-    column.options.default = (): string => 'CURRENT_TIMESTAMP';
-  }
 }
 
 interface Harness {

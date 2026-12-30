@@ -1,3 +1,4 @@
+import type { MemberSessionEntity } from '../src/models/member-session.entity';
 import { randomUUID } from 'node:crypto';
 import { sign, verify as verifyJWT } from 'jsonwebtoken';
 import { Repository } from 'typeorm';
@@ -195,7 +196,7 @@ describe('MemberBaseService.refreshToken characterization', () => {
       { sessionId: presented.sid, tokenId: presented.jti },
       member.id,
       expect.any(Function),
-      undefined,
+      expect.any(Function),
     );
 
     expect(access.sid).toBe(presented.sid);
@@ -284,6 +285,11 @@ describe('absolute refresh expiry', () => {
     const next = decode((await service.refreshToken(refreshToken)).refreshToken, REFRESH_TOKEN_SECRET);
 
     expect(next.exp).toBe(decode(refreshToken, REFRESH_TOKEN_SECRET).exp);
-    expect(sessions.rotate.mock.calls[0][3]).toEqual(new Date((next.exp as number) * 1000));
+
+    const limit = sessions.rotate.mock.calls[0][3];
+
+    expect(typeof limit === 'function' ? limit({ domain: null } as MemberSessionEntity) : limit).toEqual(
+      new Date((next.exp as number) * 1000),
+    );
   });
 });

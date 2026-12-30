@@ -9,9 +9,9 @@ Comprehensive SMS service adapter for Every8D, Taiwan's leading SMS gateway prov
 - [x] Multi-target SMS with different messages
 - [x] Taiwan mobile number validation and normalization
 - [x] International number support (configurable)
-- [x] Delivery status tracking
-- [x] Error handling and retry mechanisms
-- [x] Credit balance checking
+- [x] Delivery status query
+- [x] Credit balance query
+- [x] Request timeout
 - [x] Cost-effective bulk messaging
 
 ## Installation
@@ -100,6 +100,9 @@ multipleResults.forEach((result, index) => {
 | `password`               | `string`  | Yes      | -                      | Every8D account password               |
 | `baseUrl`                | `string`  | No       | `'https://api.e8d.tw'` | API base URL                           |
 | `onlyTaiwanMobileNumber` | `boolean` | No       | `false`                | Restrict to Taiwan mobile numbers only |
+| `timeout`                | `number`  | No       | `30000`                | Milliseconds per request; `0` disables |
+
+Every8D's API 2.1 specification v2.2 gives `https://new.e8d.tw` as the site; set `baseUrl` to it if your account was told to move.
 
 ## Taiwan Mobile Number Handling
 
@@ -179,6 +182,31 @@ switch (result.status) {
   default:
     console.log('Unknown status:', result.status);
 }
+```
+
+`SUCCESS` means Every8D accepted the message, not that the phone received it. Ask for that afterwards:
+
+### Delivery Status
+
+```typescript
+import { Every8DDeliveryStatus } from '@rytass/sms-adapter-every8d';
+
+const { total, records } = await smsService.getDeliveryStatus(result.messageId!);
+
+records.forEach(({ mobile, status, receivedAt }) => {
+  console.log(mobile, status === Every8DDeliveryStatus.DELIVERED ? `received at ${receivedAt}` : status);
+});
+```
+
+- One `messageId` covers every recipient of the same text in a `send()`. A page holds up to 1000 records: pass `{ page: 2 }` for the next, while `total` counts the whole batch.
+- `total: 0` means either that there are no records yet or that Every8D does not know the id; its answer is the same for both.
+- `sentAt` and `receivedAt` are the strings Every8D returns. Its specification does not name their time zone.
+- `status` may be a number outside `Every8DDeliveryStatus` if Every8D adds one.
+
+### Credit Balance
+
+```typescript
+const credit = await smsService.getCredit(); // 1000
 ```
 
 ### Batch Processing with Error Handling
@@ -401,37 +429,30 @@ const smsService = new SMSServiceEvery8D({
 
 ## Error Handling
 
+`send()` does not throw when Every8D refuses a message; the result says so. `getCredit()` and `getDeliveryStatus()` throw an `Every8DRequestError`. A connection failure or a timeout throws an `AxiosError` from all three.
+
 ```typescript
-import { Every8DError } from '@rytass/sms-adapter-every8d';
+import { SMSRequestResult } from '@rytass/sms';
+import { Every8DError, Every8DRequestError } from '@rytass/sms-adapter-every8d';
+
+const result = await smsService.send({ mobile: '0987654321', text: 'Test message' });
+
+if (result.status === SMSRequestResult.FAILED && result.errorCode === Every8DError.FORMAT_ERROR) {
+  console.error(result.errorMessage);
+}
 
 try {
-  const result = await smsService.send({
-    mobile: '0987654321',
-    text: 'Test message',
-  });
+  await smsService.getCredit();
 } catch (error) {
-  if (error instanceof Every8DError) {
-    console.error('Every8D API Error:', error.code);
-    console.error('Error Message:', error.message);
-
-    switch (error.code) {
-      case 'INSUFFICIENT_CREDIT':
-        console.log('Please top up your Every8D account');
-        break;
-      case 'INVALID_CREDENTIALS':
-        console.log('Check your username and password');
-        break;
-      case 'INVALID_PHONE_NUMBER':
-        console.log('Phone number format is invalid');
-        break;
-      default:
-        console.log('Unknown error occurred');
-    }
-  } else {
-    console.error('General error:', error.message);
+  if (error instanceof Every8DRequestError) {
+    console.error(error.code, error.message); // -99 發生不明錯誤
   }
 }
 ```
+
+**There is no automatic retry.** A `send()` that timed out may still have been accepted, so sending it again can deliver it twice. An array of different texts goes out one text at a time: if one request throws, the texts before it have already been sent and their results are lost. Send them in separate calls when you need to know which ones went out.
+
+**Do not log an `AxiosError` whole.** Its `config.data` holds the account and password of the request.
 
 ## Testing
 
@@ -514,9 +535,9 @@ export class SMSService {
 ### Performance
 
 - Use batch sending for multiple recipients with same message
-- Implement proper error handling and retry mechanisms
+- Do not retry a `send()` that timed out without checking whether it went out
 - Add delays between large batch operations
-- Monitor account credit levels
+- Monitor account credit with `getCredit()`
 
 ### User Experience
 

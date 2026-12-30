@@ -37,8 +37,12 @@ export const createFakeSessionService = (): FakeSessionService => {
     openSessionDetached: jest.fn((_owner: SessionOwner, _context?: SessionContext) => binding()),
     findSession: jest.fn(async (_sessionId: string): Promise<MemberSessionEntity | null> => null),
     rotate: jest.fn(
-      async ({ sessionId }: SessionTokenBinding, _memberId: string, beforeRotate?: () => Promise<void>) => {
-        await beforeRotate?.();
+      async (
+        { sessionId }: SessionTokenBinding,
+        _memberId: string,
+        beforeRotate?: (session: MemberSessionEntity) => Promise<void>,
+      ) => {
+        await beforeRotate?.({ id: sessionId, domain: null } as MemberSessionEntity);
 
         return { sessionId, tokenId: randomUUID() };
       },

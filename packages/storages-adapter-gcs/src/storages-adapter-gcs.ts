@@ -14,6 +14,8 @@ import { pipeline } from 'stream/promises';
 import { Bucket, Storage as GCSStorage } from '@google-cloud/storage';
 import { GCSOptions, GCSUrlOptions } from './typings';
 
+const DEFAULT_URL_EXPIRES_IN = 60 * 60 * 24;
+
 const encodeRFC5987 = (value: string): string =>
   encodeURIComponent(value).replace(/['()*]/g, (char): string => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
 
@@ -39,19 +41,31 @@ export class StorageGCSService extends Storage<GCSOptions> {
     this.bucket = this.storage.bucket(options.bucket);
   }
 
-  async url(key: string, expires = Date.now() + 1000 * 60 * 60 * 24, options?: GCSUrlOptions): Promise<string> {
+  /**
+   * @param expires Absolute expiry in epoch milliseconds, or an options object whose `expiresIn` is in seconds.
+   * Defaults to 24 hours from now.
+   */
+  async url(key: string, expires?: number | GCSUrlOptions, options?: GCSUrlOptions): Promise<string> {
+    const merged: GCSUrlOptions = { ...options, ...(typeof expires === 'object' ? expires : {}) };
+    const expiresAt = typeof expires === 'number' ? expires : this.toExpiresAt(merged.expiresIn);
     const file = this.bucket.file(key);
 
     const responseDisposition =
-      options?.responseDisposition ?? (options?.filename ? toAttachmentDisposition(options.filename) : undefined);
+      merged.responseDisposition ?? (merged.filename ? toAttachmentDisposition(merged.filename) : undefined);
 
     const [url] = await file.getSignedUrl({
       action: 'read',
-      expires,
+      expires: expiresAt,
       ...(responseDisposition ? { responseDisposition } : {}),
     });
 
     return url;
+  }
+
+  private toExpiresAt(expiresIn: number | undefined): number {
+    this.assertValidExpiresIn(expiresIn);
+
+    return Date.now() + (expiresIn ?? DEFAULT_URL_EXPIRES_IN) * 1000;
   }
 
   read(key: string): Promise<Readable>;

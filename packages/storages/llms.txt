@@ -41,20 +41,54 @@ The core storages package works with these official adapters:
 
 ## Core Storage Interface
 
-All storage adapters implement the base `Storage` abstract class:
+All storage adapters implement `StorageInterface`:
 
 ```typescript
-abstract class Storage<Options extends StorageOptions> {
-  abstract url(key: string, expires?: number): Promise<string>;
-  abstract read(key: string): Promise<Readable>;
-  abstract read(key: string, options: ReadBufferFileOptions): Promise<Buffer>;
-  abstract read(key: string, options: ReadStreamFileOptions): Promise<Readable>;
-  abstract write(file: InputFile, options?: WriteFileOptions): Promise<StorageFile>;
-  abstract batchWrite(files: InputFile[]): Promise<StorageFile[]>;
-  abstract remove(key: string): Promise<void>;
-  abstract isExists(filename: string): Promise<boolean>;
+interface StorageInterface {
+  write(file: InputFile): Promise<StorageFile>;
+  batchWrite(files: InputFile[]): Promise<StorageFile[]>;
+  read(key: string): Promise<Readable>;
+  read(key: string, options: ReadBufferFileOptions): Promise<Buffer>;
+  read(key: string, options: ReadStreamFileOptions): Promise<Readable>;
+  remove(key: string): Promise<void>;
+  url(key: string, options?: StorageUrlOptions): Promise<string>;
+  isExists(key: string): Promise<boolean>;
+}
+
+interface StorageUrlOptions {
+  expiresIn?: number; // seconds
 }
 ```
+
+### URLs and Existence Checks
+
+`url()` and `isExists()` are part of `StorageInterface`, so callers can depend on `@rytass/storages` types only:
+
+```typescript
+import type { StorageInterface } from '@rytass/storages';
+
+async function getDownloadLink(storage: StorageInterface, key: string): Promise<string | null> {
+  return (await storage.isExists(key)) ? storage.url(key, { expiresIn: 600 }) : null;
+}
+```
+
+`expiresIn` is a lifetime in **seconds**. A value that is not a positive integer rejects with
+`ErrorCode.INVALID_EXPIRES_IN` (adapters returning permanent URLs ignore it).
+
+| Adapter     | Default lifetime without `expiresIn`      | Maximum                | Legacy second argument                       |
+| ----------- | ----------------------------------------- | ---------------------- | -------------------------------------------- |
+| S3          | 900 s (AWS SDK default)                   | 604800 s (7 days)      | -                                            |
+| R2          | 900 s (AWS SDK default)                   | 604800 s (7 days)      | `{ expires }` in seconds (deprecated)        |
+| GCS         | 24 hours                                  | -                      | absolute expiry, epoch **milliseconds**      |
+| Azure Blob  | 24 hours                                  | -                      | absolute expiry, epoch **milliseconds**      |
+| Vercel Blob | private: `signedUrlExpiresIn` (3600 s)    | -                      | -                                            |
+| Vercel Blob | public: permanent URL, `expiresIn` ignored | -                      | -                                            |
+| Local       | no expiry; requires `urlBuilder`          | enforced by your host  | -                                            |
+
+`-` means no maximum is documented here; the provider may still apply one.
+
+> **Breaking change:** classes implementing `StorageInterface` themselves must add `url` and `isExists`, and
+> subclasses overriding `url` must keep a signature compatible with `url(key, options?)`.
 
 ## Type Definitions
 
@@ -326,9 +360,14 @@ async function safeFileOperation(storage: Storage<any>, key: string) {
 
 ```typescript
 enum ErrorCode {
-  READ_FILE_ERROR = 'READ_FILE_ERROR',
-  WRITE_FILE_ERROR = 'WRITE_FILE_ERROR',
-  FILE_NOT_FOUND = 'FILE_NOT_FOUND'
+  WRITE_FILE_ERROR = '101',
+  READ_FILE_ERROR = '102',
+  REMOVE_FILE_ERROR = '103',
+  UNRECOGNIZED_ERROR = '104',
+  INVALID_EXPIRES_IN = '105',
+  URL_NOT_SUPPORTED = '106',
+  DIRECTORY_NOT_FOUND = '201',
+  FILE_NOT_FOUND = '202',
 }
 
 class StorageError extends Error {

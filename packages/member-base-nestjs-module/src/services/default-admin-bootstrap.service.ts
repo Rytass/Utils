@@ -11,7 +11,7 @@ import {
   RESOLVED_MEMBER_REPO,
   SUPER_ADMIN_ROLE_NAME,
 } from '../typings/member-base.tokens';
-import { MemberAlreadyExistedError } from '../constants/errors/base.error';
+import { MemberAlreadyExistedError, PasswordDoesNotMeetPolicyError } from '../constants/errors/base.error';
 
 // Seeds a default administrator on application startup when `defaultAdminAccount`
 // is configured. Idempotent: if the account already exists it does nothing. When
@@ -74,11 +74,13 @@ export class DefaultAdminBootstrapService implements OnApplicationBootstrap {
         return;
       }
 
-      throw ex;
-    }
+      if (ex instanceof PasswordDoesNotMeetPolicyError) throw ex;
 
-    if (!member?.id) {
-      this.logger.error(`Failed to create default admin account "${account}".`);
+      // Not worth keeping the application from starting: it may well run
+      // without this account, as it has on every start that failed before.
+      this.logger.error(
+        `Failed to create default admin account "${account}": ${ex instanceof Error ? ex.message : String(ex)}`,
+      );
 
       return;
     }

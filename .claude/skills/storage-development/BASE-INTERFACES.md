@@ -18,6 +18,12 @@ interface StorageInterface {
   read(key: string, options: ReadStreamFileOptions): Promise<Readable>;
 
   remove(key: string): Promise<void>;
+  url(key: string, options?: StorageUrlOptions): Promise<string>;
+  isExists(key: string): Promise<boolean>;
+}
+
+interface StorageUrlOptions {
+  expiresIn?: number; // seconds
 }
 ```
 
@@ -153,6 +159,18 @@ remove(key: string): Promise<void>
 await storage.remove('old-file.pdf');
 ```
 
+#### `url(key, options?)`
+
+**Signature:**
+```typescript
+url(key: string, options?: StorageUrlOptions): Promise<string>
+```
+
+**Implementation Notes:**
+- `options.expiresIn` is a lifetime in **seconds**; validate it with `this.assertValidExpiresIn()`
+- Use the provider default when omitted; adapters returning permanent URLs ignore it
+- A cached signed URL MUST be keyed by lifetime as well as by file key
+
 #### `isExists(key)`
 
 Check if a file exists in storage.
@@ -220,6 +238,10 @@ class Storage<O extends Record<string, unknown> = Record<string, unknown>>
   isExists(key: string): Promise<boolean> {
     throw new Error('Method not implemented.');
   }
+  url(key: string, options?: StorageUrlOptions): Promise<string> {
+    throw new Error('Method not implemented.');
+  }
+  protected assertValidExpiresIn(expiresIn: number | undefined): void;
 }
 ```
 
@@ -452,6 +474,8 @@ enum ErrorCode {
   READ_FILE_ERROR = '102',
   REMOVE_FILE_ERROR = '103',
   UNRECOGNIZED_ERROR = '104',
+  INVALID_EXPIRES_IN = '105',
+  URL_NOT_SUPPORTED = '106',
   DIRECTORY_NOT_FOUND = '201',
   FILE_NOT_FOUND = '202',
 }

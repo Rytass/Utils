@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { BadRequestException, Inject, Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
-import { DeepPartial, FindOptionsWhere, LessThan, MoreThan, QueryFailedError, Repository } from 'typeorm';
+import { BadRequestException, Inject, Injectable, Logger, OnApplicationBootstrap, Optional } from '@nestjs/common';
+import { DeepPartial, FindOptionsWhere, LessThan, MoreThan, Repository } from 'typeorm';
 import { hash, verify } from 'argon2';
 import { BaseMemberEntity } from '../models/base-member.entity';
 import {
@@ -21,12 +21,16 @@ import {
   RESET_PASSWORD_TOKEN_EXPIRATION,
   RESET_PASSWORD_TOKEN_SECRET,
   RESOLVED_MEMBER_REPO,
+  TOKEN_POLICY_RESOLVER,
 } from '../typings/member-base.tokens';
 import jwt from 'jsonwebtoken';
 import type { AuthTokenPayloadBase } from '../typings/auth-token-payload';
 import type { SignTokenOptions } from '../typings/sign-token-options';
 import { currentEpochSeconds } from '../utils/current-epoch-seconds';
 import { isMissing } from '../utils/is-missing';
+import { isUniqueViolation } from '../utils/is-unique-violation';
+import { createTokenPolicyResolver } from '../utils/create-token-policy-resolver';
+import type { TokenPolicy, TokenPolicyResolver } from '../typings/token-policy';
 import { toStorableCidr } from '../utils/to-inet-cidr';
 import type { PasswordHashOptions } from '../typings/password-hash-options';
 import { MemberLoginLogEntity, MemberLoginLogRepo } from '../models/member-login-log.entity';
@@ -172,13 +176,13 @@ export class MemberBaseService<
     @Inject(ACCESS_TOKEN_SECRET)
     private readonly accessTokenSecret: string,
     @Inject(ACCESS_TOKEN_EXPIRATION)
-    private readonly accessTokenExpiration: number,
+    accessTokenExpiration: number,
     @Inject(REFRESH_TOKEN_SECRET)
     private readonly refreshTokenSecret: string,
     @Inject(REFRESH_TOKEN_EXPIRATION)
-    private readonly refreshTokenExpiration: number,
+    refreshTokenExpiration: number,
     @Inject(ONLY_RESET_REFRESH_TOKEN_EXPIRATION_BY_PASSWORD)
-    private readonly onlyResetRefreshTokenExpirationByPassword: boolean,
+    onlyResetRefreshTokenExpirationByPassword: boolean,
     @Inject(MemberPasswordHistoryRepo)
     private readonly memberPasswordHistoryRepo: Repository<MemberPasswordHistoryEntity>,
     @Inject(PASSWORD_AGE_LIMIT_IN_DAYS)
@@ -199,9 +203,24 @@ export class MemberBaseService<
     private readonly loginLogRecordIp: boolean,
     @Inject(MemberSessionService)
     private readonly memberSessionService: MemberSessionService,
-  ) {}
+    @Optional()
+    @Inject(TOKEN_POLICY_RESOLVER)
+    tokenPolicyResolver: TokenPolicyResolver | null = null,
+  ) {
+    this.resolveTokenPolicy =
+      tokenPolicyResolver ??
+      createTokenPolicyResolver({
+        accessTokenExpiration,
+        refreshTokenExpiration,
+        onlyResetRefreshTokenExpirationByPassword,
+      });
+  }
 
   private readonly logger = new Logger(MemberBaseService.name);
+
+  private readonly resolveTokenPolicy: TokenPolicyResolver;
+
+  private decoyHash: Promise<string> | null = null;
 
   private registeredLoginGate: LoginGate | null = null;
 
@@ -250,6 +269,15 @@ export class MemberBaseService<
       userAgent: context.userAgent,
       ...authorization,
     });
+  }
+
+  /**
+   * How long tokens of a login in this domain last: its `domainTokenPolicies`
+   * entry over the module-level settings. For the `Max-Age` of cookies written
+   * outside this module.
+   */
+  tokenPolicyOf(domain?: string | null): TokenPolicy {
+    return this.resolveTokenPolicy(domain);
   }
 
   /** The password-age fields a password login returns next to its tokens. */
@@ -339,6 +367,10 @@ export class MemberBaseService<
       this.logger.warn('No access token secret or refresh token secret provided, using random secret');
     }
 
+    // Made ahead of time: the first login that needs it would otherwise take
+    // visibly longer. A failure is met again, and dealt with, when it is used.
+    this.getDecoyHash().catch((): undefined => undefined);
+
     // Auto-unlock reads the timestamp of the last failed attempt out of the
     // login log, so turning the log off silently disables it. Say so rather
     // than leave an account locked until someone works out why.
@@ -366,6 +398,8 @@ export class MemberBaseService<
     const session =
       options?.session ?? this.memberSessionService.openSessionDetached(member, { ...options?.sessionContext, domain });
 
+    const { refreshTokenExpiration } = this.signingPolicy(domain, options);
+
     return jwt.sign(
       {
         ...this.applicationClaims(member),
@@ -380,10 +414,31 @@ export class MemberBaseService<
       {
         expiresIn:
           options?.refreshExpiresAt === undefined
-            ? this.validateExpiration(this.refreshTokenExpiration, 'REFRESH_TOKEN_EXPIRATION')
-            : Math.min(this.refreshTokenExpiration, options.refreshExpiresAt - currentEpochSeconds()),
+            ? this.validateExpiration(refreshTokenExpiration, 'REFRESH_TOKEN_EXPIRATION')
+            : Math.min(refreshTokenExpiration, options.refreshExpiresAt - currentEpochSeconds()),
       },
     );
+  }
+
+  /**
+   * A login keeps the lifetime it was made with, so it must not be exchanged
+   * for tokens of a domain whose logins last differently: a month-long login
+   * to an app would otherwise get around the daily one of the back office.
+   */
+  private assertSameTokenPolicy(sessionDomain: string | null | undefined, domain: string | undefined): void {
+    const [own, asked] = [this.resolveTokenPolicy(sessionDomain), this.resolveTokenPolicy(domain)];
+
+    if (
+      own.accessTokenExpiration !== asked.accessTokenExpiration ||
+      own.refreshTokenExpiration !== asked.refreshTokenExpiration ||
+      own.onlyResetRefreshTokenExpirationByPassword !== asked.onlyResetRefreshTokenExpirationByPassword
+    ) {
+      throw new InvalidToken();
+    }
+  }
+
+  private signingPolicy(domain?: string, options?: SignTokenOptions): TokenPolicy {
+    return this.resolveTokenPolicy(options?.policyDomain === undefined ? domain : options.policyDomain);
   }
 
   signAccessToken(member: MemberEntity, domain?: string, options?: SignTokenOptions): string {
@@ -399,7 +454,10 @@ export class MemberBaseService<
       },
       this.accessTokenSecret,
       {
-        expiresIn: this.validateExpiration(this.accessTokenExpiration, 'ACCESS_TOKEN_EXPIRATION'),
+        expiresIn: this.validateExpiration(
+          this.signingPolicy(domain, options).accessTokenExpiration,
+          'ACCESS_TOKEN_EXPIRATION',
+        ),
       },
     );
   }
@@ -489,6 +547,10 @@ export class MemberBaseService<
 
     if (!member) throw new MemberNotFoundError();
 
+    const domain = options?.domain ?? session.domain ?? undefined;
+
+    this.assertSameTokenPolicy(session.domain, domain);
+
     // A session from before a password change is reissued only if that change
     // kept it (`changePassword(..., { keepSessionId })` marks it). Otherwise a
     // session that merely outlived a failed revocation could be turned, by
@@ -505,16 +567,16 @@ export class MemberBaseService<
       passwordChangedAt !== null && passwordChangedAt >= new Date(session.lastRefreshedAt).getTime();
 
     const absoluteExpiresAt =
-      this.onlyResetRefreshTokenExpirationByPassword && !followsPasswordChange
+      this.resolveTokenPolicy(session.domain).onlyResetRefreshTokenExpirationByPassword && !followsPasswordChange
         ? new Date(session.expiresAt)
         : undefined;
 
     const binding = await this.memberSessionService.rotateUnconditionally(member, sessionId, absoluteExpiresAt);
-    const domain = options?.domain ?? session.domain ?? undefined;
     // Not "now": this method authenticates nobody, so it must not let a token
     // claim a fresh authentication it never saw.
     const signOptions: SignTokenOptions = {
       session: binding,
+      policyDomain: session.domain,
       authTime: options?.authTime ?? null,
       ...(absoluteExpiresAt ? { refreshExpiresAt: Math.floor(absoluteExpiresAt.getTime() / 1000) } : {}),
       ...(options?.amr === undefined ? { multiFactor: 'bypass' } : { amr: options.amr }),
@@ -822,28 +884,7 @@ export class MemberBaseService<
       throw new PasswordDoesNotMeetPolicyError();
     }
 
-    let member = this.baseMemberRepo.create({ account });
-
-    member.password = await hash(password, this.passwordHashOptions);
-
-    try {
-      member = await this.baseMemberRepo.save({
-        ...memberOptions,
-        account: member.account,
-        password: member.password,
-      });
-
-      await this.memberPasswordHistoryRepo.save(
-        this.memberPasswordHistoryRepo.create({
-          memberId: member.id,
-          password: member.password,
-        }),
-      );
-    } catch (ex) {
-      if (/unique/.test((ex as QueryFailedError).message)) {
-        throw new MemberAlreadyExistedError();
-      }
-    }
+    const member = await this.insertMember(account, password, memberOptions);
 
     return member as T;
   }
@@ -854,31 +895,34 @@ export class MemberBaseService<
   ): Promise<[T, string]> {
     const password = this.passwordValidatorService.generateValidPassword();
 
-    let member = this.baseMemberRepo.create({ account });
-
-    member.password = await hash(password, this.passwordHashOptions);
-
-    try {
-      member = await this.baseMemberRepo.save({
-        shouldUpdatePassword: true,
-        ...memberOptions,
-        account: member.account,
-        password: member.password,
-      });
-
-      await this.memberPasswordHistoryRepo.save(
-        this.memberPasswordHistoryRepo.create({
-          memberId: member.id,
-          password: member.password,
-        }),
-      );
-    } catch (ex) {
-      if (/unique/.test((ex as QueryFailedError).message)) {
-        throw new MemberAlreadyExistedError();
-      }
-    }
+    const member = await this.insertMember(account, password, { shouldUpdatePassword: true, ...memberOptions });
 
     return [member as T, password];
+  }
+
+  /** Both rows or neither, so that a registration reported as failed can be tried again. */
+  private async insertMember(account: string, password: string, memberOptions?: object): Promise<BaseMemberEntity> {
+    const passwordHash = await hash(password, this.passwordHashOptions);
+
+    try {
+      return await this.baseMemberRepo.manager.transaction(async (manager): Promise<BaseMemberEntity> => {
+        const member = await manager.getRepository<BaseMemberEntity>(this.baseMemberRepo.target).save({
+          ...memberOptions,
+          account,
+          password: passwordHash,
+        });
+
+        await manager
+          .getRepository<MemberPasswordHistoryEntity>(this.memberPasswordHistoryRepo.target)
+          .save({ memberId: member.id, password: passwordHash });
+
+        return member;
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new MemberAlreadyExistedError();
+
+      throw error;
+    }
   }
 
   /**
@@ -917,14 +961,22 @@ export class MemberBaseService<
       throw new InvalidToken();
     }
 
-    const loaded: { member?: BaseMemberEntity } = {};
+    const resolvedDomain = options?.domain ?? domain ?? undefined;
+    const loaded: { member?: BaseMemberEntity; sessionDomain?: string | null } = {};
 
-    if (this.onlyResetRefreshTokenExpirationByPassword && !Number.isSafeInteger(claims.exp)) throw new InvalidToken();
+    // The domain the session was opened with, not the one asked for now: which
+    // rules a login is under is settled when it is made.
+    const hasFixedExpiry = (sessionDomain?: string | null): boolean =>
+      this.resolveTokenPolicy(sessionDomain).onlyResetRefreshTokenExpirationByPassword;
 
     const session = await this.memberSessionService.rotate(
       { sessionId: sid, tokenId: jti },
       id,
-      async () => {
+      async openedSession => {
+        this.assertSameTokenPolicy(openedSession.domain, resolvedDomain);
+
+        if (hasFixedExpiry(openedSession.domain) && !Number.isSafeInteger(claims.exp)) throw new InvalidToken();
+
         const member = await this.findMemberOnPrimary({ id, account });
 
         if (!member) {
@@ -938,8 +990,9 @@ export class MemberBaseService<
         await this.registeredLoginGate?.authorizeRefresh(member, { amr });
 
         loaded.member = member;
+        loaded.sessionDomain = openedSession.domain;
       },
-      this.onlyResetRefreshTokenExpirationByPassword ? new Date(claims.exp * 1000) : undefined,
+      openedSession => (hasFixedExpiry(openedSession.domain) ? new Date(claims.exp * 1000) : undefined),
     );
 
     // Carry the original authentication time forward. Re-stamping it here
@@ -950,11 +1003,11 @@ export class MemberBaseService<
     const signOptions: SignTokenOptions = {
       authTime: authTime ?? null,
       session,
-      ...(this.onlyResetRefreshTokenExpirationByPassword ? { refreshExpiresAt: claims.exp } : {}),
+      policyDomain: loaded.sessionDomain,
+      ...(hasFixedExpiry(loaded.sessionDomain) ? { refreshExpiresAt: claims.exp } : {}),
       ...(amr === undefined ? { multiFactor: 'bypass' } : { amr }),
     };
 
-    const resolvedDomain = options?.domain ?? domain ?? undefined;
     const member = loaded.member as MemberEntity;
 
     return {
@@ -1077,6 +1130,8 @@ export class MemberBaseService<
     const member = isMissing(account) ? null : await this.baseMemberRepo.findOne({ where: { account } });
 
     if (!member) {
+      await this.spendVerification(password);
+
       throw new MemberNotFoundError();
     }
 
@@ -1088,9 +1143,13 @@ export class MemberBaseService<
           !latestFailedRecord ||
           latestFailedRecord.createdAt.getTime() + this.loginFailedAutoUnlockSeconds * 1000 > Date.now()
         ) {
+          await this.spendVerification(password, member);
+
           throw new MemberBannedError();
         }
       } else {
+        await this.spendVerification(password, member);
+
         throw new MemberBannedError();
       }
     }
@@ -1100,6 +1159,8 @@ export class MemberBaseService<
       : false;
 
     if (isPasswordExpired && this.forceRejectLoginOnPasswordExpired) {
+      await this.spendVerification(password, member);
+
       throw new PasswordExpiredError();
     }
 
@@ -1113,6 +1174,8 @@ export class MemberBaseService<
       const claimed = await this.claimLoginAttempt(member, ip);
 
       if (!claimed) {
+        await this.spendVerification(password, member);
+
         throw new MemberBannedError();
       }
 
@@ -1155,6 +1218,29 @@ export class MemberBaseService<
       if (err instanceof BadRequestException) throw err;
 
       throw new PasswordValidationError();
+    }
+  }
+
+  private getDecoyHash(): Promise<string> {
+    this.decoyHash ??= hash(randomUUID(), this.passwordHashOptions);
+
+    return this.decoyHash;
+  }
+
+  /**
+   * Do the work of checking a password for a login that is refused without it.
+   *
+   * Answered straight away, "no such account" or "locked" would come back many
+   * times faster than "wrong password", and tell the accounts that exist from
+   * those that do not even where the application gives one answer for all. The
+   * member's own hash is used when there is one, since its cost may differ
+   * from the current settings. The outcome is ignored: this is never a login.
+   */
+  private async spendVerification(password: string, member?: BaseMemberEntity): Promise<void> {
+    try {
+      await verify(member?.password ?? (await this.getDecoyHash()), password);
+    } catch {
+      // Not a hash, or not a password: the refusal is the answer either way.
     }
   }
 

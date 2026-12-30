@@ -158,6 +158,10 @@ GraphQLModule.forRoot({
 
 The resolver only publishes the raw token as `context.token` for an application's own resolvers, header first then cookie. Authorization does not depend on it. Mirror the module's `accessTokenCookieName` and `cookieMode` in the factory, or `context.token` can disagree with what the guard accepted — with `cookieMode: false` the guard ignores cookies entirely.
 
+Rules are read once at startup. With more than one process set `casbinPolicyReloadSeconds: 30` and/or `casbinWatcher` (any casbin watcher), or a permission revoked in one process stays in force in the others. `enforcer.loadPolicy()` is safe to call while serving.
+
+Token lifetimes per login domain: `domainTokenPolicies: { app: { refreshTokenExpiration: 2592000, onlyResetRefreshTokenExpirationByPassword: false } }` overrides the module-level `accessTokenExpiration` / `refreshTokenExpiration` / `onlyResetRefreshTokenExpirationByPassword` for `login(account, password, { domain: 'app' })`. The session keeps the rules of the domain it was opened with; refreshing it for a domain with other rules throws `InvalidToken`. `memberBaseService.tokenPolicyOf(domain)` reads them; `writeTokenCookies` derives `Max-Age` from the tokens when no expiration is given.
+
 Note: without `casbinAdapterOptions` the enforcer is `null`, and with `enableGlobalGuard: true` every route that is not `@IsPublic()` or `@Authenticated()` is denied.
 
 ## MemberBaseService

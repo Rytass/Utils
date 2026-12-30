@@ -28,6 +28,7 @@ Configuration options for local file system storage adapter.
 | `autoMkdir` | `boolean` | No | Automatically create directory if it doesn't exist (default: `false`) |
 | `converters` | `FileConverter<O>[]` | No | Array of file converters to process files before upload |
 | `hashAlgorithm` | `'sha1' \| 'sha256'` | No | Hash algorithm for auto-generated filenames (default: `'sha256'`) |
+| `urlBuilder` | `(key, { expiresAt? }) => string \| Promise<string>` | No | Builds the link returned by `url()` |
 
 **Example:**
 
@@ -59,8 +60,31 @@ const storage = new LocalStorage({
 
 Standard methods (`write`, `read`, `remove`, `isExists`) work identically to [S3 adapter methods](S3.md#methods), except:
 
-- **No `url()` method**: Local storage does not support generating presigned URLs since files are stored locally
+- `url()` only works with the `urlBuilder` constructor option (see below)
 - Files are stored directly on the file system
+
+### `url(key, options?)`
+
+`LocalStorage` neither signs URLs nor serves files. Provide `urlBuilder` to turn a key into a link served by your own
+application:
+
+```typescript
+import { LocalStorage } from '@rytass/storages-adapter-local';
+
+const storage = new LocalStorage({
+  directory: './uploads',
+  urlBuilder: (key, { expiresAt }) => signDownloadUrl(key, expiresAt), // your own implementation
+});
+
+await storage.url('images/photo.jpg'); // expiresAt is undefined
+await storage.url('images/photo.jpg', { expiresIn: 600 }); // expiresAt = now + 600 seconds
+```
+
+- `expiresAt` is only information for the builder: **your host application must enforce it** (and authenticate the
+  request). A builder that ignores it produces links that never expire.
+- Keys resolving outside `directory` reject with `ErrorCode.FILE_NOT_FOUND` before the builder runs. The key is passed
+  through unencoded, and the file's existence is not checked (use `isExists`).
+- Without `urlBuilder`, `url()` rejects with `ErrorCode.URL_NOT_SUPPORTED`.
 
 ### `batchWrite(files, options?)`
 
@@ -379,7 +403,7 @@ const result = await storage.write(largeFile);
 
 ## Limitations
 
-- **No Presigned URLs**: Cannot generate temporary URLs for file access
+- **No Built-in URL Signing**: `url()` needs `urlBuilder`; the host application serves files and enforces expiry
 - **Single Server Only**: Files are local to one server (not distributed)
 - **No Auto-Scaling**: Does not work with horizontally scaled applications
 - **Platform Dependent**: `getUsageInfo()` uses Unix commands (Linux/macOS only)

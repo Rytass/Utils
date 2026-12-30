@@ -51,7 +51,9 @@ Set `access: 'private'` to store blobs that are not publicly accessible. Private
 blobs require authentication, so the adapter behaves differently for reads and URLs:
 
 - `url(key)` returns a short-lived **presigned URL** (signed via `issueSignedToken` +
-  `presignUrl`) instead of a permanent public URL. The presigned URL is cached and
+  `presignUrl`) instead of a permanent public URL. `url(key, { expiresIn })` overrides `signedUrlExpiresIn`
+  for that call (seconds; values other than positive integers reject with `ErrorCode.INVALID_EXPIRES_IN`). Public
+  blob URLs are permanent and ignore `expiresIn`. The presigned URL is cached per key and lifetime and
   only re-issued once it nears expiry, so repeated calls avoid redundant API requests.
 - `read(key)` fetches the blob through that presigned URL transparently.
 - `isExists(key)` / `remove(key)` resolve the blob by its pathname using the token.

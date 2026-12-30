@@ -29,7 +29,8 @@ export class BaseMemberEntity {
   @Column('varchar')
   password: string;
 
-  @Column('timestamptz', { default: 'now()' })
+  // A function, or PostgreSQL would evaluate it once, when the table is created.
+  @Column('timestamptz', { default: () => 'CURRENT_TIMESTAMP' })
   passwordChangedAt: Date;
 
   @Column('timestamptz', { nullable: true })
@@ -44,13 +45,13 @@ export class BaseMemberEntity {
   })
   shouldUpdatePassword: boolean;
 
-  @CreateDateColumn()
+  @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 
-  @UpdateDateColumn()
+  @UpdateDateColumn({ type: 'timestamptz' })
   updatedAt: Date;
 
-  @DeleteDateColumn()
+  @DeleteDateColumn({ type: 'timestamptz' })
   deletedAt: Date | null;
 
   @OneToMany(() => MemberLoginLogEntity, log => log.member)

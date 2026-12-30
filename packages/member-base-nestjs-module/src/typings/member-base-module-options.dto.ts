@@ -1,3 +1,5 @@
+import type { Watcher } from 'casbin';
+import type { DomainTokenPolicy } from './token-policy';
 import type { TypeORMAdapterOptions } from 'typeorm-adapter';
 import type { BaseMemberEntity } from '../models/base-member.entity';
 import type { ReflectableDecorator } from '@nestjs/core';
@@ -61,6 +63,17 @@ export interface MemberBaseModuleOptionsDTO<
   refreshTokenExpiration?: number; // default: 60 * 60 * 24 * 90, 90 days
   onlyResetRefreshTokenExpirationByPassword?: boolean; // default: false, if true, will only reset refresh token expiration when password is changed
 
+  /**
+   * Token lifetimes for logins of a given domain, over the three settings above.
+   * Keyed by the `domain` a login is made with; a domain not listed, or a login
+   * without one, uses the module-level settings.
+   *
+   * A session keeps to the domain it was opened with for as long as it lasts.
+   * Refreshing it for a domain with other lifetimes is refused as an invalid
+   * token.
+   */
+  domainTokenPolicies?: Readonly<Record<string, DomainTokenPolicy>>;
+
   // Sessions
   /**
    * Every login opens a row in `member_sessions`, and every refresh token is
@@ -97,6 +110,22 @@ export interface MemberBaseModuleOptionsDTO<
    */
   casbinRuleEntity?: CasbinRuleEntity;
   casbinModelString?: string; // default: RBAC with domains
+  /**
+   * Reload the Casbin rules every this many seconds, so that a change made by
+   * another process of the application takes effect here too.
+   *
+   * default: undefined — rules are read once, at startup. A change made in this
+   * process always applies at once.
+   */
+  casbinPolicyReloadSeconds?: number;
+  /**
+   * A casbin watcher (Redis, PostgreSQL LISTEN/NOTIFY...): told of each rule
+   * change made here, and reloads the rules when another process made one.
+   *
+   * default: undefined. Connecting and closing it is up to the application.
+   * Combine it with `casbinPolicyReloadSeconds` to recover from lost messages.
+   */
+  casbinWatcher?: Watcher;
   casbinPermissionDecorator?: ReflectableDecorator<[string, string][]>;
   casbinPermissionChecker?: (params: CasbinPermissionCheckerParams<TokenPayload>) => CasbinPermissionCheckerResult;
   casbinDomainResolver?: CasbinDomainResolver<TokenPayload>; // default: undefined, only affects the default checker
