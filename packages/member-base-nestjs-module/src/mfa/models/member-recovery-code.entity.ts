@@ -12,6 +12,6 @@ export class MemberRecoveryCodeEntity {
   @Column('timestamptz', { nullable: true })
   usedAt: Date | null;
 
-  @CreateDateColumn()
+  @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 }

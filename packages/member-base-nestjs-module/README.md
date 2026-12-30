@@ -62,7 +62,7 @@ It is long because the package covers a lot; you are not meant to read it start 
 | Log in from a native app      | [Native apps: why a cookie cannot reach them](#native-apps-why-a-cookie-cannot-reach-them)                                                                      |
 | Reconcile against a directory | [Reading a directory through the gateway](#reading-a-directory-through-the-gateway)                                                                             |
 | Become an issuer yourself     | [Acting as an OpenID Connect Provider](#acting-as-an-openid-connect-provider)                                                                                   |
-| Upgrade an existing install   | [CHANGELOG.md](./CHANGELOG.md) — each release carries its own migration notes; from 0.14, [Upgrading from 0.14](#upgrading-from-014)                            |
+| Upgrade an existing install   | [CHANGELOG.md](./CHANGELOG.md) — each release carries its own migration notes; see also [from 0.19](#upgrading-from-019), [from 0.14](#upgrading-from-014)      |
 | Find what something is called | [Type Aliases and Injection Tokens](#type-aliases-and-injection-tokens)                                                                                         |
 
 ## Installation
@@ -109,6 +109,66 @@ means your `typeorm` version is the only one installed.
 
 Setting `casbinAdapterOptions` without installing it throws at startup with an explicit
 message rather than booting into a broken authorization state.
+
+### Upgrading from 0.19
+
+This applies to every version up to 0.19. These columns changed from `timestamp` (without time zone) to `timestamptz` on PostgreSQL. Every other date column of the package already was `timestamptz`.
+
+| Table                                                                 | Columns                               | Created by                      |
+| --------------------------------------------------------------------- | ------------------------------------- | ------------------------------- |
+| `members`                                                             | `createdAt`, `updatedAt`, `deletedAt` | package root, always            |
+| `member_login_logs`, `member_password_histories`, `member_sessions`   | `createdAt`                           | package root, always            |
+| `member_totp_credentials`, `member_passkeys`, `member_recovery_codes` | `createdAt`                           | importing `/mfa` only           |
+| `oidc_clients`                                                        | `createdAt`, `updatedAt`, `deletedAt` | importing `/oidc-provider` only |
+
+The old columns stored wall-clock time in whatever time zone the writing session used, and the driver read it back in the time zone of the Node.js process. Where the two differ, the dates came back shifted by the difference, and so did `loginFailedAutoUnlockSeconds`, which counts from `member_login_logs.createdAt`.
+
+TypeORM applies a column type change as `DROP COLUMN` followed by `ADD COLUMN`. With `synchronize: true` (or a migration produced by `migration:generate`) every existing `createdAt` and `updatedAt` would become the time of the upgrade, and every `deletedAt` would become `NULL`: **archived members could sign in again, and retired OIDC clients would work again.** Dropping `members.deletedAt` also drops the unique index on `account`, which depends on it. Convert the columns yourself first:
+
+1. Turn `synchronize` off for the deployment that runs the upgrade.
+2. Run, with your schema and the time zone your sessions used when they wrote the existing rows, the statements for the tables you have. A table of your own set through `sessionEntity` needs the `member_sessions` statement too.
+
+   ```sql
+   BEGIN;
+
+   ALTER TABLE <schema>.members
+     ALTER COLUMN "createdAt" TYPE timestamptz USING "createdAt" AT TIME ZONE '<session time zone of past writes>',
+     ALTER COLUMN "updatedAt" TYPE timestamptz USING "updatedAt" AT TIME ZONE '<session time zone of past writes>',
+     ALTER COLUMN "deletedAt" TYPE timestamptz USING "deletedAt" AT TIME ZONE '<session time zone of past writes>';
+
+   ALTER TABLE <schema>.member_login_logs
+     ALTER COLUMN "createdAt" TYPE timestamptz USING "createdAt" AT TIME ZONE '<session time zone of past writes>';
+
+   ALTER TABLE <schema>.member_password_histories
+     ALTER COLUMN "createdAt" TYPE timestamptz USING "createdAt" AT TIME ZONE '<session time zone of past writes>';
+
+   ALTER TABLE <schema>.member_sessions
+     ALTER COLUMN "createdAt" TYPE timestamptz USING "createdAt" AT TIME ZONE '<session time zone of past writes>';
+
+   -- Only with /mfa:
+   ALTER TABLE <schema>.member_totp_credentials
+     ALTER COLUMN "createdAt" TYPE timestamptz USING "createdAt" AT TIME ZONE '<session time zone of past writes>';
+
+   ALTER TABLE <schema>.member_passkeys
+     ALTER COLUMN "createdAt" TYPE timestamptz USING "createdAt" AT TIME ZONE '<session time zone of past writes>';
+
+   ALTER TABLE <schema>.member_recovery_codes
+     ALTER COLUMN "createdAt" TYPE timestamptz USING "createdAt" AT TIME ZONE '<session time zone of past writes>';
+
+   -- Only with /oidc-provider:
+   ALTER TABLE <schema>.oidc_clients
+     ALTER COLUMN "createdAt" TYPE timestamptz USING "createdAt" AT TIME ZONE '<session time zone of past writes>',
+     ALTER COLUMN "updatedAt" TYPE timestamptz USING "updatedAt" AT TIME ZONE '<session time zone of past writes>',
+     ALTER COLUMN "deletedAt" TYPE timestamptz USING "deletedAt" AT TIME ZONE '<session time zone of past writes>';
+
+   COMMIT;
+   ```
+
+   There is no universal value for the time zone: it is whatever `TimeZone` your application's connections had (for example `Asia/Taipei`, or `UTC` if the server default was never changed). Rows written from sessions in different zones cannot be told apart. If your own code set one of these columns from a JavaScript `Date`, that value was stored in the time zone of the Node.js process instead.
+
+   Run it once: on a column that is already `timestamptz`, `AT TIME ZONE` converts the other way and can shift the values. Each statement locks its table and rewrites it; `member_login_logs` is usually the largest.
+
+3. Deploy the new version. TypeORM now sees no difference for these columns, so you can turn `synchronize` back on if you use it.
 
 ## Defining Your Member Entity
 
@@ -845,7 +905,7 @@ The session lives as long as its refresh token: `expiresAt` is set to now + `ref
 | ------------------- | ------------- | ---- | ----------------------------------------------------------------------- |
 | `id`                | `uuid`        | no   | Primary key. The `sid` claim                                            |
 | `memberId`          | `uuid`        | no   | Indexed. No foreign key is declared by the entity                       |
-| `createdAt`         | `timestamp`   | no   | When the login happened                                                 |
+| `createdAt`         | `timestamptz` | no   | When the login happened                                                 |
 | `lastRefreshedAt`   | `timestamptz` | no   | Last rotation; equals the login time until the first one                |
 | `expiresAt`         | `timestamptz` | no   | Indexed. Moves forward at every rotation                                |
 | `currentTokenId`    | `uuid`        | no   | The only `jti` that rotates the session                                 |
@@ -862,7 +922,7 @@ The session lives as long as its refresh token: `expiresAt` is set to now + `ref
 CREATE TABLE "member_sessions" (
   "id" uuid NOT NULL DEFAULT gen_random_uuid(),
   "memberId" uuid NOT NULL,
-  "createdAt" timestamp NOT NULL DEFAULT now(),
+  "createdAt" timestamptz NOT NULL DEFAULT now(),
   "lastRefreshedAt" timestamptz NOT NULL,
   "expiresAt" timestamptz NOT NULL,
   "currentTokenId" uuid NOT NULL,
