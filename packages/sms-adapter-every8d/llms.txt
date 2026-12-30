@@ -22,7 +22,8 @@ This package provides integration with Every8d (每一天科技), a leading Taiw
 
 ### Service Features
 - **Message Tracking**: Unique message ID for each sent SMS
-- **Delivery Confirmation**: Status tracking for message delivery
+- **Delivery Status**: `getDeliveryStatus(messageId, { page })`
+- **Credit Balance**: `getCredit()`
 - **Error Reporting**: Detailed error messages and codes
 - **Cost Optimization**: Efficient API usage for cost management
 
@@ -30,12 +31,12 @@ This package provides integration with Every8d (每一天科技), a leading Taiw
 
 ### Basic Configuration
 ```typescript
-import { Every8DSMSService } from '@rytass/sms-adapter-every8d';
+import { SMSServiceEvery8D } from '@rytass/sms-adapter-every8d';
 
-const smsService = new Every8DSMSService({
+const smsService = new SMSServiceEvery8D({
   username: 'your-every8d-username',
   password: 'your-every8d-password',
-  baseUrl: 'https://oms.every8d.com', // Optional: custom API endpoint
+  baseUrl: 'https://api.e8d.tw', // Optional, this is the default
   onlyTaiwanMobileNumber: true // Validate Taiwan mobile numbers only
 });
 ```
@@ -93,15 +94,17 @@ interface Every8DSMSRequestInit {
   password: string;                    // Every8d account password
   baseUrl?: string;                    // Custom API endpoint (optional)
   onlyTaiwanMobileNumber?: boolean;    // Taiwan number validation (default: false)
+  timeout?: number;                    // Milliseconds per request (default: 30000, 0 disables)
 }
 ```
 
 ### Advanced Configuration
 ```typescript
-const smsService = new Every8DSMSService({
+const smsService = new SMSServiceEvery8D({
   username: process.env.EVERY8D_USERNAME,
   password: process.env.EVERY8D_PASSWORD,
-  baseUrl: 'https://oms.every8d.com/api/21/sendSMS', // Custom endpoint
+  baseUrl: 'https://new.e8d.tw', // Site only, without a path
+  timeout: 10000, // Milliseconds per request, default 30000, 0 disables
   onlyTaiwanMobileNumber: true, // Strict Taiwan mobile validation
 });
 ```
@@ -147,6 +150,17 @@ if (response.status === SMSRequestResult.FAILED) {
   }
 }
 ```
+
+### Queries
+```typescript
+const credit: number = await smsService.getCredit();
+
+// SUCCESS from send() means accepted by Every8D; this says whether the phone received it.
+const { total, records } = await smsService.getDeliveryStatus(messageId, { page: 1 }); // 1000 records a page
+records[0].status === Every8DDeliveryStatus.DELIVERED;
+```
+Both throw `Every8DRequestError` (`code`, `message`) when Every8D refuses. Connection failures and timeouts are `AxiosError`s, whose `config.data` contains the password: do not log them whole.
+There is no automatic retry; a `send()` that timed out may still have been accepted.
 
 ## Taiwan Mobile Integration
 
@@ -220,7 +234,7 @@ await smsService.send({
 
 ### Technical Benefits
 - **Real-time Delivery**: Fast SMS delivery across Taiwan
-- **Status Tracking**: Message delivery confirmation
+- **Status Tracking**: Delivery status query per message id
 - **Error Reporting**: Comprehensive error information
 - **Bulk Efficiency**: Optimized for high-volume messaging
 
