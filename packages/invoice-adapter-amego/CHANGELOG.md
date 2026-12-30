@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.5.1](https://github.com/Rytass/Utils/compare/%40rytass%2Finvoice-adapter-amego%400.5.0...%40rytass%2Finvoice-adapter-amego%400.5.1) (2026-12-30)
+
+### Bug Fixes
+
+- **invoice-adapter-amego:** keep consecutive allowances within the invoice amount ([49bc2a8](https://github.com/Rytass/Utils/commit/49bc2a8966478d856e5e564a3069f5b06f65f117))
+
 # [0.5.0](https://github.com/Rytass/Utils/compare/@rytass/invoice-adapter-amego@0.4.0...@rytass/invoice-adapter-amego@0.5.0) (2026-12-28)
 
 ### Bug Fixes

@@ -3,6 +3,42 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.20.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fmember-base-nestjs-module%400.19.0...%40rytass%2Fmember-base-nestjs-module%400.20.0) (2026-12-30)
+
+- fix(member-base-nestjs-module)!: store every timestamp as timestamptz ([19bd74b](https://github.com/Rytass/Utils/commit/19bd74b084d3bab13714e89b288336d7a82d46a9))
+
+### Bug Fixes
+
+- **member-base-nestjs-module:** keep a revoked role revoked across a reload ([e92cbdc](https://github.com/Rytass/Utils/commit/e92cbdc17e1ce6bea33c042fe61d137b861dae56))
+- **member-base-nestjs-module:** keep to the filter an application loaded Casbin rules with ([d1c0a62](https://github.com/Rytass/Utils/commit/d1c0a62b352d1bcb9891a6b6ac0e2c5602365cde))
+- **member-base-nestjs-module:** let the database evaluate the passwordChangedAt default ([7befbb1](https://github.com/Rytass/Utils/commit/7befbb108a75f8119c0672e823ce4f51525e3bcb)), closes [#235](https://github.com/Rytass/Utils/issues/235)
+- **member-base-nestjs-module:** refuse to refresh a login for a domain with other lifetimes ([150e11a](https://github.com/Rytass/Utils/commit/150e11a9408743f8457cb70e4140e484984322e5))
+- **member-base-nestjs-module:** report a registration that failed ([528f450](https://github.com/Rytass/Utils/commit/528f4509906622992c057d9c098f45af251f4f23))
+- **member-base-nestjs-module:** start without a default admin that cannot be stored ([faad5c0](https://github.com/Rytass/Utils/commit/faad5c02cf0a761564645e9d28ef0710b4b016fd))
+- **member-base-nestjs-module:** take as long to refuse an unknown account as a wrong password ([a8e99df](https://github.com/Rytass/Utils/commit/a8e99df41a92339f2321c32d6468a3db0b6e9c8a))
+
+### Features
+
+- **member-base-nestjs-module:** reload Casbin rules changed by another process ([836b012](https://github.com/Rytass/Utils/commit/836b012f22614c75598bd9e00723fe36653f552d))
+- **member-base-nestjs-module:** set token lifetimes per domain ([3b1ff72](https://github.com/Rytass/Utils/commit/3b1ff72a48503b7ef925ed444c749de4347a6b7f))
+
+### BREAKING CHANGES
+
+- `createdAt`, `updatedAt` and `deletedAt` of `members` and
+  `oidc_clients`, and `createdAt` of `member_login_logs`,
+  `member_password_histories`, `member_sessions`, `member_totp_credentials`,
+  `member_passkeys` and `member_recovery_codes`, change from `timestamp` to
+  `timestamptz`. TypeORM applies the change as DROP COLUMN + ADD COLUMN, so
+  `synchronize: true` (or a generated migration) replaces every existing
+  `createdAt` and `updatedAt` with the upgrade time and clears `deletedAt`, which
+  lets archived members sign in and retired OIDC clients work again. Before
+  upgrading, turn synchronize off and convert each column, using the time zone
+  your sessions had when they wrote the existing rows:
+  `ALTER TABLE <schema>.members ALTER COLUMN "createdAt" TYPE timestamptz`
+  `USING "createdAt" AT TIME ZONE '<session time zone of past writes>';`
+  There is no universal value for that time zone. The package README has the
+  statements for every column.
+
 # [0.19.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fmember-base-nestjs-module%400.18.0...%40rytass%2Fmember-base-nestjs-module%400.19.0) (2026-12-24)
 
 - fix(member-base-nestjs-module)!: refuse an unlinked identity whose account name is taken ([f5309c9](https://github.com/Rytass/Utils/commit/f5309c96ac65aca589a4c582e1b19a57df503262))

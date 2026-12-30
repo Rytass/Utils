@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.6.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fstorages-adapter-gcs%400.5.0...%40rytass%2Fstorages-adapter-gcs%400.6.0) (2026-12-30)
+
+### Features
+
+- **storages-adapter-gcs:** accept expiresIn in url ([80d5384](https://github.com/Rytass/Utils/commit/80d53845a72857265e5e8732442550ec7291cde9))
+
 # [0.5.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fstorages-adapter-gcs%400.4.1...%40rytass%2Fstorages-adapter-gcs%400.5.0) (2026-12-24)
 
 - build!: upgrade the dependencies that require Node.js 22 ([8a4f568](https://github.com/Rytass/Utils/commit/8a4f5684493c4f71933a7b60afc0ac1a5880f05e))

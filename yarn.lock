@@ -8496,7 +8496,7 @@ __metadata:
   resolution: "@rytass/storages-adapter-azure-blob@workspace:packages/storages-adapter-azure-blob"
   dependencies:
     "@azure/storage-blob": "npm:^12.34.0"
-    "@rytass/storages": "npm:^0.4.0"
+    "@rytass/storages": "npm:^0.5.0"
   languageName: unknown
   linkType: soft
 
@@ -8505,7 +8505,7 @@ __metadata:
   resolution: "@rytass/storages-adapter-gcs@workspace:packages/storages-adapter-gcs"
   dependencies:
     "@google-cloud/storage": "npm:^9.1.0"
-    "@rytass/storages": "npm:^0.4.0"
+    "@rytass/storages": "npm:^0.5.0"
   languageName: unknown
   linkType: soft
 
@@ -8513,7 +8513,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@rytass/storages-adapter-local@workspace:packages/storages-adapter-local"
   dependencies:
-    "@rytass/storages": "npm:^0.4.0"
+    "@rytass/storages": "npm:^0.5.0"
   languageName: unknown
   linkType: soft
 
@@ -8524,7 +8524,7 @@ __metadata:
     "@aws-sdk/client-s3": "npm:^3.1197.0"
     "@aws-sdk/lib-storage": "npm:^3.1197.0"
     "@aws-sdk/s3-request-presigner": "npm:^3.1197.0"
-    "@rytass/storages": "npm:^0.4.0"
+    "@rytass/storages": "npm:^0.5.0"
   languageName: unknown
   linkType: soft
 
@@ -8535,7 +8535,7 @@ __metadata:
     "@aws-sdk/client-s3": "npm:^3.1197.0"
     "@aws-sdk/lib-storage": "npm:^3.1197.0"
     "@aws-sdk/s3-request-presigner": "npm:^3.1197.0"
-    "@rytass/storages": "npm:^0.4.0"
+    "@rytass/storages": "npm:^0.5.0"
   languageName: unknown
   linkType: soft
 
@@ -8543,12 +8543,12 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@rytass/storages-adapter-vercel-blob@workspace:packages/storages-adapter-vercel-blob"
   dependencies:
-    "@rytass/storages": "npm:^0.4.0"
+    "@rytass/storages": "npm:^0.5.0"
     "@vercel/blob": "npm:^3.0.1"
   languageName: unknown
   linkType: soft
 
-"@rytass/storages@npm:^0.4.0, @rytass/storages@workspace:packages/storages":
+"@rytass/storages@npm:^0.5.0, @rytass/storages@workspace:packages/storages":
   version: 0.0.0-use.local
   resolution: "@rytass/storages@workspace:packages/storages"
   dependencies:

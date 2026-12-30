@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.5.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fsms-adapter-every8d%400.4.1...%40rytass%2Fsms-adapter-every8d%400.5.0) (2026-12-30)
+
+### Features
+
+- **sms-adapter-every8d:** query delivery status and credit ([0ec1dab](https://github.com/Rytass/Utils/commit/0ec1dabcb109cbbee3bfab24ec74fd94d3f06d67))
+- **sms-adapter-every8d:** time out requests after 30 seconds ([05421bd](https://github.com/Rytass/Utils/commit/05421bd91d2e5ade97bfc8afdeb4c9745144523d))
+
 ## [0.4.1](https://github.com/Rytass/Utils/compare/%40rytass%2Fsms-adapter-every8d%400.4.0...%40rytass%2Fsms-adapter-every8d%400.4.1) (2026-12-24)
 
 ### Bug Fixes

@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.5.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fstorages%400.4.0...%40rytass%2Fstorages%400.5.0) (2026-12-30)
+
+- feat(storages)!: add url and isExists to StorageInterface ([7b960bc](https://github.com/Rytass/Utils/commit/7b960bc9412af61fa03842ac91326a8723e06f4c))
+
+### BREAKING CHANGES
+
+- a class that implements StorageInterface itself must add url
+  and isExists. A subclass of an adapter that overrides url must accept
+  StorageUrlOptions as its second argument.
+
 # [0.4.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fstorages%400.3.2...%40rytass%2Fstorages%400.4.0) (2026-12-24)
 
 - build!: upgrade the dependencies that require Node.js 22 ([8a4f568](https://github.com/Rytass/Utils/commit/8a4f5684493c4f71933a7b60afc0ac1a5880f05e))

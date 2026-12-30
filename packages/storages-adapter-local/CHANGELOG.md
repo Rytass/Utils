@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.5.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fstorages-adapter-local%400.4.0...%40rytass%2Fstorages-adapter-local%400.5.0) (2026-12-30)
+
+### Features
+
+- **storages-adapter-local:** build urls with urlBuilder ([44e6487](https://github.com/Rytass/Utils/commit/44e64873b7f4df711d11fce633c84e27313b971e))
+
 # [0.4.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fstorages-adapter-local%400.3.2...%40rytass%2Fstorages-adapter-local%400.4.0) (2026-12-24)
 
 - chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))

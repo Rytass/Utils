@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.4.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fstorages-adapter-azure-blob%400.3.0...%40rytass%2Fstorages-adapter-azure-blob%400.4.0) (2026-12-30)
+
+### Features
+
+- **storages-adapter-azure-blob:** accept expiresIn in url ([bf8a70b](https://github.com/Rytass/Utils/commit/bf8a70b0ac0a473d8f51720664255601e600473a))
+
 # [0.3.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fstorages-adapter-azure-blob%400.2.2...%40rytass%2Fstorages-adapter-azure-blob%400.3.0) (2026-12-24)
 
 - build!: upgrade the dependencies that require Node.js 22 ([8a4f568](https://github.com/Rytass/Utils/commit/8a4f5684493c4f71933a7b60afc0ac1a5880f05e))

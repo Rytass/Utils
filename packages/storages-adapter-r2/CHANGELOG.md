@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.7.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fstorages-adapter-r2%400.6.0...%40rytass%2Fstorages-adapter-r2%400.7.0) (2026-12-30)
+
+### Features
+
+- **storages-adapter-r2:** accept expiresIn in url ([02cecb1](https://github.com/Rytass/Utils/commit/02cecb1f8dff25eec4b14875ec13c6648394e147))
+
 # [0.6.0](https://github.com/Rytass/Utils/compare/%40rytass%2Fstorages-adapter-r2%400.5.2...%40rytass%2Fstorages-adapter-r2%400.6.0) (2026-12-24)
 
 - chore!: require Node.js 22.15 or later ([44f5da2](https://github.com/Rytass/Utils/commit/44f5da2445be28f1e7f41c2929c11946b3592b5d))
