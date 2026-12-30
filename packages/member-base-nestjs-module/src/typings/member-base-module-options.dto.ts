@@ -1,3 +1,4 @@
+import type { Watcher } from 'casbin';
 import type { TypeORMAdapterOptions } from 'typeorm-adapter';
 import type { BaseMemberEntity } from '../models/base-member.entity';
 import type { ReflectableDecorator } from '@nestjs/core';
@@ -97,6 +98,22 @@ export interface MemberBaseModuleOptionsDTO<
    */
   casbinRuleEntity?: CasbinRuleEntity;
   casbinModelString?: string; // default: RBAC with domains
+  /**
+   * Reload the Casbin rules every this many seconds, so that a change made by
+   * another process of the application takes effect here too.
+   *
+   * default: undefined — rules are read once, at startup. A change made in this
+   * process always applies at once.
+   */
+  casbinPolicyReloadSeconds?: number;
+  /**
+   * A casbin watcher (Redis, PostgreSQL LISTEN/NOTIFY...): told of each rule
+   * change made here, and reloads the rules when another process made one.
+   *
+   * default: undefined. Connecting and closing it is up to the application.
+   * Combine it with `casbinPolicyReloadSeconds` to recover from lost messages.
+   */
+  casbinWatcher?: Watcher;
   casbinPermissionDecorator?: ReflectableDecorator<[string, string][]>;
   casbinPermissionChecker?: (params: CasbinPermissionCheckerParams<TokenPayload>) => CasbinPermissionCheckerResult;
   casbinDomainResolver?: CasbinDomainResolver<TokenPayload>; // default: undefined, only affects the default checker

@@ -59,7 +59,8 @@ import type {
   IdentitySyncHandler,
   LinkExistingAccountStrategy,
 } from '../typings/authentication-provider.interface';
-import { Enforcer, newEnforcer, newModelFromString } from 'casbin';
+import { type Enforcer, newModelFromString } from 'casbin';
+import { ReloadableEnforcer } from '../utils/reloadable-enforcer';
 import { MemberBaseModuleOptionsDTO } from '../typings/member-base-module-options.dto';
 import type { CookieOptionsConfig } from '../utils/resolve-cookie-options';
 import { resolveRedirectAuthOptions, type ResolvedRedirectAuthOptions } from '../typings/redirect-auth.options';
@@ -146,12 +147,12 @@ export const OptionProviders = [
       const TypeORMAdapter = await getTypeORMAdapter();
       const adapter = await TypeORMAdapter.newAdapter(options.casbinAdapterOptions, toTypeORMAdapterConfig(options));
 
-      const enforcer = await newEnforcer();
+      const enforcer = new ReloadableEnforcer();
 
       const model = newModelFromString(options.casbinModelString || CASBIN_MODEL);
 
+      // Loads the rules too.
       await enforcer.initWithModelAndAdapter(model, adapter);
-      await enforcer.loadPolicy();
 
       return enforcer;
     },
