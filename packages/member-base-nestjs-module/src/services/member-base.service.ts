@@ -219,6 +219,8 @@ export class MemberBaseService<
 
   private readonly resolveTokenPolicy: TokenPolicyResolver;
 
+  private decoyHash: Promise<string> | null = null;
+
   private registeredLoginGate: LoginGate | null = null;
 
   /** The gate every login has to pass, or null when nothing registered one. */
@@ -363,6 +365,10 @@ export class MemberBaseService<
     if (!this.originalProvidedOptions?.accessTokenSecret || !this.originalProvidedOptions?.refreshTokenSecret) {
       this.logger.warn('No access token secret or refresh token secret provided, using random secret');
     }
+
+    // Made ahead of time: the first login that needs it would otherwise take
+    // visibly longer. A failure is met again, and dealt with, when it is used.
+    this.getDecoyHash().catch((): undefined => undefined);
 
     // Auto-unlock reads the timestamp of the last failed attempt out of the
     // login log, so turning the log off silently disables it. Say so rather
@@ -1119,6 +1125,8 @@ export class MemberBaseService<
     const member = isMissing(account) ? null : await this.baseMemberRepo.findOne({ where: { account } });
 
     if (!member) {
+      await this.spendVerification(password);
+
       throw new MemberNotFoundError();
     }
 
@@ -1130,9 +1138,13 @@ export class MemberBaseService<
           !latestFailedRecord ||
           latestFailedRecord.createdAt.getTime() + this.loginFailedAutoUnlockSeconds * 1000 > Date.now()
         ) {
+          await this.spendVerification(password, member);
+
           throw new MemberBannedError();
         }
       } else {
+        await this.spendVerification(password, member);
+
         throw new MemberBannedError();
       }
     }
@@ -1142,6 +1154,8 @@ export class MemberBaseService<
       : false;
 
     if (isPasswordExpired && this.forceRejectLoginOnPasswordExpired) {
+      await this.spendVerification(password, member);
+
       throw new PasswordExpiredError();
     }
 
@@ -1155,6 +1169,8 @@ export class MemberBaseService<
       const claimed = await this.claimLoginAttempt(member, ip);
 
       if (!claimed) {
+        await this.spendVerification(password, member);
+
         throw new MemberBannedError();
       }
 
@@ -1197,6 +1213,29 @@ export class MemberBaseService<
       if (err instanceof BadRequestException) throw err;
 
       throw new PasswordValidationError();
+    }
+  }
+
+  private getDecoyHash(): Promise<string> {
+    this.decoyHash ??= hash(randomUUID(), this.passwordHashOptions);
+
+    return this.decoyHash;
+  }
+
+  /**
+   * Do the work of checking a password for a login that is refused without it.
+   *
+   * Answered straight away, "no such account" or "locked" would come back many
+   * times faster than "wrong password", and tell the accounts that exist from
+   * those that do not even where the application gives one answer for all. The
+   * member's own hash is used when there is one, since its cost may differ
+   * from the current settings. The outcome is ignored: this is never a login.
+   */
+  private async spendVerification(password: string, member?: BaseMemberEntity): Promise<void> {
+    try {
+      await verify(member?.password ?? (await this.getDecoyHash()), password);
+    } catch {
+      // Not a hash, or not a password: the refusal is the answer either way.
     }
   }
 
