@@ -7,6 +7,7 @@ import {
   Storage,
   StorageError,
   StorageFile,
+  StorageUrlOptions,
   WriteFileOptions,
 } from '@rytass/storages';
 import {
@@ -43,13 +44,17 @@ export class StorageS3Service extends Storage<StorageS3Options> {
     });
   }
 
-  async url(key: string): Promise<string> {
+  async url(key: string, options?: StorageUrlOptions): Promise<string> {
+    const expiresIn = options?.expiresIn;
+
+    this.assertValidExpiresIn(expiresIn);
+
     const command = new GetObjectCommand({
       Bucket: this.bucket,
       Key: key,
     });
 
-    return getSignedUrl(this.client, command);
+    return getSignedUrl(this.client, command, expiresIn === undefined ? undefined : { expiresIn });
   }
 
   read(key: string): Promise<Readable>;
